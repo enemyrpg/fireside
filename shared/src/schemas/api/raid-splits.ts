@@ -239,7 +239,7 @@ function sumsAgree(sums: { share: number; fromOwnDrops: number; fromTeammateDrop
   );
 }
 const sumsAgreeParams = {
-  message: 'share must equal fromOwnDrops + fromTeammateDrops',
+  error: 'share must equal fromOwnDrops + fromTeammateDrops',
   path: ['share'],
 };
 

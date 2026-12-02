@@ -60,11 +60,11 @@ export const skillGainSchema = z
     levelsGained: nonNegativeInt,
   })
   .refine((gain) => gain.xpGained === gain.endXp - gain.startXp, {
-    message: 'xpGained must equal endXp - startXp',
+    error: 'xpGained must equal endXp - startXp',
     path: ['xpGained'],
   })
   .refine((gain) => gain.levelsGained === gain.endLevel - gain.startLevel, {
-    message: 'levelsGained must equal endLevel - startLevel',
+    error: 'levelsGained must equal endLevel - startLevel',
     path: ['levelsGained'],
   });
 

@@ -263,7 +263,7 @@ export const collectionLogSyncResponseSchema = z
     sync: clogSyncSchema.nullable(),
   })
   .refine((state) => (state.source === null) === (state.sync === null), {
-    message: 'sync is set exactly when source is set',
+    error: 'sync is set exactly when source is set',
     path: ['sync'],
   });
 

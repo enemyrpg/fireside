@@ -113,7 +113,7 @@ export const hourPricesSchema = z.strictObject({
         (entry) =>
           (entry.avgHighPrice === null) === (entry.highPriceVolume === 0) &&
           (entry.avgLowPrice === null) === (entry.lowPriceVolume === 0),
-        { message: 'An average is null exactly when its volume is 0' },
+        { error: 'An average is null exactly when its volume is 0' },
       ),
   ),
   timestamp: wikiHour,

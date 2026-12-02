@@ -16,7 +16,7 @@
     "check-migration": "tsx --conditions=@fireside/source scripts/check-migration.ts"
   },
   "dependencies": {
-    "@fastify/rate-limit": "^11.2.2",
+    "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^10.1.12",
     "@fireside/shared": "workspace:*",
     "better-sqlite3": "^13.2.0",

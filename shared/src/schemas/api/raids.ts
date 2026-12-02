@@ -47,7 +47,7 @@ export const specialLootItemSchema = z
   .refine(
     (item) => item.geValue === Math.min(item.quantity * item.gePriceEach, Number.MAX_SAFE_INTEGER),
     {
-      message: 'geValue must equal quantity * gePriceEach, capped at 2^53 - 1',
+      error: 'geValue must equal quantity * gePriceEach, capped at 2^53 - 1',
       path: ['geValue'],
     },
   );
@@ -63,7 +63,7 @@ export const raidsResponseSchema = z
     (response) =>
       response.raids.length === RAIDS.length &&
       response.raids.every((summary, index) => summary.raid === RAIDS[index]?.name),
-    { message: 'raids must list every raid in RAIDS, in order', path: ['raids'] },
+    { error: 'raids must list every raid in RAIDS, in order', path: ['raids'] },
   );
 
 export type RaidsQuery = z.infer<typeof raidsQuerySchema>;

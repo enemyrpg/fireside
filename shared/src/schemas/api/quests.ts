@@ -38,7 +38,7 @@ export const questResponseSchema = z
     finishedAt: utcTimestamp.nullable(),
   })
   .refine((quest) => quest.finishedAt === null || quest.state === 'FINISHED', {
-    message: 'Only a finished quest has finishedAt',
+    error: 'Only a finished quest has finishedAt',
     path: ['finishedAt'],
   });
 
@@ -137,7 +137,7 @@ export const diaryTierResponseSchema = z
     completedAt: utcTimestamp.nullable(),
   })
   .refine((tier) => tier.completedAt === null || tier.completed, {
-    message: 'Only a completed tier has completedAt',
+    error: 'Only a completed tier has completedAt',
     path: ['completedAt'],
   });
 

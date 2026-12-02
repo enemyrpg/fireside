@@ -92,7 +92,7 @@ export const sessionXpSchema = z
     endLevel: positiveInt,
   })
   .refine((xp) => xp.endLevel >= xp.startLevel, {
-    message: 'endLevel must not be below startLevel',
+    error: 'endLevel must not be below startLevel',
     path: ['endLevel'],
   });
 
@@ -127,7 +127,7 @@ export const sessionKcSchema = z
     gained: nonNegativeInt,
   })
   .refine((kc) => kc.gained === kc.endKillCount - kc.startKillCount, {
-    message: 'gained must equal endKillCount - startKillCount',
+    error: 'gained must equal endKillCount - startKillCount',
     path: ['gained'],
   });
 
@@ -137,7 +137,7 @@ export const afkPeriodSchema = z
     endedAt: utcTimestamp,
   })
   .refine((period) => period.endedAt >= period.startedAt, {
-    message: 'endedAt must not be before startedAt',
+    error: 'endedAt must not be before startedAt',
     path: ['endedAt'],
   });
 
@@ -169,7 +169,7 @@ export const sessionClogItemSchema = z
     approximate: z.boolean(),
   })
   .refine((item) => item.pageObtained <= item.pageTotal, {
-    message: 'pageObtained must not exceed pageTotal',
+    error: 'pageObtained must not exceed pageTotal',
     path: ['pageObtained'],
   });
 
@@ -237,7 +237,7 @@ export const sessionDetailResponseSchema = z
     collectionLog: sessionCollectionLogSchema,
   })
   .refine((detail) => detail.collectionLog.items.length === detail.session.newCollectionLogCount, {
-    message: 'collectionLog.items must have newCollectionLogCount items',
+    error: 'collectionLog.items must have newCollectionLogCount items',
     path: ['collectionLog', 'items'],
   });
 

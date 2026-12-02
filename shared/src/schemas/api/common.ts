@@ -52,7 +52,7 @@ export const isoWeekSchema = z
   .string()
   .regex(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'Must be an ISO week like 2026-W45')
   .refine((week) => !week.endsWith('-W53') || hasIsoWeek53(Number(week.slice(0, 4))), {
-    message: 'This year has no week 53',
+    error: 'This year has no week 53',
   });
 
 /** Month, e.g. `2026-11`. */
@@ -110,7 +110,7 @@ export function refineTimeRange<
   S extends z.ZodType<{ from?: string | null | undefined; to?: string | null | undefined }>,
 >(schema: S) {
   return schema.refine((range) => isOrdered(range.from, range.to), {
-    message: 'to must be after from',
+    error: 'to must be after from',
     path: ['to'],
   });
 }
@@ -219,7 +219,7 @@ export function activeAfkSum<K extends string>(totalKey: K) {
   const check = (time: Record<K | 'activeSeconds' | 'afkSeconds', number>) =>
     time[totalKey] === time.activeSeconds + time.afkSeconds;
   const params = {
-    message: `${totalKey} must equal activeSeconds + afkSeconds`,
+    error: `${totalKey} must equal activeSeconds + afkSeconds`,
     path: [totalKey] as PropertyKey[],
   };
   return [check, params] as const;
