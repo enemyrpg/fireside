@@ -248,7 +248,8 @@ A menu on the left on a PC, a dropdown on a phone. Users and Server are for
 admins only; for a member they don't exist (a full-page 404).
 
 - **Profile:** "You" (local mode: "No login: the dashboard only answers on this
-  PC."; login mode: log out, log out everywhere), theme, password (in local
+  PC."; login mode: log out, log out everywhere), theme, number format,
+  password (in local
   mode, setting one turns login on), two-factor (login mode only), time zone
   (shown, set by the server), and "Delete my account" (login mode only).
 - **API keys:** active keys with prefix, name, created and last used; create
@@ -502,6 +503,7 @@ The building blocks are in `web/src/components/`. The main ones:
 | `Gp`                                                                         | A compact gp value with the exact value in a tooltip                                                              |
 | `Badge`, `LiveBadge`                                                         | Account type, Live, Revoked, New, Unconfirmed, Manual …                                                           |
 | `EmptyState`, `ErrorState`, `CardSkeleton`                                   | The states below                                                                                                  |
+| `OptionCards`                                                                | A choice of one as cards (theme, number format): a radio group, one tab stop, arrow keys move and choose          |
 | `ConfirmDialog`, `EditDropDialog`, `AddDropDialog`                           | Dialogs and sheets (`web/src/components/ui/sheet.tsx`)                                                            |
 | `SecretReveal`, `CopyButton`                                                 | A secret shown once, with Copy                                                                                    |
 | `StackedColumns`                                                             | Two columns that stack on their own (Weekly, Raids); one column below 1100 px                                     |
@@ -579,6 +581,10 @@ An invitation, not an apology: one sentence, and an action where it fits.
 - While the dashboard waits for the server's `health`, the content area is at
   least a screen high, so the footer doesn't jump down when the page renders
   (not after `health` failed: the error is then all there is).
+- Before its first render the dashboard waits for `auth/me`, and for `health` too when the
+  user has no number format of their own, so no number shows in one format and then
+  changes (`NumberLocaleGate`); meanwhile the page background is all there is, as while
+  `auth/me` loads.
 - **Known limits on Home.** A placeholder can only reserve what is known before
   the answer arrives, so these can still move, and are accepted:
   - **Account chips (All accounts):** the placeholder is one row of two chips.
@@ -623,7 +629,25 @@ An invitation, not an apology: one sentence, and an action where it fits.
 ## Number and time formats
 
 All formatting is in one module, `web/src/format.ts`, with a test per row
-(`web/src/format.test.ts`). The locale is `en-GB`.
+(`web/src/format.test.ts`).
+
+**Numbers follow the number format** each user chooses under Settings → Profile:
+"Server default" (`LOCALE` in .env, `numberLocale` in `/health`) or one of three,
+each shown by an example rather than a language: `1,234,567.8` (en-GB, the
+default), `1.234.567,8` (de-DE) and `1 234 567,8` (nb-NO, with a no-break space).
+The table shows en-GB; in de-DE `2,851` is `2.851` and `26.7K` is `26,7K`, in
+nb-NO `2 851` and `26,7K`. Whole numbers keep the minus sign of their format
+(`-` in en-GB and de-DE, `−` in nb-NO); a value that rounds to zero is `0`, never
+`-0`. A change of format renders the app again at once, without a reload, keeping
+the page and its scroll position.
+
+**Percents look the same in every format**: no space before `%` (de-DE and nb-NO
+put one there), a real minus sign `−`, and only the decimal mark follows the
+format (`+4,2%`, `−<0,1%`).
+
+**Dates and times are always en-GB**, whatever the number format: dates, months,
+the clock, durations (`4 h 55 min`) and PB times (`18:08.4`, always a decimal
+point, like a clock).
 
 | What                   | Rule                                                                                                                                   | Example                                          |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
