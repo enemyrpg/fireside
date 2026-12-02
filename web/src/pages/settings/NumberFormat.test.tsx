@@ -98,6 +98,35 @@ describe('Settings → Profile → Number format', () => {
     expect(await screen.findByText(/total level 1\s850/)).toBeTruthy();
   });
 
+  it('only moves focus with the arrow keys; Enter or Space saves', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/health': healthDe,
+      'PATCH /api/v1/auth/me': saved('en-GB'),
+    });
+    renderApp('/settings');
+    const user = userEvent.setup();
+    const radios = await group();
+    option(/^Server default/).focus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(option(/^1,234,567\.8/));
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(option(/^1\s234\s567,8/));
+    await user.keyboard('{Home}');
+    await user.keyboard('{ArrowRight}');
+    expect(patches(fetchMock)).toEqual([]);
+    expect(checked(radios)).toEqual([option(/^Server default/)]);
+
+    await user.keyboard('{Enter}');
+    expect(patches(fetchMock)).toEqual([{ numberLocale: 'en-GB' }]);
+    await waitFor(() => {
+      expect(checked(screen.getByRole('radiogroup', { name: 'Number format' }))).toEqual([
+        option(/^1,234,567\.8/),
+      ]);
+    });
+    expect(document.activeElement).toBe(option(/^1,234,567\.8/));
+  });
+
   it('goes back to the server default', async () => {
     const fetchMock = mockApi({
       '/api/v1/health': healthDe,

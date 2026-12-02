@@ -54,9 +54,14 @@ export function NumberFormatCard() {
         <OptionCards<Choice>
           label="Number format"
           value={value}
+          // Each choice is saved and renders the whole app again: the arrow
+          // keys only move focus, Space, Enter or a click chooses.
+          activation="manual"
           onChange={(choice) => {
-            if (choice === value || update.isPending) return;
-            update.mutate(choice === SERVER_DEFAULT ? null : choice);
+            // One save at a time.
+            if (update.isPending) return false;
+            if (choice !== value) update.mutate(choice === SERVER_DEFAULT ? null : choice);
+            return true;
           }}
           className="grid-cols-2 desk:grid-cols-4"
           options={[
