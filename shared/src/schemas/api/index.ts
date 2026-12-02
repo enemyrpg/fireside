@@ -43,6 +43,7 @@ import {
   totpSetupRequestSchema,
   totpSetupResponseSchema,
   twoFactorStatusResponseSchema,
+  updateProfileRequestSchema,
 } from './auth.js';
 import {
   acceptInviteRequestSchema,
@@ -183,6 +184,7 @@ export const API_SCHEMAS = {
   'server-settings-response': serverSettingsSchema,
   'update-server-settings-request': updateServerSettingsRequestSchema,
   'auth-me-response': authMeResponseSchema,
+  'update-profile-request': updateProfileRequestSchema,
   'login-request': loginRequestSchema,
   'login-response': loginResponseSchema,
   'change-password-request': changePasswordRequestSchema,

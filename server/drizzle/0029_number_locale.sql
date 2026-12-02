@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `number_locale` text;

@@ -1,3 +1,4 @@
+import type { NumberLocale } from '@fireside/shared';
 import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { Queryable } from '../db/index.js';
 import { trustedDevices, users, userSessions, type UserRow } from '../db/schema.js';
@@ -147,6 +148,15 @@ export function setPasswordHash(db: Queryable, userId: number, passwordHash: str
   db.update(users).set({ passwordHash }).where(eq(users.id, userId)).run();
   db.delete(userSessions).where(eq(userSessions.userId, userId)).run();
   db.delete(trustedDevices).where(eq(trustedDevices.userId, userId)).run();
+}
+
+/** The user's own number format, or `null` to follow `LOCALE`. A display setting only. */
+export function setNumberLocale(
+  db: Queryable,
+  userId: number,
+  numberLocale: NumberLocale | null,
+): void {
+  db.update(users).set({ numberLocale }).where(eq(users.id, userId)).run();
 }
 
 /** `newName` must already be normalised. Throws `UsernameTakenError`. */

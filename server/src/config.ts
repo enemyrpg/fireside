@@ -1,6 +1,11 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { intFromString } from '@fireside/shared';
+import {
+  DEFAULT_NUMBER_LOCALE,
+  intFromString,
+  NUMBER_LOCALES,
+  type NumberLocale,
+} from '@fireside/shared';
 import { z } from 'zod';
 import { REPO_ROOT } from './paths.js';
 
@@ -73,6 +78,26 @@ export function publicUrlProblem(value: string): string | undefined {
     );
   }
   return undefined;
+}
+
+/**
+ * `LOCALE` as one of `NUMBER_LOCALES`, matched without case (`nb-no` →
+ * `nb-NO`). Unset gives the default; an unsupported value gives the default
+ * and a warning. It never stops the server, unlike a bad `TZ`: a wrong number
+ * format changes how numbers look, never which day or week data lands in.
+ */
+export function resolveNumberLocale(value: string | undefined): {
+  locale: NumberLocale;
+  warning: string | null;
+} {
+  if (value === undefined) return { locale: DEFAULT_NUMBER_LOCALE, warning: null };
+  const match = NUMBER_LOCALES.find((locale) => locale.toLowerCase() === value.toLowerCase());
+  if (match !== undefined) return { locale: match, warning: null };
+  // The value is not echoed, like every other config message.
+  return {
+    locale: DEFAULT_NUMBER_LOCALE,
+    warning: `LOCALE is not supported; using ${DEFAULT_NUMBER_LOCALE}. Supported: ${NUMBER_LOCALES.join(', ')}`,
+  };
 }
 
 function envSchema(baseDir: string) {
@@ -171,6 +196,8 @@ function envSchema(baseDir: string) {
           'Must be an email address or URL, without spaces, quotes, parentheses or backslashes',
       })
       .optional(),
+    // Server default number format (resolveNumberLocale): never an error.
+    LOCALE: z.string().optional(),
   });
 }
 
@@ -209,6 +236,16 @@ export interface Config {
   trustedProxy: TrustedProxy | null;
   /** `MAX_USERS`: most users (disabled ones count), or `null` for no limit. */
   maxUsers: number | null;
+  /**
+   * `LOCALE`: the number format for users who haven't chosen one, served by
+   * `/health`. Dates are not affected.
+   */
+  numberLocale: NumberLocale;
+  /**
+   * Problems that don't stop the server (an unsupported `LOCALE`), logged as
+   * warnings at startup. Config is read before the logger exists.
+   */
+  warnings: string[];
 }
 
 export interface RuneProfileConfig {
@@ -278,6 +315,7 @@ export function loadConfig(
   }
 
   const parsed = result.data;
+  const numberLocale = resolveNumberLocale(parsed.LOCALE);
   // A proxied request has the public host, so the network check needs it,
   // and HSTS and the Secure cookie need https.
   if (parsed.TRUSTED_PROXY !== undefined && !parsed.PUBLIC_URL?.startsWith('https://')) {
@@ -310,5 +348,7 @@ export function loadConfig(
       enabled: parsed.RUNEPROFILE_ENABLED,
       apiKey: parsed.RUNEPROFILE_API_KEY ?? null,
     },
+    numberLocale: numberLocale.locale,
+    warnings: numberLocale.warning === null ? [] : [numberLocale.warning],
   };
 }

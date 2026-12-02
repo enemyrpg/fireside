@@ -20,6 +20,7 @@ const adminMe = {
     role: 'admin',
     canCreateApiKeys: true,
     twoFactorEnabled: false,
+    numberLocale: null,
   },
 };
 const ADMIN = { '/api/v1/auth/me': { body: adminMe } };

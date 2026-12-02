@@ -195,7 +195,11 @@ export function buildApp({
   if (webDir === undefined) app.setNotFoundHandler(notFoundHandler);
   else registerWebApp(app, webDir);
 
-  void app.register(healthRoutes, { timeZone: config.timeZone, prefix: '/api/v1' });
+  void app.register(healthRoutes, {
+    timeZone: config.timeZone,
+    numberLocale: config.numberLocale,
+    prefix: '/api/v1',
+  });
   // API keys are only valid here (see
   // docs/decisions/0005-security-defaults.md).
   void app.register(ingestRoutes, { ...ingest, prefix: INGEST_PREFIX });

@@ -5,6 +5,7 @@
     "username": "testmain",
     "role": "member",
     "canCreateApiKeys": false,
-    "twoFactorEnabled": false
+    "twoFactorEnabled": false,
+    "numberLocale": "nb-NO"
   }
 }

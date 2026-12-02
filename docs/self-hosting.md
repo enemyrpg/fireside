@@ -52,7 +52,7 @@ The dashboard and the plugin's server URL are `http://127.0.0.1:3100`. The
 container restarts with Docker (`restart: unless-stopped`); see
 [Autostart](#autostart).
 
-Docker reads `TZ`, `LOG_LEVEL`, the backup settings, `PUBLIC_URL`,
+Docker reads `TZ`, `LOCALE`, `LOG_LEVEL`, the backup settings, `PUBLIC_URL`,
 `TRUSTED_PROXY`, `MAX_USERS` and the external source settings from `.env`.
 
 > [!IMPORTANT]
@@ -280,10 +280,11 @@ Leave these unset unless you follow [docs/tunnel.md](tunnel.md).
 
 ### Time and storage
 
-| Variable   | Default  | Values                           | Meaning                                                                                                                                                         |
-| ---------- | -------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TZ`       | `UTC`    | an IANA name, e.g. `Europe/Oslo` | Time zone for days and weeks (screen time, weekly summaries, backup times). Offsets like `+01:00` are refused. Timestamps are stored in UTC                     |
-| `DATA_DIR` | `./data` | a path                           | Folder for the database (`fireside.db`), the lock file and the two-factor key. Docker ignores it and uses `/data`: use `FIRESIDE_DATA_PATH` for the host folder |
+| Variable   | Default  | Values                                 | Meaning                                                                                                                                                                                                                                                                      |
+| ---------- | -------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TZ`       | `UTC`    | an IANA name, e.g. `Europe/Oslo`       | Time zone for days and weeks (screen time, weekly summaries, backup times). Offsets like `+01:00` are refused. Timestamps are stored in UTC                                                                                                                                  |
+| `LOCALE`   | `en-GB`  | `en-GB`, `de-DE` or `nb-NO` (any case) | Default number format in the dashboard (`1,234,567.8`, `1.234.567,8`, `1 234 567,8`) for users who haven't chosen their own. Dates are not affected. An unsupported value gives a warning at startup and falls back to `en-GB`; unlike a bad `TZ`, it never stops the server |
+| `DATA_DIR` | `./data` | a path                                 | Folder for the database (`fireside.db`), the lock file and the two-factor key. Docker ignores it and uses `/data`: use `FIRESIDE_DATA_PATH` for the host folder                                                                                                              |
 
 ### Backups
 

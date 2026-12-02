@@ -101,6 +101,7 @@ const CASES: Record<string, Case> = {
   },
 
   'POST /api/v1/auth/logout-all': { kind: 'self', why: 'ends only the caller’s sessions' },
+  'PATCH /api/v1/auth/me': { kind: 'self', why: 'changes only the caller’s number format' },
   'POST /api/v1/auth/password': { kind: 'self', why: 'changes only the caller’s password' },
   'POST /api/v1/auth/delete-account': { kind: 'self', why: 'deletes only the caller' },
   'GET /api/v1/auth/totp': { kind: 'self', why: 'shows only the caller’s 2FA' },

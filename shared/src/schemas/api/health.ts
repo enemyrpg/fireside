@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { numberLocaleSchema } from '../../number-locale.js';
 import { semver } from '../common.js';
 
 //  No authentication.
@@ -15,6 +16,11 @@ export const healthResponseSchema = z.strictObject({
    * dashboard shows all times in it (since 1.7.0).
    */
   timeZone: z.string().min(1),
+  /**
+   * Server default number format (`LOCALE` from .env, `en-GB` if unset or
+   * unsupported). A user's own choice in `/auth/me` wins (since 1.43.0).
+   */
+  numberLocale: numberLocaleSchema,
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;

@@ -9,6 +9,7 @@ describe('GET /health response', () => {
     serverVersion: '0.1.0',
     contractVersion: '1.12.0',
     timeZone: 'Europe/Oslo',
+    numberLocale: 'nb-NO',
   };
 
   it('accepts a valid response', () => {
@@ -20,11 +21,14 @@ describe('GET /health response', () => {
     ['serverVersion', '0.1'],
     ['contractVersion', 'v1.3.0'],
     ['timeZone', ''],
+    ['numberLocale', 'xx'],
+    ['numberLocale', 'nb-no'],
+    ['numberLocale', null],
   ])('rejects %s = %j', (field, value) => {
     expect(health.issuePaths({ ...valid, [field]: value })).toContain(field);
   });
 
-  it.each(['status', 'serverVersion', 'contractVersion', 'timeZone'] as const)(
+  it.each(['status', 'serverVersion', 'contractVersion', 'timeZone', 'numberLocale'] as const)(
     'requires %s',
     (field) => {
       health.rejects(without(valid, field));

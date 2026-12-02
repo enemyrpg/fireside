@@ -265,6 +265,7 @@ describe('in-memory database', () => {
       { name: 'totp_last_step', type: 'INTEGER', notnull: false, pk: false },
       { name: 'totp_pending_secret', type: 'TEXT', notnull: false, pk: false },
       { name: 'totp_pending_expires_at', type: 'TEXT', notnull: false, pk: false },
+      { name: 'number_locale', type: 'TEXT', notnull: false, pk: false },
     ]);
     expect(indexes(database, 'users')).toEqual([{ name: 'users_username_unique', unique: true }]);
     const [admin, ...others] = database.db.select().from(users).all();

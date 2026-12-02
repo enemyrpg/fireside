@@ -27,6 +27,8 @@ describe('loadConfig', () => {
       maxUsers: null,
       prices: { enabled: false },
       runeprofile: { enabled: false, apiKey: null },
+      numberLocale: 'en-GB',
+      warnings: [],
     });
   });
 
@@ -49,6 +51,7 @@ describe('loadConfig', () => {
         BACKUP_ENABLED: '',
         BACKUP_TIME: '',
         BACKUP_KEEP_DAILY: '',
+        LOCALE: '',
       }),
     ).toEqual(loadConfig({}));
   });
@@ -74,6 +77,7 @@ describe('loadConfig', () => {
         BACKUP_KEEP_DAILY: '3',
         BACKUP_KEEP_WEEKLY: '0',
         BACKUP_KEEP_MONTHLY: '12',
+        LOCALE: 'nb-NO',
       }),
     ).toEqual({
       host: '0.0.0.0',
@@ -93,7 +97,38 @@ describe('loadConfig', () => {
       maxUsers: 10,
       prices: { enabled: true },
       runeprofile: { enabled: true, apiKey: 'rp_test-key' },
+      numberLocale: 'nb-NO',
+      warnings: [],
     });
+  });
+
+  it.each([
+    ['en-GB', 'en-GB'],
+    ['de-DE', 'de-DE'],
+    ['nb-NO', 'nb-NO'],
+    ['nb-no', 'nb-NO'],
+    ['DE-de', 'de-DE'],
+    ['  en-gb ', 'en-GB'],
+  ])('matches LOCALE=%j without case as %s', (value, locale) => {
+    const config = loadConfig({ LOCALE: value });
+    expect(config.numberLocale).toBe(locale);
+    expect(config.warnings).toEqual([]);
+  });
+
+  // Unlike TZ, a wrong LOCALE only changes how numbers look, so it never stops the server.
+  it.each(['xx-YY', 'nb', 'en_GB', 'fr-FR'])(
+    'falls back to en-GB with a warning, never an error, for LOCALE=%j',
+    (value) => {
+      const config = loadConfig({ LOCALE: value });
+      expect(config.numberLocale).toBe('en-GB');
+      expect(config.warnings).toEqual([
+        'LOCALE is not supported; using en-GB. Supported: en-GB, de-DE, nb-NO',
+      ]);
+    },
+  );
+
+  it('never echoes an unsupported LOCALE value in the warning', () => {
+    expect(loadConfig({ LOCALE: 'secret-value' }).warnings.join('\n')).not.toContain('secret');
   });
 
   it('accepts TRUSTED_PROXY=cloudflare with an https PUBLIC_URL', () => {
