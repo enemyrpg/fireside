@@ -85,6 +85,11 @@ describe('parseGpInput', () => {
     ['1.000', 1_000],
     ['1 000', 1_000],
     ['12.345.678', 12_345_678],
+    // No-break spaces, as Intl writes them for nb-NO (U+00A0) and fr-FR (U+202F),
+    // so a number copied from the dashboard can be pasted back.
+    ['850\u00A0000\u00A0000', 850_000_000],
+    ['850\u202F000\u202F000', 850_000_000],
+    ['1\u00A0000', 1_000],
   ])('reads %s', (text, value) => {
     expect(parseGpInput(text)).toBe(value);
   });
@@ -119,6 +124,9 @@ describe('parseGpInput', () => {
     '1.000,000',
     '1 000.000',
     '1,000 000',
+    '1 000\u00A0000',
+    '1\u00A0000\u202F000',
+    '1\u00A0000.000',
     // One decimal separator at most, and no thousands groups before a suffix.
     '1,000,5m',
     '1.000,5m',

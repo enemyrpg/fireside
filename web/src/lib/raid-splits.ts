@@ -42,7 +42,9 @@ const GP_UNITS: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
  *   is not read.
  * - Without: a whole number, where a comma, a point or a space is only a
  *   thousands separator in groups of three, the same one throughout
- *   (`850000000`, `850,000,000`, `850.000.000`, `850 000 000`).
+ *   (`850000000`, `850,000,000`, `850.000.000`, `850 000 000`). A space may
+ *   also be a no-break space (U+00A0 or U+202F), as `Intl` writes it for
+ *   some locales, so a number copied from the dashboard can be pasted back.
  * `null` for anything else (`1,2`, `1,20,0`, `850.000.000,00`) and for more
  * than 2^53 − 1.
  */
@@ -54,8 +56,8 @@ export function parseGpInput(text: string): number | null {
     const [, whole = '', decimals = '0', suffix = ''] = withUnit;
     // Every unit has at least three zeros, so two decimals are whole gp.
     value = Math.round(Number(`${whole}.${decimals}`) * (GP_UNITS[suffix] ?? 1));
-  } else if (/^(\d+|\d{1,3}(?:([., ])\d{3})(?:\2\d{3})*)$/.test(input)) {
-    value = Number(input.replace(/[., ]/g, ''));
+  } else if (/^(\d+|\d{1,3}(?:([., \u00A0\u202F])\d{3})(?:\2\d{3})*)$/.test(input)) {
+    value = Number(input.replace(/[., \u00A0\u202F]/g, ''));
   } else {
     return null;
   }

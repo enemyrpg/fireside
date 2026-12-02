@@ -1,5 +1,5 @@
 import type { WeeklyBank, WeeklyCollectionLog, WeeklyQuests } from '@fireside/shared';
-import { formatGp, formatInt } from '@/format';
+import { formatChangePercent, formatGp, formatInt } from '@/format';
 
 // Texts of the Weekly sections for the bank, the collection log and quests.
 
@@ -20,7 +20,7 @@ export function bankChangeText(
   const diff = bank.endGeValue - start;
   if (diff === 0) return 'No change';
   const percent =
-    start === 0 ? '' : ` (${diff < 0 ? '−' : '+'}${(Math.abs(diff / start) * 100).toFixed(1)}%)`;
+    start === 0 ? '' : ` (${diff < 0 ? '−' : '+'}${formatChangePercent(diff / start)})`;
   return `${diff > 0 ? '▲' : '▼'} ${formatGp(Math.abs(diff))}${percent}`;
 }
 

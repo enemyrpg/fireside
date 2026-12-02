@@ -11,6 +11,15 @@ describe('bankChangeText', () => {
     );
   });
 
+  it('keeps the trailing zero and rounds small changes to one decimal', () => {
+    expect(bankChangeText({ startGeValue: 1_000_000, endGeValue: 1_100_000 })).toBe(
+      '▲ 100K gp (+10.0%)',
+    );
+    expect(bankChangeText({ startGeValue: 1_000_000_000, endGeValue: 999_500_000 })).toBe(
+      '▼ 500K gp (−0.1%)',
+    );
+  });
+
   it('says when nothing changed, and has no percentage from nothing', () => {
     expect(bankChangeText({ startGeValue: 5000, endGeValue: 5000 })).toBe('No change');
     expect(bankChangeText({ startGeValue: 0, endGeValue: 5000 })).toBe('▲ 5,000 gp');
