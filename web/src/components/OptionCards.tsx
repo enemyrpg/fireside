@@ -1,5 +1,5 @@
 import { CheckIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface OptionCard<T extends string> {
@@ -15,6 +15,10 @@ export interface OptionCard<T extends string> {
  * A choice of one as a row of cards (Settings → Profile): `--raised` cards,
  * the chosen one with an `--accent` border, `--accent-wash` and a check. Used
  * by the theme picker and the number format picker (docs/design.md, "Settings").
+ *
+ * Keyboard as a native radio group (WAI-ARIA radio group pattern): one tab
+ * stop, the chosen option; the arrow keys move to the next or previous option
+ * and choose it, wrapping at the ends; Home and End go to the first and last.
  */
 export function OptionCards<T extends string>({
   label,
@@ -31,16 +35,43 @@ export function OptionCards<T extends string>({
   /** Grid columns, e.g. three in a row on mobile. */
   className?: string;
 }) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = options.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    const option = next === undefined ? undefined : options[next];
+    if (next === undefined || option === undefined) return;
+    event.preventDefault();
+    buttons.current[next]?.focus();
+    onChange(option.id);
+  }
+
   return (
     <div role="radiogroup" aria-label={label} className={cn('grid gap-2 desk:gap-2.5', className)}>
-      {options.map((item) => {
+      {options.map((item, index) => {
         const selected = item.id === value;
         return (
           <button
             key={item.id}
+            ref={(element) => {
+              buttons.current[index] = element;
+            }}
             type="button"
             role="radio"
             aria-checked={selected}
+            // If no option is chosen, the first one is the tab stop.
+            tabIndex={selected || (index === 0 && !options.some((o) => o.id === value)) ? 0 : -1}
+            onKeyDown={(event) => {
+              onKeyDown(event, index);
+            }}
             onClick={() => {
               onChange(item.id);
             }}
