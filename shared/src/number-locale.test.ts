@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_NUMBER_LOCALE,
-  isNumberLocale,
-  NUMBER_LOCALES,
-  numberLocaleSchema,
-} from './number-locale.js';
+import { DEFAULT_NUMBER_LOCALE, isNumberLocale, NUMBER_LOCALES } from './number-locale.js';
+import { numberLocaleSchema } from './schemas/common.js';
 
 describe('number locales', () => {
   it('are en-GB, de-DE and nb-NO, with en-GB as the default', () => {

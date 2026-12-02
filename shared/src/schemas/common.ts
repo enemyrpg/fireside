@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ACCOUNT_TYPES } from '../game/account-types.js';
+import { NUMBER_LOCALES } from '../number-locale.js';
 
 /** UUIDv7, used for `eventId` and `sessionId`. */
 export const uuidV7 = z.uuid({ version: 'v7' });
@@ -44,3 +45,6 @@ export const skillName = upperName;
 
 /** Account type, e.g. `IRONMAN`. One of `ACCOUNT_TYPES`. */
 export const accountTypeName = z.enum(ACCOUNT_TYPES);
+
+/** A number format (`NUMBER_LOCALES`). Exact spelling only: case-insensitive matching is for `LOCALE` in .env. */
+export const numberLocaleSchema = z.enum(NUMBER_LOCALES);

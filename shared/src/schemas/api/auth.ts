@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { numberLocaleSchema } from '../../number-locale.js';
-import { positiveInt, utcTimestamp } from '../common.js';
+import { numberLocaleSchema, positiveInt, utcTimestamp } from '../common.js';
 
 // Login. The session itself is an HttpOnly cookie, never part of a body.
 // Password and username rules (length, characters) are checked by the server,
