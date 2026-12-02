@@ -7,11 +7,11 @@ import { Card, CardHeader } from '@/components/Card';
 import { OptionCards } from '@/components/OptionCards';
 import { effectiveNumberLocale, formatNumberExample } from '@/format';
 
-/** The separators of each format, in words rather than by language. */
+/** The thousands separator and the decimal mark of each format, in words rather than by language. */
 const NOTES: Record<NumberLocale, string> = {
-  'en-GB': 'Comma, decimal point',
-  'de-DE': 'Point, decimal comma',
-  'nb-NO': 'Space, decimal comma',
+  'en-GB': 'Comma and point',
+  'de-DE': 'Point and comma',
+  'nb-NO': 'Space and comma',
 };
 
 const SERVER_DEFAULT = 'server';

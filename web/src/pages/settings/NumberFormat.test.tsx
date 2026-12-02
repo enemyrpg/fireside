@@ -46,9 +46,9 @@ describe('Settings → Profile → Number format', () => {
       .map((radio) => radio.textContent);
     expect(labels).toEqual([
       'Server default1.234.567,8',
-      '1,234,567.8Comma, decimal point',
-      '1.234.567,8Point, decimal comma',
-      `1${NBSP}234${NBSP}567,8Space, decimal comma`,
+      '1,234,567.8Comma and point',
+      '1.234.567,8Point and comma',
+      `1${NBSP}234${NBSP}567,8Space and comma`,
     ]);
     expect(checked(radios)).toEqual([option(/^Server default/)]);
   });
