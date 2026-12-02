@@ -202,10 +202,15 @@ replaced through the API anyway
 - `CONTRACT_VERSION` in [`shared/src/contract.ts`](../shared/src/contract.ts)
   is the version of the whole contract (events and API), in semver. `GET
 /health` and `GET /ingest/verify` report it.
-- **Minor version:** additions that old clients don't notice: a new event
-  type, a new optional field, a new endpoint, a new status on an existing
-  route. Objects are strict, so a server only accepts fields from its own
-  version or older; update the server before the plugin.
+- **Minor version:** an addition
+  ([ADR 0007](decisions/0007-contract-package.md)): a new event type, a new
+  optional field in a request or event, a new field in a response, a new
+  endpoint, a new status on an existing route. Response objects only grow, so
+  a client must ignore fields it does not know; a new response field may be
+  required (as `timeZone` in `/health` in 1.7.0 and `twoFactorEnabled` on the
+  user in 1.35.0). Request and event objects are strict, so a server only
+  accepts fields from its own version or older; update the server before the
+  plugin.
 - **Patch version:** a field keeps its shape, but its documented meaning
   changes (first in 1.42.1: `baselineAt` in `…/bank/price-movers`). The
   schemas accept the same payloads; the version tells a client which meaning
