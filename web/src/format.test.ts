@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createFormatter,
   formatAccountType,
@@ -475,8 +475,20 @@ describe('number formats', () => {
 
     it('never writes a minus before zero', () => {
       use();
-      expect(formatCompact(-0.4)).toBe('0');
+      // Every formatter that can round a small negative value to zero.
       expect(formatInt(-0.4)).toBe('0');
+      expect(formatInt(-0)).toBe('0');
+      expect(formatCompact(-0.4)).toBe('0');
+      expect(formatGpExact(-0.4)).toBe('0 gp');
+      expect(formatGp(-0.4)).toBe('0 gp');
+      expect(formatXpGain(-0.4)).toBe('0');
+      expect(formatAxisHours(-0.4)).toBe('0h');
+      expect(formatPercent(-0.004)).toBe('0%');
+      expect(formatSignedPercent(-0)).toBe('0%');
+      expect(formatDuration(-30)).toBe('0 min');
+      // A small value that doesn't round to zero keeps its minus.
+      expect(formatInt(-0.6)).toBe(expected.int[3].startsWith('−') ? '−1' : '-1');
+      expect(formatPercent(-0.006)).toBe('−1%');
     });
 
     it('formats exact gp and XP gains', () => {
@@ -531,5 +543,44 @@ describe('number formats', () => {
     expect(formatInt(1234)).toBe(`1${NBSP}234`);
     expect(setNumberLocale('en-GB')).toBe(true);
     expect(formatInt(1234)).toBe('1,234');
+  });
+});
+
+describe('browser support', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setNumberLocale('en-GB');
+  });
+
+  // The build targets Vite's default browsers (Chrome 111, Firefox 114,
+  // Safari 16.4). `signDisplay: 'negative'` needs Firefox 116 and would throw
+  // there; only `auto` (the default) and `exceptZero` are used.
+  it('only uses sign options the target browsers support', () => {
+    const used = new Set<string | undefined>();
+    const Original = Intl.NumberFormat;
+    // A function, not an arrow: format.ts calls it with `new`.
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      used.add(options?.signDisplay);
+      return new Original(locales, options);
+    });
+    for (const locale of ['de-DE', 'nb-NO', 'en-GB'] as const) {
+      setNumberLocale(locale);
+      formatInt(-1234);
+      formatCompact(-26_700);
+      formatGpExact(-1);
+      formatXpGain(5);
+      formatPercent(-0.2);
+      formatSignedPercent(-0.026);
+      formatSignedPercent(0.0001);
+      formatChangePercent(0.25);
+      formatProgressPercent(1, 3);
+      formatBytes(1500);
+      formatRunTime(800);
+    }
+    expect([...used].every((value) => value === undefined || value === 'exceptZero')).toBe(true);
+    expect(used.has('exceptZero')).toBe(true);
   });
 });

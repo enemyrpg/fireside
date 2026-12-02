@@ -50,16 +50,30 @@ export function effectiveNumberLocale(
   return own ?? serverDefault ?? DEFAULT_NUMBER_LOCALE;
 }
 
-function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  // `negative`: a value that rounds to zero is `0`, never `-0`.
-  const withSign: Intl.NumberFormatOptions = { signDisplay: 'negative', ...options };
-  const key = JSON.stringify(withSign);
+/** A number format that never writes a minus before zero (see `withoutMinusZero`). */
+interface NumberFormat {
+  format: (value: number) => string;
+}
+
+/**
+ * `-0`, `-0.0` or `−0 %` (a small negative value rounded to zero) without its
+ * minus, in any locale's minus sign. `signDisplay: 'negative'` would do this,
+ * but needs Firefox 116, newer than the build's target browsers (Vite's
+ * default: Chrome 111, Firefox 114, Safari 16.4).
+ */
+function withoutMinusZero(text: string): string {
+  return /[1-9]/u.test(text) ? text : text.replace(/[-−]/u, '');
+}
+
+function numberFormat(options: Intl.NumberFormatOptions): NumberFormat {
+  const key = JSON.stringify(options);
   let format = numberFormats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat(numberLocale, withSign);
+    format = new Intl.NumberFormat(numberLocale, options);
     numberFormats.set(key, format);
   }
-  return format;
+  const intl = format;
+  return { format: (value) => withoutMinusZero(intl.format(value)) };
 }
 
 function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
