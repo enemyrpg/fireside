@@ -30,6 +30,7 @@ import {
   formatPbTime,
   formatPercent,
   formatSignedPercent,
+  formatChangePercent,
   formatProgressPercent,
   formatRelative,
   formatSkill,
@@ -166,6 +167,13 @@ describe('percent', () => {
     expect(formatSignedPercent(0.0004)).toBe('+<0.1%');
     expect(formatSignedPercent(-0.00001)).toBe('−<0.1%');
     expect(formatSignedPercent(0.0005)).toBe('+0.1%');
+  });
+
+  it('formats the size of a change unsigned, always with one decimal', () => {
+    expect(formatChangePercent(0.25)).toBe('25.0%');
+    expect(formatChangePercent(0.00358)).toBe('0.4%');
+    expect(formatChangePercent(0)).toBe('0.0%');
+    expect(formatChangePercent(1.5)).toBe('150.0%');
   });
 
   it('formats progress with one decimal, rounded down so it never reaches 100% early', () => {

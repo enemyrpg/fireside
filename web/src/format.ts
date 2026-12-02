@@ -128,6 +128,18 @@ export function formatSignedPercent(ratio: number): string {
 }
 
 /**
+ * The size of a change as a percentage, unsigned and always with one decimal:
+ * `0.25` -> `25.0%`, `0.00358` -> `0.4%`. The caller adds the sign or arrow.
+ */
+export function formatChangePercent(ratio: number): string {
+  return numberFormat({
+    style: 'percent',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(Math.abs(ratio));
+}
+
+/**
  * How much of something is done, with one decimal, rounded down so it never
  * says 100% before it is: `1999 of 2000` -> `99.9%`, `0 of 0` -> `0.0%`.
  */
