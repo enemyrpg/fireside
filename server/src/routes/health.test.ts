@@ -16,7 +16,7 @@ describe('GET /api/v1/health', () => {
   });
   afterEach(() => app.close());
 
-  it('reports status, versions and time zone without auth', async () => {
+  it('reports status, versions, time zone and number format without auth', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
     expect(response.statusCode).toBe(200);
@@ -27,6 +27,23 @@ describe('GET /api/v1/health', () => {
       serverVersion: pkg.version,
       contractVersion: CONTRACT_VERSION,
       timeZone: testConfig().timeZone,
+      numberLocale: 'en-GB',
     });
+  });
+});
+
+describe('GET /api/v1/health with LOCALE', () => {
+  it.each([
+    ['nb-no', 'nb-NO'],
+    ['de-DE', 'de-DE'],
+    ['xx', 'en-GB'],
+  ])('reports LOCALE=%s as %s', async (value, locale) => {
+    const app = buildApp({ db: testDatabase(), config: testConfig({ LOCALE: value }) });
+    try {
+      const response = await app.inject({ method: 'GET', url: '/api/v1/health' });
+      expect(healthResponseSchema.parse(response.json()).numberLocale).toBe(locale);
+    } finally {
+      await app.close();
+    }
   });
 });

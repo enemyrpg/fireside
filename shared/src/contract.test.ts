@@ -6,8 +6,8 @@ describe('contract version', () => {
     expect(CONTRACT_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it('is 1.42.1 (current key prefix in every fixture) with event schema version 1', () => {
-    expect(CONTRACT_VERSION).toBe('1.42.1');
+  it('is 1.43.0 (current key prefix in every fixture) with event schema version 1', () => {
+    expect(CONTRACT_VERSION).toBe('1.43.0');
     expect(EVENT_SCHEMA_VERSION).toBe(1);
   });
 });

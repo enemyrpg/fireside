@@ -123,10 +123,19 @@ for (const warning of twoFactorKeyWarnings(db.db, fileKeyStore(config.dataDir)))
 // that comes through it. Say so, but start.
 for (const warning of proxyConfigWarnings(config, db.db)) app.log.warn(warning);
 
+// An unsupported LOCALE falls back to en-GB. Say so, but start.
+for (const warning of config.warnings) app.log.warn(warning);
+
 try {
   const address = await app.listen({ host: config.host, port: config.port });
   app.log.info(
-    { address, database: dbFile, backups: config.backup.dir, timeZone: config.timeZone },
+    {
+      address,
+      database: dbFile,
+      backups: config.backup.dir,
+      timeZone: config.timeZone,
+      numberLocale: config.numberLocale,
+    },
     startupBanner(),
   );
 } catch (error) {

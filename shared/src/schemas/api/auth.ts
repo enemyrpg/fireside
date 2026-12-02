@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { numberLocaleSchema } from '../../number-locale.js';
 import { positiveInt, utcTimestamp } from '../common.js';
 
 // Login. The session itself is an HttpOnly cookie, never part of a body.
@@ -27,6 +28,11 @@ export const authUserSchema = z.strictObject({
   canCreateApiKeys: z.boolean(),
   /** Is two-factor authentication on (contract 1.35.0)? */
   twoFactorEnabled: z.boolean(),
+  /**
+   * The user's own number format, or `null` to follow the server default
+   * (`numberLocale` in `/health`) (contract 1.43.0).
+   */
+  numberLocale: numberLocaleSchema.nullable(),
 });
 
 /**
@@ -122,6 +128,14 @@ export const changePasswordRequestSchema = z.strictObject({
   newPassword: z.string().max(MAX_PASSWORD_FIELD_LENGTH),
 });
 
+/**
+ * `PATCH /api/v1/auth/me` body (contract 1.43.0): the user's own display
+ * settings. `200` with the updated `AuthUser`. Works in local mode too.
+ */
+export const updateProfileRequestSchema = z.strictObject({
+  numberLocale: numberLocaleSchema.nullable(),
+});
+
 export type AuthMode = z.infer<typeof authModeSchema>;
 export type UserRole = z.infer<typeof userRoleSchema>;
 export type AuthUser = z.infer<typeof authUserSchema>;
@@ -136,3 +150,4 @@ export type TotpSetupResponse = z.infer<typeof totpSetupResponseSchema>;
 export type TotpEnableRequest = z.infer<typeof totpEnableRequestSchema>;
 export type RecoveryCodesResponse = z.infer<typeof recoveryCodesResponseSchema>;
 export type TotpConfirmRequest = z.infer<typeof totpConfirmRequestSchema>;
+export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;

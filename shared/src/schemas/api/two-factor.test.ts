@@ -18,6 +18,7 @@ const user = {
   role: 'admin',
   canCreateApiKeys: true,
   twoFactorEnabled: true,
+  numberLocale: null,
 };
 
 describe('POST /auth/login response', () => {

@@ -47,6 +47,30 @@ export const COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION: Readonly<Record<string, read
   users: ['totp_enabled_at', 'totp_last_step', 'totp_pending_secret', 'totp_pending_expires_at'],
 };
 
+/** Columns the number locale migration (0029) added to `users`. Null on every existing row. */
+export const COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION: Readonly<Record<string, readonly string[]>> =
+  {
+    users: ['number_locale'],
+  };
+
+type IgnoredColumns = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * Joins lists of columns to leave out, table by table. Several migrations add
+ * columns to the same table (`users`), so a plain object spread would let the
+ * last list replace the others.
+ */
+export function mergeIgnoredColumns(lists: readonly IgnoredColumns[]): IgnoredColumns {
+  const merged: Record<string, string[]> = {};
+  for (const list of lists) {
+    for (const [table, columns] of Object.entries(list)) {
+      const into = (merged[table] ??= []);
+      for (const column of columns) if (!into.includes(column)) into.push(column);
+    }
+  }
+  return merged;
+}
+
 /** Tables the session collection log migration (0025) added. They start empty. */
 export const TABLES_ADDED_BY_SESSION_CLOG_MIGRATION: readonly string[] = ['clog_reads'];
 
@@ -356,6 +380,16 @@ function twoFactorOffCheck(database: Database): CheckResult {
   );
 }
 
+/** After 0029: no user has chosen a number format yet. */
+function numberLocaleUnsetCheck(database: Database): CheckResult {
+  const columns = COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION.users ?? [];
+  return zeroCheck(
+    database,
+    'users: number_locale empty after 0029',
+    `SELECT count(*) FROM users WHERE ${columns.map((c) => `${c} IS NOT NULL`).join(' OR ')}`,
+  );
+}
+
 /** Everything a rebuild must leave as it was, by name. */
 function derivedState(database: Database): Map<string, unknown> {
   const state = new Map<string, unknown>();
@@ -407,22 +441,24 @@ export function checkMigration(
   let choicesBefore: ChoiceState | undefined;
   let hadUsers: boolean;
   let hadTwoFactor: boolean;
+  let hadNumberLocale: boolean;
   // Columns a pending migration adds are left out: from before users (0020)
-  // the ones it added, from before 0024 the 2FA columns on `users`. Every
-  // other column is compared.
+  // the ones it added, from before 0024 the 2FA columns on `users`, from
+  // before 0029 `users.number_locale`. Every other column is compared.
   let ignore: Readonly<Record<string, readonly string[]>>;
   const beforeLoose = new Map<string, TableState>();
   try {
     hadUsers = userTables(raw).includes('users');
-    hadTwoFactor =
-      hadUsers &&
-      (raw.pragma('table_info(users)') as { name: string }[]).some(
-        (column) => column.name === 'totp_enabled_at',
-      );
-    ignore = {
-      ...(hadUsers ? {} : COLUMNS_ADDED_BY_USERS_MIGRATION),
-      ...(hadTwoFactor ? {} : COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION),
-    };
+    const userColumns = hadUsers
+      ? (raw.pragma('table_info(users)') as { name: string }[]).map((column) => column.name)
+      : [];
+    hadTwoFactor = userColumns.includes('totp_enabled_at');
+    hadNumberLocale = userColumns.includes('number_locale');
+    ignore = mergeIgnoredColumns([
+      hadUsers ? {} : COLUMNS_ADDED_BY_USERS_MIGRATION,
+      hadTwoFactor ? {} : COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION,
+      hadNumberLocale ? {} : COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION,
+    ]);
     before = tableStates(raw, ignore);
     choicesBefore = choiceState(raw);
     // Without the columns a full rebuild sets again, in case the upgrade is one.
@@ -472,6 +508,7 @@ export function checkMigration(
     const ownership = [
       ...(hadUsers ? [] : ownershipChecks(database)),
       ...(hadTwoFactor ? [] : [twoFactorOffCheck(database)]),
+      ...(hadNumberLocale ? [] : [numberLocaleUnsetCheck(database)]),
       ...consistencyChecks(database),
       choiceRowsCheck(choicesBefore, database, database.upgrade),
     ];

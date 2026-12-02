@@ -52,6 +52,7 @@ describe('invite page', () => {
             role: 'member',
             canCreateApiKeys: true,
             twoFactorEnabled: false,
+            numberLocale: null,
           },
         },
       },

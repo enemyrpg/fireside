@@ -130,6 +130,7 @@ describe('/api/v1/auth', () => {
           role: 'admin',
           canCreateApiKeys: true,
           twoFactorEnabled: false,
+          numberLocale: null,
         },
       });
       expect((await send('GET', '/api/v1/keys')).statusCode).toBe(200);
@@ -172,6 +173,7 @@ describe('/api/v1/auth', () => {
           role: 'admin',
           canCreateApiKeys: true,
           twoFactorEnabled: false,
+          numberLocale: null,
         },
       });
       expect((await send('GET', '/api/v1/keys')).statusCode).toBe(401);
@@ -233,6 +235,7 @@ describe('/api/v1/auth', () => {
           role: 'admin',
           canCreateApiKeys: true,
           twoFactorEnabled: false,
+          numberLocale: null,
         },
       });
       expect(response.headers['cache-control']).toBe('no-store');

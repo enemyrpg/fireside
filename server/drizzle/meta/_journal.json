@@ -204,6 +204,13 @@
       "when": 1795869217912,
       "tag": "0028_price_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796225075866,
+      "tag": "0029_number_locale",
+      "breakpoints": true
     }
   ]
 }

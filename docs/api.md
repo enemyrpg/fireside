@@ -32,7 +32,7 @@ accounts). The Zod file has the request and response schemas of each group.
 | Health                      | `GET /health`                                                                                                                                                                   | none          | [`health.ts`](../shared/src/schemas/api/health.ts)                                                                                                           |
 | Plugin (ingest)             | `GET /ingest/verify`, `POST /ingest`, `POST /ingest/icons/wanted`, `POST /ingest/icons`                                                                                         | API key       | [`ingest.ts`](../shared/src/schemas/api/ingest.ts), [`icons.ts`](../shared/src/schemas/api/icons.ts), events: [`events.ts`](../shared/src/schemas/events.ts) |
 | About the instance          | `GET /about`                                                                                                                                                                    | public        | [`about.ts`](../shared/src/schemas/api/about.ts)                                                                                                             |
-| Login and sessions          | `GET /auth/me`, `POST /auth/login`, `POST /auth/login/totp`, `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/password`, `POST /auth/delete-account`                   | public / user | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
+| Login and sessions          | `GET`/`PATCH /auth/me`, `POST /auth/login`, `POST /auth/login/totp`, `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/password`, `POST /auth/delete-account`           | public / user | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
 | Two-factor                  | `GET /auth/totp`, `POST /auth/totp/setup`, `POST /auth/totp/enable`, `POST /auth/totp/disable`, `POST /auth/totp/recovery-codes`                                                | user          | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
 | Invite and reset links      | `POST /auth/invite/lookup`, `POST /auth/invite/accept`, `POST /auth/password-reset`                                                                                             | public        | [`invites.ts`](../shared/src/schemas/api/invites.ts)                                                                                                         |
 | Accounts and XP             | `GET /accounts`, `GET /accounts/:accountId`, `GET /accounts/:accountId/xp`, `GET /accounts/:accountId/gains`                                                                    | user          | [`accounts.ts`](../shared/src/schemas/api/accounts.ts), [`xp.ts`](../shared/src/schemas/api/xp.ts)                                                           |
@@ -59,6 +59,17 @@ In `…/bank/price-movers`, each period's `baselineAt` is the end of the window
 of trades compared with (since 1.42.1; before, the time of an earlier fetch).
 The shape is unchanged. How the windows are chosen:
 [architecture.md](architecture.md#external-sources).
+
+Number format (since 1.43.0): `GET /health` has `numberLocale`, the server
+default from `LOCALE` (`en-GB`, `de-DE` or `nb-NO`; `en-GB` when unset or
+unsupported). The user in `GET /auth/me` (and in the login and invite
+responses) has `numberLocale`: their own choice, or `null` to follow the
+server default. `PATCH /auth/me` with `{ "numberLocale": "de-DE" }` sets it,
+and `{ "numberLocale": null }` clears it. It answers `200` with the updated
+user, works in local mode too, and changes only the caller. An unknown value
+is a `400` on `body.numberLocale`. A stored value that a later version no
+longer supports is read as `null`. It changes how numbers are shown, never
+dates, days or weeks.
 
 The routes live in [`server/src/routes/`](../server/src/routes/), one file per
 group. The shared error and pagination parts are in
@@ -98,7 +109,8 @@ the routes can't be mapped. See [ADR 0005](decisions/0005-security-defaults.md).
   `PUBLIC_URL`; with `TRUSTED_PROXY` set, the `PUBLIC_URL` host only answers
   through the tunnel.
 
-`GET /auth/me` tells the dashboard which mode it is in and who is logged in.
+`GET /auth/me` tells the dashboard which mode it is in and who is logged in;
+`PATCH /auth/me` changes the caller's own number format.
 `GET /health` needs no credentials and holds no data about users or accounts.
 
 ## Access levels

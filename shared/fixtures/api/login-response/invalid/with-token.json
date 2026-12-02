@@ -4,7 +4,8 @@
     "username": "admin",
     "role": "admin",
     "canCreateApiKeys": true,
-    "twoFactorEnabled": false
+    "twoFactorEnabled": false,
+    "numberLocale": null
   },
   "token": "abc"
 }

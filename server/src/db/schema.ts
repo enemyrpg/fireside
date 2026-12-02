@@ -44,6 +44,12 @@ export const users = sqliteTable('users', {
   disabledAt: text('disabled_at'),
   createdAt: text('created_at').notNull(),
   lastLoginAt: text('last_login_at'),
+  /**
+   * The user's own number format (one of `NUMBER_LOCALES` in shared), or
+   * `null` to follow `LOCALE` from .env. Plain text: a value outside the list
+   * (e.g. one a later version dropped) is read as `null` (routes/auth.ts).
+   */
+  numberLocale: text('number_locale'),
 });
 
 /**

@@ -3,5 +3,6 @@
   "serverVersion": "0.1.0",
   "contractVersion": "1.7.0",
   "timeZone": "Europe/Oslo",
-  "uptime": 12
+  "uptime": 12,
+  "numberLocale": "en-GB"
 }

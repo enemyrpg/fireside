@@ -2,11 +2,13 @@ import { randomBytes } from 'node:crypto';
 import {
   changePasswordRequestSchema,
   deleteAccountRequestSchema,
+  isNumberLocale,
   loginRequestSchema,
   loginTotpRequestSchema,
   totpConfirmRequestSchema,
   totpEnableRequestSchema,
   totpSetupRequestSchema,
+  updateProfileRequestSchema,
   type AuthMeResponse,
   type AuthUser,
   type LoginResponse,
@@ -66,7 +68,13 @@ import {
 } from '../users/two-factor.js';
 import { usernameKey } from '../users/username.js';
 import { deleteUser, LastAdminError } from '../users/delete-user.js';
-import { findUserById, findUserByUsername, localUserId, setPasswordHash } from '../users/users.js';
+import {
+  findUserById,
+  findUserByUsername,
+  localUserId,
+  setNumberLocale,
+  setPasswordHash,
+} from '../users/users.js';
 import { jsonBodiesOnly } from './json-body.js';
 import { parseRequest } from './parse.js';
 import { PUBLIC_ROUTE, USER_ROUTE } from '../auth/dashboard-auth.js';
@@ -105,7 +113,10 @@ const LOCAL_MODE = 'Login is off: this server runs in local mode';
  * isn't enforced, so it is always `true` there.
  */
 export function toAuthUser(
-  user: Pick<UserRow, 'id' | 'username' | 'role' | 'canCreateApiKeys' | 'totpEnabledAt'>,
+  user: Pick<
+    UserRow,
+    'id' | 'username' | 'role' | 'canCreateApiKeys' | 'totpEnabledAt' | 'numberLocale'
+  >,
   mode: 'local' | 'login',
 ): AuthUser {
   return {
@@ -114,6 +125,9 @@ export function toAuthUser(
     role: user.role,
     canCreateApiKeys: mode === 'local' || user.canCreateApiKeys,
     twoFactorEnabled: twoFactorEnabled(user),
+    // A stored value outside the list (one a later version dropped, or a
+    // hand-edited row) follows the server default instead of failing.
+    numberLocale: isNumberLocale(user.numberLocale) ? user.numberLocale : null,
   };
 }
 
@@ -334,6 +348,16 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
       mode: 'login',
       user: request.session ? toAuthUser(request.session.user, 'login') : null,
     };
+  });
+
+  // The user's own display settings. Works in local mode too (the local
+  // user). No audit entry: a display preference, not a security change.
+  app.patch('/auth/me', USER_ROUTE, (request): AuthUser => {
+    const { numberLocale } = parseRequest(updateProfileRequestSchema, request.body, 'body');
+    const user = requestUser(request);
+    setNumberLocale(app.db, user.id, numberLocale);
+    request.log.info({ userId: user.id, numberLocale }, 'Number format changed');
+    return toAuthUser({ ...user, numberLocale }, request.authMode);
   });
 
   app.post('/auth/login', PUBLIC_ROUTE, async (request, reply) => {
