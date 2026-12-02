@@ -1,4 +1,4 @@
-import { toLocal } from '@fireside/shared';
+import { DEFAULT_NUMBER_LOCALE, toLocal, type NumberLocale } from '@fireside/shared';
 
 // All number, time and name formatting for the dashboard.
 //
@@ -6,8 +6,15 @@ import { toLocal } from '@fireside/shared';
 // GET /health), never in the browser's. Local dates (`2026-11-09`) and ISO weeks
 // (`2026-W45`) from the API are already local: they are split into numbers and
 // formatted in UTC, never parsed with `new Date()` in browser time.
+//
+// Numbers follow the user's number format (Settings → Profile, set through
+// `setNumberLocale` by `NumberLocaleGate`). Dates, clocks and other times are
+// always en-GB (docs/design.md, "Number and time formats").
 
-export const LOCALE = 'en-GB';
+/** Locale of every date and time, whatever number format is chosen. */
+export const DATE_LOCALE = 'en-GB';
+
+let numberLocale: NumberLocale = DEFAULT_NUMBER_LOCALE;
 
 /** Time zone and clock for formatting. `now` defaults to the current time. */
 export interface TimeContext {
@@ -20,11 +27,36 @@ export interface TimeContext {
 const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
+/**
+ * Sets the locale of all number formatting. Clears the cached number formats
+ * only when the locale really changes, so calling it on every render is cheap.
+ * Returns whether it changed.
+ */
+export function setNumberLocale(locale: NumberLocale): boolean {
+  if (locale === numberLocale) return false;
+  numberLocale = locale;
+  numberFormats.clear();
+  return true;
+}
+
+/**
+ * The number format every page uses: the user's own choice (Settings →
+ * Profile), else the server default from `/health`, else en-GB.
+ */
+export function effectiveNumberLocale(
+  own: NumberLocale | null | undefined,
+  serverDefault: NumberLocale | undefined,
+): NumberLocale {
+  return own ?? serverDefault ?? DEFAULT_NUMBER_LOCALE;
+}
+
 function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const key = JSON.stringify(options);
+  // `negative`: a value that rounds to zero is `0`, never `-0`.
+  const withSign: Intl.NumberFormatOptions = { signDisplay: 'negative', ...options };
+  const key = JSON.stringify(withSign);
   let format = numberFormats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat(LOCALE, options);
+    format = new Intl.NumberFormat(numberLocale, withSign);
     numberFormats.set(key, format);
   }
   return format;
@@ -34,7 +66,7 @@ function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const key = JSON.stringify(options);
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(LOCALE, options);
+    format = new Intl.DateTimeFormat(DATE_LOCALE, options);
     dateFormats.set(key, format);
   }
   return format;
@@ -48,9 +80,25 @@ function nowOf(context: TimeContext): Date {
   return context.now === undefined ? new Date() : toDate(context.now);
 }
 
+/**
+ * A percent the same in every number format: no space before `%` (nb-NO and
+ * de-DE put a no-break space there) and a real minus sign (U+2212).
+ */
+function percentText(text: string): string {
+  return text.replace(/\s%/u, '%').replace('-', '−');
+}
+
 // --- Numbers ----------------------------------------------------------------
 
-/** Whole number with thousands separators: `2,851`. */
+/**
+ * How a number format looks, for the picker in Settings → Profile:
+ * `1,234,567.8`, `1.234.567,8`, `1 234 567,8`. In `locale`, not the current one.
+ */
+export function formatNumberExample(locale: NumberLocale): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(1_234_567.8);
+}
+
+/** Whole number with thousands separators: `2,851` (`2.851`, `2 851`). */
 export function formatInt(value: number): string {
   return numberFormat({ maximumFractionDigits: 0 }).format(value);
 }
@@ -78,7 +126,6 @@ function compactDecimals(suffix: CompactUnit['suffix'], scaled: number): number 
 export function formatCompact(value: number): string {
   const abs = Math.abs(value);
   if (abs < 10_000) return formatInt(value);
-  const sign = value < 0 ? '-' : '';
   let index = abs >= 1e9 ? 2 : abs >= 1e6 ? 1 : 0;
   for (;;) {
     const unit: CompactUnit = COMPACT_UNITS[index] ?? COMPACT_UNITS[2];
@@ -91,7 +138,9 @@ export function formatCompact(value: number): string {
       index++;
       continue;
     }
-    return `${sign}${numberFormat({ maximumFractionDigits: decimals }).format(rounded)}${unit.suffix}`;
+    // Intl writes the sign, so the minus is the locale's own, as in `formatInt`.
+    const signed = value < 0 ? -rounded : rounded;
+    return `${numberFormat({ maximumFractionDigits: decimals }).format(signed)}${unit.suffix}`;
   }
 }
 
@@ -112,7 +161,7 @@ export function formatXpGain(value: number): string {
 
 /** Percentage from a ratio, no space: `0.2` -> `20%`. */
 export function formatPercent(ratio: number): string {
-  return numberFormat({ style: 'percent', maximumFractionDigits: 0 }).format(ratio);
+  return percentText(numberFormat({ style: 'percent', maximumFractionDigits: 0 }).format(ratio));
 }
 
 /**
@@ -121,10 +170,17 @@ export function formatPercent(ratio: number): string {
  * too small for one decimal still shows its direction: `0.0004` -> `+<0.1%`.
  */
 export function formatSignedPercent(ratio: number): string {
-  if (ratio !== 0 && Math.abs(ratio) < 0.0005) return `${ratio > 0 ? '+' : '−'}<0.1%`;
-  return numberFormat({ style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
-    .format(ratio)
-    .replace('-', '−');
+  if (ratio !== 0 && Math.abs(ratio) < 0.0005) {
+    const smallest = numberFormat({ style: 'percent', maximumFractionDigits: 1 }).format(0.001);
+    return `${ratio > 0 ? '+' : '−'}<${percentText(smallest)}`;
+  }
+  return percentText(
+    numberFormat({
+      style: 'percent',
+      maximumFractionDigits: 1,
+      signDisplay: 'exceptZero',
+    }).format(ratio),
+  );
 }
 
 /**
@@ -132,11 +188,13 @@ export function formatSignedPercent(ratio: number): string {
  * `0.25` -> `25.0%`, `0.00358` -> `0.4%`. The caller adds the sign or arrow.
  */
 export function formatChangePercent(ratio: number): string {
-  return numberFormat({
-    style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(Math.abs(ratio));
+  return percentText(
+    numberFormat({
+      style: 'percent',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(Math.abs(ratio)),
+  );
 }
 
 /**
@@ -146,11 +204,13 @@ export function formatChangePercent(ratio: number): string {
 export function formatProgressPercent(done: number, total: number): string {
   // Whole numbers first, so 29 of 100 is exactly 290 tenths, not 289.99….
   const tenths = total > 0 ? Math.floor((Math.min(done, total) * 1000) / total) : 0;
-  return numberFormat({
-    style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(tenths / 1000);
+  return percentText(
+    numberFormat({
+      style: 'percent',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(tenths / 1000),
+  );
 }
 
 // --- Durations --------------------------------------------------------------
@@ -165,10 +225,6 @@ export function formatDuration(seconds: number): string {
   return `${formatInt(hours)} h ${String(minutes)} min`;
 }
 
-/**
- * How long a job ran, from milliseconds: `0.8 s`, `12 s`, `1 min 15 s`,
- * `1 h 2 min`. Unlike `formatDuration`, it keeps seconds (a rebuild can be short).
- */
 /** File size in powers of 1000: `999 B`, `1.5 kB`, `19 MB`, `2.5 GB`. */
 export function formatBytes(bytes: number): string {
   const units = ['B', 'kB', 'MB', 'GB', 'TB'];
@@ -182,6 +238,10 @@ export function formatBytes(bytes: number): string {
   return `${numberFormat({ maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit] ?? 'TB'}`;
 }
 
+/**
+ * How long a job ran, from milliseconds: `0.8 s`, `12 s`, `1 min 15 s`,
+ * `1 h 2 min`. Unlike `formatDuration`, it keeps seconds (a rebuild can be short).
+ */
 export function formatRunTime(ms: number): string {
   const safe = Math.max(0, ms);
   if (safe < 10_000) {
@@ -200,7 +260,10 @@ export function formatAxisHours(hours: number): string {
   return `${formatInt(hours)}h`;
 }
 
-/** Personal best time, `m:ss.s` (`18:08.4`), or `h:mm:ss.s` from one hour. Show in mono. */
+/**
+ * Personal best time, `m:ss.s` (`18:08.4`), or `h:mm:ss.s` from one hour. Show in mono.
+ * A time, so always with a decimal point like the clock, whatever the number format.
+ */
 export function formatPbTime(seconds: number): string {
   const tenths = Math.round(Math.max(0, seconds) * 10);
   const hours = Math.floor(tenths / 36_000);

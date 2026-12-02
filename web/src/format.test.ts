@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   createFormatter,
   formatAccountType,
@@ -39,6 +39,7 @@ import {
   isoWeekStart,
   localDateIn,
   parseLocalDate,
+  setNumberLocale,
 } from './format';
 
 // One test per row in docs/design.md#number-and-time-formats. The web test project runs
@@ -397,5 +398,138 @@ describe('bank', () => {
   it('names equipment slots', () => {
     expect(formatEquipmentSlot('HEAD')).toBe('Head');
     expect(formatEquipmentSlot('QUIVER_AMMO')).toBe('Quiver ammo');
+  });
+});
+
+// --- Number formats (Settings → Profile) ------------------------------------
+// Expected strings are written out with \u00A0, the no-break space Intl uses
+// as the nb-NO group separator, so a different space can't pass unnoticed.
+
+describe('number formats', () => {
+  afterEach(() => {
+    setNumberLocale('en-GB');
+  });
+
+  const NBSP = '\u00A0';
+
+  describe.each([
+    {
+      locale: 'en-GB',
+      int: ['1,234', '12,345', '1,234,567', '-1,234'],
+      compact: ['1,234', '12.3K', '1.12M', '-1,234', '-26.7K', '-2.13B'],
+      gpExact: '1,120,000 gp',
+      xpGain: ['+553,151', '+1,234'],
+      percent: ['20%', '1,234%'],
+      signedPercent: ['+4.2%', '−2.6%', '+<0.1%', '−<0.1%', '+1,234.5%'],
+      changePercent: ['25.0%', '0.4%', '1,234.5%'],
+      progressPercent: '99.9%',
+      bytes: ['999 B', '1.2 kB', '12 kB', '1.5 MB'],
+      runTime: ['0.8 s', '12 s', '1 min 15 s', '1,234 h'],
+    },
+    {
+      locale: 'nb-NO',
+      int: [`1${NBSP}234`, `12${NBSP}345`, `1${NBSP}234${NBSP}567`, `−1${NBSP}234`],
+      compact: [`1${NBSP}234`, '12,3K', '1,12M', `−1${NBSP}234`, '−26,7K', '−2,13B'],
+      gpExact: `1${NBSP}120${NBSP}000 gp`,
+      xpGain: [`+553${NBSP}151`, `+1${NBSP}234`],
+      percent: ['20%', `1${NBSP}234%`],
+      signedPercent: ['+4,2%', '−2,6%', '+<0,1%', '−<0,1%', `+1${NBSP}234,5%`],
+      changePercent: ['25,0%', '0,4%', `1${NBSP}234,5%`],
+      progressPercent: '99,9%',
+      bytes: ['999 B', '1,2 kB', '12 kB', '1,5 MB'],
+      runTime: ['0,8 s', '12 s', '1 min 15 s', `1${NBSP}234 h`],
+    },
+    {
+      locale: 'de-DE',
+      int: ['1.234', '12.345', '1.234.567', '-1.234'],
+      compact: ['1.234', '12,3K', '1,12M', '-1.234', '-26,7K', '-2,13B'],
+      gpExact: '1.120.000 gp',
+      xpGain: ['+553.151', '+1.234'],
+      percent: ['20%', '1.234%'],
+      signedPercent: ['+4,2%', '−2,6%', '+<0,1%', '−<0,1%', '+1.234,5%'],
+      changePercent: ['25,0%', '0,4%', '1.234,5%'],
+      progressPercent: '99,9%',
+      bytes: ['999 B', '1,2 kB', '12 kB', '1,5 MB'],
+      runTime: ['0,8 s', '12 s', '1 min 15 s', '1.234 h'],
+    },
+  ] as const)('$locale', (expected) => {
+    function use() {
+      setNumberLocale(expected.locale);
+    }
+
+    it('formats whole numbers', () => {
+      use();
+      expect([formatInt(1234), formatInt(12_345), formatInt(1_234_567), formatInt(-1234)]).toEqual(
+        expected.int,
+      );
+    });
+
+    it('formats compact numbers, with the same minus as whole numbers', () => {
+      use();
+      expect(
+        [1234, 12_345, 1_120_000, -1234, -26_700, -2_130_000_000].map((value) =>
+          formatCompact(value),
+        ),
+      ).toEqual(expected.compact);
+    });
+
+    it('never writes a minus before zero', () => {
+      use();
+      expect(formatCompact(-0.4)).toBe('0');
+      expect(formatInt(-0.4)).toBe('0');
+    });
+
+    it('formats exact gp and XP gains', () => {
+      use();
+      expect(formatGpExact(1_120_000)).toBe(expected.gpExact);
+      expect([formatXpGain(553_151), formatXpGain(1234)]).toEqual(expected.xpGain);
+    });
+
+    it('formats percents without a space and with a real minus sign', () => {
+      use();
+      expect([formatPercent(0.2), formatPercent(12.34)]).toEqual(expected.percent);
+      expect(
+        [0.042, -0.0261, 0.0004, -0.00001, 12.345].map((ratio) => formatSignedPercent(ratio)),
+      ).toEqual(expected.signedPercent);
+      expect([0.25, 0.00358, -12.345].map((ratio) => formatChangePercent(ratio))).toEqual(
+        expected.changePercent,
+      );
+      expect(formatProgressPercent(1999, 2000)).toBe(expected.progressPercent);
+    });
+
+    it('formats file sizes and run times', () => {
+      use();
+      expect([999, 1234, 12_345, 1_500_000].map((bytes) => formatBytes(bytes))).toEqual(
+        expected.bytes,
+      );
+      expect([800, 12_345, 75_000, 1234 * 3_600_000].map((ms) => formatRunTime(ms))).toEqual(
+        expected.runTime,
+      );
+    });
+  });
+
+  it('leaves dates, clocks and PB times as en-GB', () => {
+    setNumberLocale('nb-NO');
+    expect(formatDate('2026-11-10T12:00:00.000Z', ctx)).toBe('Tue 10 Nov');
+    expect(formatDate('2025-12-06T12:00:00.000Z', ctx)).toBe('Sat 6 Dec 2025');
+    expect(formatLocalDate('2026-11-09', ctx)).toBe('Mon 9 Nov');
+    expect(formatLocalDateLong('2026-11-16')).toBe('Mon 16 Nov 2026');
+    expect(formatDateTime('2025-11-01T15:26:00.000Z', ctx)).toBe('1 Nov 2025, 16:26');
+    expect(formatClock('2026-11-10T15:32:00.000Z', ctx)).toBe('16:32');
+    expect(formatMonth('2026-01', '2-digit')).toBe('Jan 26');
+    expect(formatMonthYear('2026-11-10T12:00:00.000Z', ctx)).toBe('Nov 2026');
+    expect(formatAxisDate('2026-11-09')).toBe('9 Nov');
+    expect(formatAxisWeekday('2026-11-09')).toBe('Mon');
+    expect(formatPbTime(1088.4)).toBe('18:08.4');
+  });
+
+  it('clears the cached formats when the locale changes, and only then', () => {
+    expect(formatInt(1234)).toBe('1,234');
+    expect(setNumberLocale('nb-NO')).toBe(true);
+    expect(formatInt(1234)).toBe(`1${NBSP}234`);
+    expect(setNumberLocale('nb-NO')).toBe(false);
+    expect(formatInt(1234)).toBe(`1${NBSP}234`);
+    expect(setNumberLocale('en-GB')).toBe(true);
+    expect(formatInt(1234)).toBe('1,234');
   });
 });

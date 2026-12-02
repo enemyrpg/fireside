@@ -57,6 +57,7 @@ function renderTimeline(
     serverVersion: '0',
     contractVersion: '0',
     timeZone: 'Europe/Oslo',
+    numberLocale: 'en-GB',
   });
   render(
     <QueryClientProvider client={client}>

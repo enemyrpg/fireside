@@ -181,7 +181,7 @@ function CashDetail({ cash }: { cash: number }) {
     <>
       <div className="font-semibold tabular-nums">{formatGpExact(cash)}</div>
       <div className="text-text-3">
-        Coins + platinum tokens × 1,000
+        Coins + platinum tokens × {formatInt(1000)}
         <br />
         in the bank and the inventory
       </div>

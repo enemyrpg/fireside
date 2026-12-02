@@ -2,12 +2,13 @@ import { useHealth } from '@/api/hooks';
 import { Card, CardHeader } from '@/components/Card';
 import { ThemeList } from '@/components/shell/ThemeList';
 import { PasswordCard, UserCard } from './settings/AccountCard';
+import { NumberFormatCard } from './settings/NumberFormatCard';
 import { DeleteAccountCard } from './settings/DeleteAccountCard';
 import { SettingsLayout } from './settings/SettingsLayout';
 import { TwoFactorCard } from './settings/TwoFactorCard';
 
-// Settings → Profile, the tab `/settings` opens. Order: You, Theme,
-// Password, Two-factor, Time zone. The other tabs live in `./settings/`.
+// Settings → Profile, the tab `/settings` opens. Order: You, Theme, Number
+// format, Password, Two-factor, Time zone. The other tabs live in `./settings/`.
 
 export function SettingsPage() {
   const timeZone = useHealth().data?.timeZone;
@@ -19,6 +20,7 @@ export function SettingsPage() {
         <CardHeader title="Theme" />
         <ThemeList />
       </Card>
+      <NumberFormatCard />
       <PasswordCard />
       <TwoFactorCard />
       <Card>

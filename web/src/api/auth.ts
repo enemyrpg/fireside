@@ -1,5 +1,6 @@
 import type {
   AuthMeResponse,
+  NumberLocale,
   ChangePasswordRequest,
   LoginResponse,
   RecoveryCodesResponse,
@@ -213,6 +214,29 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: (body: ChangePasswordRequest) => apiSend('POST', '/auth/password', { body }),
     onSuccess: () => fetchMe(queryClient),
+  });
+}
+
+/**
+ * `PATCH /auth/me`: the user's own number format, or `null` for the server
+ * default. Works in local mode too. On success the cached `auth/me` gets the
+ * new value, which `NumberLocaleGate` picks up; on failure it is unchanged.
+ */
+export function useUpdateProfile({ onSaved }: { onSaved?: () => void } = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (numberLocale: NumberLocale | null) => {
+      await apiSend('PATCH', '/auth/me', { body: { numberLocale } });
+      return numberLocale;
+    },
+    onSuccess: (numberLocale) => {
+      // Before the cache update: a new format renders everything again, and
+      // this component's own callbacks would no longer run.
+      onSaved?.();
+      queryClient.setQueryData<AuthMeResponse>(AUTH_ME_KEY, (me) =>
+        me?.user ? { ...me, user: { ...me.user, numberLocale } } : me,
+      );
+    },
   });
 }
 

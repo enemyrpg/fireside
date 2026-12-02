@@ -16,6 +16,7 @@ import summaryNoData from '../../../shared/fixtures/api/bank-summary-response/va
 import summaryFixture from '../../../shared/fixtures/api/bank-summary-response/valid/one-account.json';
 import calendarFixture from '../../../shared/fixtures/api/calendar-response/valid/range.json';
 import feedFixture from '../../../shared/fixtures/api/feed-response/valid/all-types.json';
+import authLocal from '../../../shared/fixtures/api/auth-me-response/valid/local.json';
 import healthFixture from '../../../shared/fixtures/api/health-response/valid/health.json';
 import gainsFixture from '../../../shared/fixtures/api/gains-response/valid/week.json';
 import screentimeFixture from '../../../shared/fixtures/api/screentime-response/valid/by-day.json';
@@ -725,8 +726,11 @@ describe('Home', () => {
       },
     });
     const { queryClient } = renderApp('/all');
-    const worth = await card('Net worth');
-    await worth.findByRole('img');
+    // The placeholder is a card of its own, replaced when the summary is in:
+    // look up the card again on every try.
+    await waitFor(async () => {
+      expect((await card('Net worth')).getByRole('img')).toBeTruthy();
+    });
     await waitFor(() => {
       expect(pollInterval(queryClient, ['bank-history', 'all'])).toBe(LIVE_POLL_MS);
     });
@@ -1017,7 +1021,14 @@ describe('Home while it loads', () => {
 
   it('keeps the footer below the fold while the page waits for the server', async () => {
     const health = held();
-    mockApi({ '/api/v1/health': health.answer });
+    // A user with a number format of their own: the app doesn't wait for health
+    // (NumberLocaleGate), only the page does.
+    mockApi({
+      '/api/v1/health': health.answer,
+      '/api/v1/auth/me': {
+        body: { ...authLocal, user: { ...authLocal.user, numberLocale: 'en-GB' } },
+      },
+    });
     renderApp('/1');
     const main = await screen.findByRole('main');
     expect(main.className).toContain('min-h-svh');
