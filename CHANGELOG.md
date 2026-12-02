@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/enemyrpg/fireside/compare/v0.2.3...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* choose number format per user ([#64](https://github.com/enemyrpg/fireside/issues/64)) ([d53aa9b](https://github.com/enemyrpg/fireside/commit/d53aa9b7f678f14fba832ff3166fb2324251f7d4))
+* store a number format per user and serve the LOCALE default ([#63](https://github.com/enemyrpg/fireside/issues/63)) ([0749864](https://github.com/enemyrpg/fireside/commit/0749864d1cc0a1b3865ec2ccb2a49bbd57881e3c))
+
+
+### Bug fixes
+
+* format the weekly bank change percent and read no-break spaces in gp input ([#61](https://github.com/enemyrpg/fireside/issues/61)) ([7d62946](https://github.com/enemyrpg/fireside/commit/7d6294628547b51a3b3c5b383701f87e42a10bb9))
+
 ## [0.2.3](https://github.com/enemyrpg/fireside/compare/v0.2.2...v0.2.3) (2026-11-28)
 
 
