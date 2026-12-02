@@ -249,9 +249,13 @@ admins only; for a member they don't exist (a full-page 404).
 
 - **Profile:** "You" (local mode: "No login: the dashboard only answers on this
   PC."; login mode: log out, log out everywhere), theme, number format,
-  password (in local
-  mode, setting one turns login on), two-factor (login mode only), time zone
-  (shown, set by the server), and "Delete my account" (login mode only).
+  password (in local mode, setting one turns login on), two-factor (login mode
+  only), time zone (shown, set by the server), and "Delete my account" (login
+  mode only).
+  Theme and number format are `OptionCards`: a radio group with one tab stop.
+  For the theme the arrow keys move and choose, like native radios; for the
+  number format they only move focus and Space, Enter or a click chooses, since
+  each choice is saved and renders the app again.
 - **API keys:** active keys with prefix, name, created and last used; create
   (the full key is shown once with Copy); revoke with a confirmation. Revoked
   keys are on their own screen behind a history link row. Without
@@ -503,7 +507,7 @@ The building blocks are in `web/src/components/`. The main ones:
 | `Gp`                                                                         | A compact gp value with the exact value in a tooltip                                                              |
 | `Badge`, `LiveBadge`                                                         | Account type, Live, Revoked, New, Unconfirmed, Manual …                                                           |
 | `EmptyState`, `ErrorState`, `CardSkeleton`                                   | The states below                                                                                                  |
-| `OptionCards`                                                                | A choice of one as cards (theme, number format): a radio group, one tab stop, arrow keys move and choose          |
+| `OptionCards`                                                                | Choice of one as cards (radio group); arrows choose (theme) or only move focus (number format)                    |
 | `ConfirmDialog`, `EditDropDialog`, `AddDropDialog`                           | Dialogs and sheets (`web/src/components/ui/sheet.tsx`)                                                            |
 | `SecretReveal`, `CopyButton`                                                 | A secret shown once, with Copy                                                                                    |
 | `StackedColumns`                                                             | Two columns that stack on their own (Weekly, Raids); one column below 1100 px                                     |
@@ -584,7 +588,9 @@ An invitation, not an apology: one sentence, and an action where it fits.
 - Before its first render the dashboard waits for `auth/me`, and for `health` too when the
   user has no number format of their own, so no number shows in one format and then
   changes (`NumberLocaleGate`); meanwhile the page background is all there is, as while
-  `auth/me` loads.
+  `auth/me` loads. A change of number format renders the app again from scratch, so
+  unsaved input on the page (a half-typed password, an open two-factor setup) is
+  dropped; accepted, as the format is rarely changed.
 - **Known limits on Home.** A placeholder can only reserve what is known before
   the answer arrives, so these can still move, and are accepted:
   - **Account chips (All accounts):** the placeholder is one row of two chips.
