@@ -491,6 +491,15 @@ describe('number formats', () => {
       expect(formatPercent(-0.006)).toBe('−1%');
     });
 
+    it('keeps the sign of infinity, which has no digits', () => {
+      use();
+      const minus = expected.int[3].startsWith('−') ? '−' : '-';
+      expect(formatInt(-Infinity)).toBe(`${minus}∞`);
+      expect(formatInt(Infinity)).toBe('∞');
+      // A small negative value rounded to zero still prints 0.
+      expect(formatInt(-0.4)).toBe('0');
+    });
+
     it('formats exact gp and XP gains', () => {
       use();
       expect(formatGpExact(1_120_000)).toBe(expected.gpExact);

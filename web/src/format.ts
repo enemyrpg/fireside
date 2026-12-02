@@ -57,12 +57,13 @@ interface NumberFormat {
 
 /**
  * `-0`, `-0.0` or `−0 %` (a small negative value rounded to zero) without its
- * minus, in any locale's minus sign. `signDisplay: 'negative'` would do this,
+ * minus, in any locale's minus sign. Only text with a 0 and no other digit is
+ * a zero: `-∞` has no digits and keeps its minus. `signDisplay: 'negative'` would do this,
  * but needs Firefox 116, newer than the build's target browsers (Vite's
  * default: Chrome 111, Firefox 114, Safari 16.4).
  */
 function withoutMinusZero(text: string): string {
-  return /[1-9]/u.test(text) ? text : text.replace(/[-−]/u, '');
+  return text.includes('0') && !/[1-9]/u.test(text) ? text.replace(/[-−]/u, '') : text;
 }
 
 function numberFormat(options: Intl.NumberFormatOptions): NumberFormat {
