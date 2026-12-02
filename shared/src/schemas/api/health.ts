@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { numberLocaleSchema } from '../../number-locale.js';
-import { semver } from '../common.js';
+import { numberLocaleSchema, semver } from '../common.js';
 
 //  No authentication.
 

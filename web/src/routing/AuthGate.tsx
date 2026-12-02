@@ -6,6 +6,7 @@ import { AboutPage } from '@/pages/AboutPage';
 import { InvitePage } from '@/pages/InvitePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ABOUT_PATH, INVITE_PATH, RESET_PASSWORD_PATH } from '@/pages/settings/paths';
+import { NumberLocaleGate } from './NumberLocaleGate';
 
 const withoutTrailingSlash = (pathname: string) => pathname.replace(/\/+$/, '');
 
@@ -42,5 +43,5 @@ function SessionGate({ children }: { children: ReactNode }) {
 
   if (me.isPending) return null;
   if (me.data?.mode === 'login' && me.data.user === null) return <LoginPage />;
-  return children;
+  return <NumberLocaleGate>{children}</NumberLocaleGate>;
 }
