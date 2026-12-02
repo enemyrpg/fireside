@@ -18,19 +18,22 @@ const SERVER_DEFAULT = 'server';
 type Choice = NumberLocale | typeof SERVER_DEFAULT;
 
 /**
- * Set after a saved change, which renders the whole app again
- * (`NumberLocaleGate`): the new card then takes focus back to the chosen
- * option instead of leaving it on `<body>`. Used once.
+ * Set after a saved change of the format in use, which renders the whole app
+ * again (`NumberLocaleGate`): the new card then takes focus back to the chosen
+ * option instead of leaving it on `<body>`. Used once. Never set when the
+ * format in use stays the same (nothing renders again, so nothing would clear it).
  */
 let focusChosenOnMount = false;
 
 /** Settings → Profile: the user's own number format, or the server default. */
 export function NumberFormatCard() {
   const me = useAuthMe().data;
-  const serverDefault = effectiveNumberLocale(null, useHealth().data?.numberLocale);
+  const serverDefault = useHealth().data?.numberLocale;
+  const own = me?.user?.numberLocale ?? null;
   const update = useUpdateProfile({
-    onSaved: () => {
-      focusChosenOnMount = true;
+    onSaved: (saved) => {
+      const inUse = effectiveNumberLocale(own, serverDefault);
+      if (effectiveNumberLocale(saved, serverDefault) !== inUse) focusChosenOnMount = true;
     },
   });
   const group = useRef<HTMLDivElement>(null);
@@ -41,7 +44,6 @@ export function NumberFormatCard() {
     group.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, []);
 
-  const own = me?.user?.numberLocale ?? null;
   const value: Choice = own ?? SERVER_DEFAULT;
   const error = formErrorMessage(update.error, "Couldn't save the number format. Try again.");
 
@@ -61,7 +63,7 @@ export function NumberFormatCard() {
             {
               id: SERVER_DEFAULT,
               label: 'Server default',
-              note: formatNumberExample(serverDefault),
+              note: formatNumberExample(effectiveNumberLocale(null, serverDefault)),
             },
             ...NUMBER_LOCALES.map((locale) => ({
               id: locale,

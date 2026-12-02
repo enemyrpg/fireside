@@ -222,7 +222,9 @@ export function useChangePassword() {
  * default. Works in local mode too. On success the cached `auth/me` gets the
  * new value, which `NumberLocaleGate` picks up; on failure it is unchanged.
  */
-export function useUpdateProfile({ onSaved }: { onSaved?: () => void } = {}) {
+export function useUpdateProfile({
+  onSaved,
+}: { onSaved?: (numberLocale: NumberLocale | null) => void } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (numberLocale: NumberLocale | null) => {
@@ -232,7 +234,7 @@ export function useUpdateProfile({ onSaved }: { onSaved?: () => void } = {}) {
     onSuccess: (numberLocale) => {
       // Before the cache update: a new format renders everything again, and
       // this component's own callbacks would no longer run.
-      onSaved?.();
+      onSaved?.(numberLocale);
       queryClient.setQueryData<AuthMeResponse>(AUTH_ME_KEY, (me) =>
         me?.user ? { ...me, user: { ...me.user, numberLocale } } : me,
       );

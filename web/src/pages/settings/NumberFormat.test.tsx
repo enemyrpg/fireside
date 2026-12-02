@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import authLocal from '../../../../shared/fixtures/api/auth-me-response/valid/local.json';
@@ -31,6 +31,23 @@ const checked = (radios: HTMLElement) =>
   within(radios)
     .getAllByRole('radio')
     .filter((radio) => radio.getAttribute('aria-checked') === 'true');
+
+/**
+ * Opens Profile in a new app, as after a reload but with the same modules: a
+ * focus flag left set would move focus to the card. (A navigation doesn't show
+ * it: the page heading takes focus after the card.)
+ */
+async function reopenProfile() {
+  cleanup();
+  renderApp('/settings');
+  await group();
+  // Effects have run once the group is there; give a late focus a moment.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const focusedRadio = () => document.activeElement?.getAttribute('role') === 'radio';
 
 afterEach(() => {
   setNumberLocale('en-GB');
@@ -117,7 +134,7 @@ describe('Settings → Profile → Number format', () => {
 
   it('moves focus to the chosen option only once, after a successful save', async () => {
     mockApi({ '/api/v1/health': healthDe, 'PATCH /api/v1/auth/me': saved('en-GB') });
-    const { router } = renderApp('/settings');
+    renderApp('/settings');
     const user = userEvent.setup();
     await group();
     await user.click(option(/^1,234,567\.8/));
@@ -126,25 +143,63 @@ describe('Settings → Profile → Number format', () => {
     });
 
     // The flag was used up: opening Profile again doesn't move focus to the card.
-    await router.navigate('/settings/accounts');
-    await screen.findByText(/total level 1,850/);
-    await router.navigate('/settings');
+    await reopenProfile();
+    expect(focusedRadio()).toBe(false);
+  });
+
+  it("doesn't set the focus flag when the format in use stays the same", async () => {
+    // The server default is de-DE; choosing de-DE itself saves without a re-render.
+    const fetchMock = mockApi({
+      '/api/v1/health': healthDe,
+      'PATCH /api/v1/auth/me': saved('de-DE'),
+    });
+    renderApp('/settings');
+    const user = userEvent.setup();
     await group();
-    expect(document.activeElement).not.toBe(option(/^1,234,567\.8/));
+    await user.click(option(/^1\.234\.567,8/));
+    expect(patches(fetchMock)).toEqual([{ numberLocale: 'de-DE' }]);
+    await waitFor(() => {
+      expect(checked(screen.getByRole('radiogroup', { name: 'Number format' }))).toEqual([
+        option(/^1\.234\.567,8/),
+      ]);
+    });
+
+    await reopenProfile();
+    expect(focusedRadio()).toBe(false);
+  });
+
+  it('doesn\'t set the focus flag for "Server default" when it equals the own choice', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/health': healthDe,
+      '/api/v1/auth/me': {
+        body: { ...authLocal, user: { ...authLocal.user, numberLocale: 'de-DE' } },
+      },
+      'PATCH /api/v1/auth/me': saved(null),
+    });
+    renderApp('/settings');
+    const user = userEvent.setup();
+    await group();
+    await user.click(option(/^Server default/));
+    expect(patches(fetchMock)).toEqual([{ numberLocale: null }]);
+    await waitFor(() => {
+      expect(checked(screen.getByRole('radiogroup', { name: 'Number format' }))).toEqual([
+        option(/^Server default/),
+      ]);
+    });
+
+    await reopenProfile();
+    expect(focusedRadio()).toBe(false);
   });
 
   it("doesn't move focus to the card after a failed save", async () => {
     mockApi({ '/api/v1/health': healthDe, 'PATCH /api/v1/auth/me': serverError });
-    const { router } = renderApp('/settings');
+    renderApp('/settings');
     const user = userEvent.setup();
     await group();
     await user.click(option(/^1,234,567\.8/));
     await screen.findByRole('alert');
 
-    await router.navigate('/settings/accounts');
-    await screen.findByText(/total level 1\.850/);
-    await router.navigate('/settings');
-    await group();
-    expect(document.activeElement?.getAttribute('role')).not.toBe('radio');
+    await reopenProfile();
+    expect(focusedRadio()).toBe(false);
   });
 });
