@@ -83,7 +83,7 @@ export const bankPricesSchema = z
     fetchedAt: utcTimestamp.nullable(),
   })
   .refine((prices) => (prices.source === 'CURRENT') === (prices.fetchedAt !== null), {
-    message: 'fetchedAt is set exactly when the source is CURRENT',
+    error: 'fetchedAt is set exactly when the source is CURRENT',
     path: ['fetchedAt'],
   });
 
@@ -133,7 +133,7 @@ function valuesMatch(row: {
   );
 }
 
-const valuesMessage = { message: 'geValue/haValue must be quantity × price (capped)' };
+const valuesMessage = { error: 'geValue/haValue must be quantity × price (capped)' };
 
 // --- Queries ----------------------------------------------------------------
 
@@ -167,7 +167,7 @@ export const bankItemResponseSchema = z
   })
   .refine(valuesMatch, valuesMessage)
   .refine((item) => item.placeholder === (item.quantity === 0), {
-    message: 'Placeholders have quantity 0, other items at least 1',
+    error: 'Placeholders have quantity 0, other items at least 1',
     path: ['quantity'],
   });
 
@@ -314,7 +314,7 @@ export const potionResponseSchema = z
     (potion) =>
       potion.geValue === potionValue(potion.gePriceEach, potion.doses, potion.itemDoses) &&
       potion.haValue === potionValue(potion.haPriceEach, potion.doses, potion.itemDoses),
-    { message: 'geValue/haValue must be ⌊price × doses ÷ itemDoses⌋ (capped)' },
+    { error: 'geValue/haValue must be ⌊price × doses ÷ itemDoses⌋ (capped)' },
   );
 
 export const potionStorageTotalsSchema = z.strictObject({
@@ -386,7 +386,7 @@ function netWorthSum(value: NetWorth): number {
 }
 
 const netWorthMessage = {
-  message: 'geValue must be bank + potion storage + inventory + equipment',
+  error: 'geValue must be bank + potion storage + inventory + equipment',
   path: ['geValue'],
 };
 
@@ -408,7 +408,7 @@ export const bankSummaryResponseSchema = z
     (summary) =>
       summary.updatedAt !== null ||
       (Object.keys(netWorthFields) as (keyof NetWorth)[]).every((key) => summary[key] === 0),
-    { message: 'Values must be 0 without data (updatedAt null)', path: ['updatedAt'] },
+    { error: 'Values must be 0 without data (updatedAt null)', path: ['updatedAt'] },
   );
 
 /**
@@ -492,7 +492,7 @@ export const priceMoverItemSchema = z
     }),
   ])
   .refine((item) => item.change !== 0 && item.change === priceMoverChange(item), {
-    message: 'change must be the value now minus the value then, and never 0',
+    error: 'change must be the value now minus the value then, and never 0',
     path: ['change'],
   });
 

@@ -90,11 +90,11 @@ export const externalSourceSchema = z
     lastError: externalSourceErrorSchema.nullable(),
   })
   .refine((source) => source.enabled || !source.active, {
-    message: 'A source is only active when it is enabled',
+    error: 'A source is only active when it is enabled',
     path: ['active'],
   })
   .refine((source) => source.active === (source.nextFetchAt !== null), {
-    message: 'nextFetchAt is set exactly when the source is active',
+    error: 'nextFetchAt is set exactly when the source is active',
     path: ['nextFetchAt'],
   });
 
@@ -113,10 +113,10 @@ export const externalSourcesResponseSchema = z
     ({ sources }) =>
       sources.length === EXTERNAL_SOURCE_IDS.length &&
       sources.every((source, index) => source.id === EXTERNAL_SOURCE_IDS[index]),
-    { message: 'Every source must be listed once, in order', path: ['sources'] },
+    { error: 'Every source must be listed once, in order', path: ['sources'] },
   )
   .refine(({ contactSet, sources }) => contactSet || sources.every((source) => !source.active), {
-    message: 'No source is active without a contact',
+    error: 'No source is active without a contact',
     path: ['sources'],
   });
 

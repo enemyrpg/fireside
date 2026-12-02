@@ -104,11 +104,11 @@ export const dropSchema = z
     haValue: nonNegativeInt,
   })
   .refine((drop) => drop.geValue === drop.quantity * drop.gePriceEach, {
-    message: 'geValue must equal quantity * gePriceEach',
+    error: 'geValue must equal quantity * gePriceEach',
     path: ['geValue'],
   })
   .refine((drop) => drop.haValue === drop.quantity * drop.haPriceEach, {
-    message: 'haValue must equal quantity * haPriceEach',
+    error: 'haValue must equal quantity * haPriceEach',
     path: ['haValue'],
   });
 

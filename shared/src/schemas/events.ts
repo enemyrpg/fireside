@@ -63,7 +63,7 @@ export const sessionAfkPayloadSchema = z
   })
   .refine((period) => period.endedAt >= period.startedAt, {
     // Same format and time zone, so string comparison is chronological.
-    message: 'endedAt must not be before startedAt',
+    error: 'endedAt must not be before startedAt',
     path: ['endedAt'],
   });
 

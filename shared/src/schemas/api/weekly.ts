@@ -223,7 +223,7 @@ export const weeklyResponseSchema = z
     quests: weeklyQuestsSchema.nullable(),
   })
   .refine((weekly) => isOrdered(weekly.start, weekly.end), {
-    message: 'end must be after start',
+    error: 'end must be after start',
     path: ['end'],
   });
 
