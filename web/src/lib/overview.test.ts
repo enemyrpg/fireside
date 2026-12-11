@@ -6,6 +6,7 @@ import {
   latestFeed,
   onlineLine,
   parseFeedFilter,
+  pickLiveSession,
   pickSession,
   showsSessions,
   weekDayBars,
@@ -32,6 +33,29 @@ const ONLINE = '2026-11-11T11:59:00.000Z';
 // More than 75 minutes before NOW: past the online limit.
 const OFFLINE = '2026-11-11T09:00:00.000Z';
 const relative = (value: string) => (value === OFFLINE ? '3 h ago' : value);
+
+describe('pickLiveSession', () => {
+  const session = (id: string, accountId: number, open: boolean) => ({
+    id,
+    accountId,
+    endedAt: open ? null : '2026-11-11T10:00:00.000Z',
+  });
+
+  it('pins the newest open session of an online account, past a quiet account', () => {
+    // Account 2 went quiet with a newer open session (not synced yet); account 1 plays on.
+    const sessions = [session('b', 2, true), session('a', 1, true)];
+    expect(pickLiveSession(sessions, new Set([1]))?.id).toBe('a');
+    expect(pickLiveSession(sessions, new Set([1, 2]))?.id).toBe('b');
+    expect(pickLiveSession(sessions, new Set())).toBeUndefined();
+  });
+
+  it('never pins an open session that is not its account’s newest', () => {
+    expect(
+      pickLiveSession([session('new', 1, false), session('old', 1, true)], new Set([1])),
+    ).toBeUndefined();
+    expect(pickLiveSession<ReturnType<typeof session>>([], new Set([1]))).toBeUndefined();
+  });
+});
 
 describe('pickSession', () => {
   const closed = (id: string) => ({ id, endedAt: '2026-11-11T10:00:00.000Z' });

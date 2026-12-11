@@ -33,7 +33,7 @@ import {
   LATEST_ROWS,
   latestFeed,
   parseFeedFilter,
-  pickSession,
+  pickLiveSession,
   showsSessions,
   type FeedFilter,
   type LatestRow,
@@ -310,7 +310,7 @@ function SessionRowItem({
 
 /** The live session on top: the closed parts' sums plus the open part's own numbers. */
 function PinnedSession({ group, context }: { group: SessionGroup; context: RowContext }) {
-  // Polls itself while the session is open (`useSession`).
+  // Fetched again when new data arrives (`useRefreshOnIngest`).
   const detail = useSession(group.newest.id).data;
   const extra = useMemo<Extra | undefined>(() => {
     if (detail === undefined || !isOpenSession(detail.session)) return undefined;
@@ -523,8 +523,7 @@ export function Latest({
     () => feed.data?.pages.flatMap((page) => page.items),
     [feed.data],
   );
-  const picked = sessions === undefined ? undefined : pickSession(sessions);
-  const liveId = picked !== undefined && isOpenSession(picked) ? picked.id : undefined;
+  const liveId = sessions === undefined ? undefined : pickLiveSession(sessions, online)?.id;
   const pinnedShown = showsSessions(filter);
   const latest = useMemo(
     () =>

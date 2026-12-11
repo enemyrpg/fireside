@@ -483,7 +483,9 @@ describe('Sessions page on PC: list and selected session', () => {
       within(bar)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['19:00–19:30·World 302·30 min', '19:30–now·World 330·9 min']);
+      // The accounts fixture has nothing from account 1 since 8 Nov: offline, so
+      // the open part is not synced yet, as on the rest of the page.
+    ).toEqual(['19:00–19:30·World 302·30 min', '19:30·World 330·not synced yet']);
   });
 
   it('walks the neighbours when an older part may be on the next page', async () => {

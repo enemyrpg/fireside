@@ -173,7 +173,8 @@ by skill, kill count, collection log and loot by the six-row rule. "Older" and
 live session is Live, with its time so far and a timeline to now. An open
 session that isn't live has a "Not synced yet" badge, "–" for its duration and
 the line "The rest of this session arrives with the plugin's next sync." in
-place of the timeline.
+place of the timeline. Its part in the hop chain shows the same: the time so
+far when live, else only its start and "not synced yet".
 
 ### Screen time
 
@@ -449,7 +450,8 @@ database, uploaded by their plugin
   fixed size, so nothing jumps.
 - **The icon hint:** icon uploads are off in the plugin by default. When an
   item icon falls back to its initials and no item icon has loaded since the
-  dashboard opened, one toast says "Turn on Upload item icons in the plugin to
+  dashboard opened (checked after the icons have had a moment to settle, and
+  taken back should one load later), one toast says "Turn on Upload item icons in the plugin to
   see item icons." (`IconHint`, `lib/icon-hint.ts`). Never a note per card.
   It stays until closed, and once closed it never shows again in that browser
   (`localStorage`). It sits bottom right on a PC and, on a phone, above the

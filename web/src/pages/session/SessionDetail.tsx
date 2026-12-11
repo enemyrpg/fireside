@@ -292,7 +292,15 @@ export function SessionDetail({
   // Before Loot at the top of the right column in the pane; the first card on mobile.
   const clog = <ClogSection detail={detail} variant={variant} />;
 
-  const chainBar = chain && <HopChainBar chain={chain} currentId={session.id} hrefOf={hrefOf} />;
+  const chainBar = chain && (
+    <HopChainBar
+      chain={chain}
+      currentId={session.id}
+      currentStatus={status}
+      online={online.has(session.accountId)}
+      hrefOf={hrefOf}
+    />
+  );
 
   if (pane) {
     return (

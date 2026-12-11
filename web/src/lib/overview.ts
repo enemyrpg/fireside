@@ -32,13 +32,32 @@ export function hasOpenSession(sessions: readonly Pick<Session, 'endedAt'>[]): b
 }
 
 /**
- * The newest open session, otherwise the newest one. Home pins it on top of
- * "Latest" when it is open. The list is newest first. `undefined` without sessions.
+ * The newest open session, otherwise the newest one (the session Sessions
+ * selects first on PC). The list is newest first. `undefined` without sessions.
  */
 export function pickSession<S extends Pick<Session, 'endedAt'>>(
   sessions: readonly S[],
 ): S | undefined {
   return sessions.find(isOpenSession) ?? sessions[0];
+}
+
+/**
+ * The session Home pins on top of "Latest": the newest open session of an
+ * account that shows as Online, when it is that account's newest session. An
+ * open session of an account that has gone quiet (not synced yet) never takes
+ * the place of another account's live one. The list is newest first.
+ */
+export function pickLiveSession<S extends Pick<Session, 'endedAt' | 'accountId'>>(
+  sessions: readonly S[],
+  online: ReadonlySet<number>,
+): S | undefined {
+  const seen = new Set<number>();
+  for (const session of sessions) {
+    if (seen.has(session.accountId)) continue;
+    seen.add(session.accountId);
+    if (isOpenSession(session) && online.has(session.accountId)) return session;
+  }
+  return undefined;
 }
 
 function joinNames(names: readonly string[]): string {

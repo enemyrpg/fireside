@@ -1,4 +1,4 @@
-import type { SessionDetailResponse } from '@fireside/shared';
+import type { Session, SessionDetailResponse } from '@fireside/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -243,6 +243,59 @@ describe('Session detail: hop chain', () => {
       '19:17–19:17·World 311·0 min',
     ]);
     expect(links[1]?.getAttribute('aria-current')).toBe('page');
+  });
+
+  describe('with an open last part', () => {
+    // Hopped at 11:30 (UTC), and the new part is still open: no duration from the server yet.
+    const H1 = makeSession(31, '2026-11-10T11:00:00.000Z', '2026-11-10T11:30:00.000Z', {
+      endReason: 'hop',
+      world: 351,
+    });
+    const H2: Session = {
+      ...makeSession(32, '2026-11-10T11:30:06.000Z', '2026-11-10T11:30:06.000Z', { world: 304 }),
+      endedAt: null,
+      endReason: null,
+    };
+    const hopApi = () => ({
+      [`/api/v1/sessions/${H1.id}`]: { body: makeDetail(H1, { newerId: H2.id }) },
+      [`/api/v1/sessions/${H2.id}`]: { body: makeDetail(H2, { olderId: H1.id }) },
+    });
+    const accounts = (lastIngestAt: string) => ({
+      accounts: [
+        {
+          id: 1,
+          displayName: 'Test Main',
+          accountType: 'IRONMAN',
+          firstSeenAt: '2026-11-01T18:00:00.000Z',
+          lastSeenAt: lastIngestAt,
+          totalLevel: 1850,
+          totalXp: 123456789,
+          latestSession: { endedAt: null, endReason: null, startReceived: true },
+          lastIngestAt,
+        },
+      ],
+    });
+    const lastPart = async () => {
+      const bar = await screen.findByRole('navigation', { name: 'World hops' });
+      return within(bar).getAllByRole('link')[1]?.textContent;
+    };
+
+    it('counts a live part on the dashboard’s clock, as the numbers do', async () => {
+      mockApi({ ...hopApi(), '/api/v1/accounts': { body: accounts('2026-11-10T11:30:10.000Z') } });
+      renderApp(`/sessions/${H1.id}`);
+      await waitFor(async () => {
+        expect(await lastPart()).toBe('12:30–now·World 304·29 min');
+      });
+    });
+
+    it('shows only the start of a part that is not synced yet', async () => {
+      // Nothing from the account for over 75 minutes: offline.
+      mockApi({ ...hopApi(), '/api/v1/accounts': { body: accounts('2026-11-10T10:30:00.000Z') } });
+      renderApp(`/sessions/${H1.id}`);
+      await waitFor(async () => {
+        expect(await lastPart()).toBe('12:30·World 304·not synced yet');
+      });
+    });
   });
 
   it('has no bar for a session without hops', async () => {
