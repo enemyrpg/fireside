@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/enemyrpg/fireside/compare/v0.4.0...v0.4.1) (2026-12-11)
+
+
+### Documentation
+
+* data collected by plugin 0.2.0 (queue per client, bank read at close) ([#76](https://github.com/enemyrpg/fireside/issues/76)) ([d8d5fd2](https://github.com/enemyrpg/fireside/commit/d8d5fd2558675d767cd6bad6661be72d7993b1f6))
+
 ## [0.4.0](https://github.com/enemyrpg/fireside/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
