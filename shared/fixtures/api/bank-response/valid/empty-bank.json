@@ -18,11 +18,13 @@
       ],
       "items": [],
       "inventory": {
+        "takenAt": "2026-11-08T19:42:13.512Z",
         "geValue": 0,
         "haValue": 0,
         "items": []
       },
       "equipment": {
+        "takenAt": "2026-11-08T19:42:13.512Z",
         "geValue": 0,
         "haValue": 0,
         "items": []

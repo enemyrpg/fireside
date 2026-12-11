@@ -163,6 +163,25 @@ describe('weekly: bank', () => {
     });
   });
 
+  it('carries inventory and equipment forward over banks without them, so they are no loss', () => {
+    const inventory = [{ itemId: 995, name: 'Coins', quantity: 300, gePrice: 1, haPrice: 1 }];
+    const run = started([
+      f.bankSnapshot('2026-11-03T10:00:00.000Z', {
+        ...A,
+        payload: { ...coins(1000).payload, inventory },
+      }),
+      f.bankSnapshot('2026-11-11T10:00:00.000Z', {
+        ...A,
+        payload: { ...coins(5000).payload, inventory: undefined, equipment: undefined },
+      }),
+    ]);
+    const bank = week(run, '2026-W46').bank;
+    expect(bank).toMatchObject({ startGeValue: 1300, endGeValue: 5300 });
+    expect(bank?.days.map((day) => day.geValue)).toEqual([
+      1300, 1300, 5300, 5300, 5300, 5300, 5300,
+    ]);
+  });
+
   it('shows a week without a new snapshot with no change', () => {
     const bank = week(started(events), '2026-W47').bank;
     expect(bank).toMatchObject({ startGeValue: 5000 + POTIONS, endGeValue: 5000 + POTIONS });

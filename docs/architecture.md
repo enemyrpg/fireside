@@ -149,6 +149,18 @@ be rebuilt from them.
   accounts and name history, XP snapshots, loot, kill counts and PBs, raid
   purples, sessions and their summaries, bank and potion storage, quests and
   diaries, pets, and mark weekly summaries for recomputation.
+- **Bank snapshots without inventory or equipment.** Since contract 1.44.0
+  each of the two lists may be left out of a `bank.snapshot` ("not sent",
+  which is unknown, not empty). `bank_snapshots` then has `NULL` in that
+  list's totals (and in `inventory_cash`), and the stored items of each list
+  belong to the newest snapshot that sent it, not to the newest bank
+  (`server/src/projections/bank.ts`). Net worth (`bank/summary`,
+  `bank/history`, the weekly summary) and `bank` carry the last list sent
+  forward until a snapshot sends it again, and mark how old it is
+  (`carriedItemsAt`, and `takenAt` on each list). A list an account never
+  sent is left out of the value and marked (`carriedItemsUnknown`), never
+  counted as 0. The dashboard shows "Not sent" for it and "As of <date>" for
+  lists older than the bank.
 - **One kill count observation per kill.** A kill usually sends a `kc` event
   and a `loot` event with the same `killCount`. `kc_observations` keeps one row
   per (account, normalized boss, kill count): a `kc` event before a loot
@@ -285,8 +297,6 @@ How the session row is built, per `sessionId`, from its events sorted by
   the duration minus AFK periods, as below.
 - **World and world types:** from `session.start`, else from the first
   heartbeat, else none.
-- `bank.snapshot` without inventory or equipment is stored but not projected
-  (it fails with a clear error, and `pnpm cli reprocess` retries it).
 
 - The session row is recomputed from the session's processed events every time
   one of its `session.*` events is projected, so it is the same in any arrival

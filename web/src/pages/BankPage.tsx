@@ -16,6 +16,7 @@ import {
 } from '@/api/hooks';
 import { AccountCards, type AccountCard } from '@/components/AccountCards';
 import { Card } from '@/components/Card';
+import { NotSent } from '@/components/NotSent';
 import { TooltipRow as Row } from '@/components/TooltipRow';
 import { SegmentedFilter } from '@/components/Segmented';
 import { PageControls } from '@/components/shell/PageControls';
@@ -30,6 +31,7 @@ import { accountCardInfo } from '@/lib/accounts';
 import {
   bankHref,
   bankSections,
+  carriedStatus,
   hasTabs,
   netWorth,
   bankSectionsFor,
@@ -133,7 +135,11 @@ function WorthParts({ worth }: { worth: NetWorth }) {
     <>
       <Row strong label="Bank" value={formatGpExact(worth.bank)} />
       <Row strong label="Potion storage" value={formatGpExact(worth.potionStorage)} />
-      <Row strong label="Carried" value={formatGpExact(worth.carried)} />
+      <Row
+        strong
+        label="Carried"
+        value={carriedStatus(worth, null).notSent ? <NotSent /> : formatGpExact(worth.carried)}
+      />
     </>
   );
 }
@@ -261,22 +267,35 @@ function HeroWorth({
 
 /** Carried, Bank + potions and Cash at 22 px (PC, right of the net worth). */
 function HeroParts({ data, mode }: { data: AccountData; mode: ValueMode }) {
+  const format = useFormat();
   const worth = netWorth(data.bank, data.potions, mode);
   const cash = cashOf([data]);
+  const status = carriedStatus(worth, data.bank?.takenAt ?? null);
+  // A list never sent is unknown: "Not sent", not 0.
+  const part = (kind: 'inventory' | 'equipment') =>
+    (data.bank?.[kind].takenAt ?? null) === null ? <NotSent /> : formatGpExact(worth[kind]);
   return (
     <div className="contents max-desk:hidden">
       <SmallNumber label="Carried">
-        <WithDetail
-          detail={
-            <>
-              <Row strong label="Inventory" value={formatGpExact(worth.inventory)} />
-              <Row strong label="Equipment" value={formatGpExact(worth.equipment)} />
-              <div className="text-text-3">When the bank was last closed</div>
-            </>
-          }
-        >
-          {formatGp(worth.carried)}
-        </WithDetail>
+        {status.notSent ? (
+          <NotSent />
+        ) : (
+          <WithDetail
+            detail={
+              <>
+                <Row strong label="Inventory" value={part('inventory')} />
+                <Row strong label="Equipment" value={part('equipment')} />
+                <div className="text-text-3">
+                  {status.asOf === null
+                    ? 'When the bank was last closed'
+                    : `Last sent ${format.date(status.asOf)}`}
+                </div>
+              </>
+            }
+          >
+            {formatGp(worth.carried)}
+          </WithDetail>
+        )}
       </SmallNumber>
       <SmallNumber label="Bank + potions">
         <WithDetail

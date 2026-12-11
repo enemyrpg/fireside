@@ -135,6 +135,7 @@
         }
       ],
       "inventory": {
+        "takenAt": "2026-11-08T19:42:13.512Z",
         "geValue": 235400,
         "haValue": 130472,
         "items": [
@@ -165,6 +166,7 @@
         ]
       },
       "equipment": {
+        "takenAt": "2026-11-08T19:42:13.512Z",
         "geValue": 1549500,
         "haValue": 180000,
         "items": [

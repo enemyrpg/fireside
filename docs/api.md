@@ -91,7 +91,12 @@ A session without heartbeats is open until its summary or `session.end`
 arrives (or 24 hours have passed), and its play time counts only from then:
 [architecture.md](architecture.md#sessions). `inventory` and
 `equipment` in `bank.snapshot` are optional: left out means "not sent", not
-empty. `session.heartbeat` is deprecated (`"deprecated": true` in its JSON
+empty. The bank endpoints then use the last ones sent: `inventory` and
+`equipment` in `GET …/bank` have `takenAt` (when they were sent, `null` if
+never), and `bank/summary` and each day of `bank/history` have
+`carriedItemsAt` (the oldest counted) and `carriedItemsUnknown` (an account
+never sent them, so they are left out of the value, not counted as 0). The
+inventory's part of `cashValue` is from the last inventory sent. `session.heartbeat` is deprecated (`"deprecated": true` in its JSON
 Schema), but still accepted at ingest and on rebuild. What is sent:
 [data-collected.md](data-collected.md).
 

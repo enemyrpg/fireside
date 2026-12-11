@@ -193,9 +193,18 @@ export const containerItemResponseSchema = z
   })
   .refine(valuesMatch, valuesMessage);
 
-/** Inventory or equipment with its total value. */
+/**
+ * Inventory or equipment with its total value, from the account's latest bank
+ * snapshot that sent it (both are optional in `bank.snapshot` since 1.44.0),
+ * so it can be older than the bank.
+ */
 export const containerResponseSchema = z
   .strictObject({
+    /**
+     * Since 1.44.0: when it was sent (the snapshot's `takenAt`). `null` when no
+     * snapshot sent it: unknown, with no items and values 0.
+     */
+    takenAt: utcTimestamp.nullable(),
     geValue: nonNegativeInt,
     haValue: nonNegativeInt,
     items: z.array(containerItemResponseSchema),
@@ -203,6 +212,9 @@ export const containerResponseSchema = z
   .check((ctx) => {
     checkSum(ctx.issues, ctx.value, ctx.value.items, 'geValue', []);
     checkSum(ctx.issues, ctx.value, ctx.value.items, 'haValue', []);
+    if (ctx.value.takenAt === null && ctx.value.items.length > 0) {
+      issue(ctx.issues, ctx.value.items, ['items'], 'Not sent (takenAt null) has no items');
+    }
   });
 
 export const bankTotalsSchema = z.strictObject({
@@ -210,7 +222,10 @@ export const bankTotalsSchema = z.strictObject({
   geValue: nonNegativeInt,
   /** HA value of the bank items. */
   haValue: nonNegativeInt,
-  /** Coins + platinum tokens × 1 000 in the bank and the inventory. */
+  /**
+   * Coins + platinum tokens × 1 000 in the bank and the inventory. The
+   * inventory's part is from `inventory` (the last one sent).
+   */
   cashValue: nonNegativeInt,
 });
 
@@ -370,8 +385,27 @@ const netWorthFields = {
   potionStorageGeValue: nonNegativeInt,
   inventoryGeValue: nonNegativeInt,
   equipmentGeValue: nonNegativeInt,
-  /** Coins + platinum tokens × 1 000 in the bank and the inventory. */
+  /**
+   * Coins + platinum tokens × 1 000 in the bank and the inventory (the
+   * inventory's part from the last inventory sent, as the inventory's value).
+   */
   cashValue: nonNegativeInt,
+};
+
+/**
+ * Since 1.44.0. Inventory and equipment are optional in `bank.snapshot`, so
+ * net worth carries each account's last ones sent forward over snapshots
+ * without them. An account that never sent them counts them as unknown: they
+ * are left out, not counted as 0.
+ */
+const carriedFields = {
+  /**
+   * When the oldest inventory or equipment counted was sent. Older than the
+   * bank means they were carried forward. `null` when none are counted.
+   */
+  carriedItemsAt: utcTimestamp.nullable(),
+  /** An account in scope with a bank never sent its inventory or equipment, so they are left out. */
+  carriedItemsUnknown: z.boolean(),
 };
 
 type NetWorth = Record<keyof typeof netWorthFields, number>;
@@ -399,6 +433,7 @@ const netWorthMessage = {
 export const bankSummaryResponseSchema = z
   .strictObject({
     ...netWorthFields,
+    ...carriedFields,
     updatedAt: utcTimestamp.nullable(),
     /** Since 1.24.0. */
     prices: bankPricesSchema,
@@ -407,14 +442,17 @@ export const bankSummaryResponseSchema = z
   .refine(
     (summary) =>
       summary.updatedAt !== null ||
-      (Object.keys(netWorthFields) as (keyof NetWorth)[]).every((key) => summary[key] === 0),
+      ((Object.keys(netWorthFields) as (keyof NetWorth)[]).every((key) => summary[key] === 0) &&
+        summary.carriedItemsAt === null &&
+        !summary.carriedItemsUnknown),
     { error: 'Values must be 0 without data (updatedAt null)', path: ['updatedAt'] },
   );
 
 /**
  * One local day: each account's last snapshot taken before the end of the day,
- * carried forward over days without one, summed for `all`. Bank (with
- * inventory and equipment) and potion storage are carried forward separately.
+ * carried forward over days without one, summed for `all`. Bank, inventory,
+ * equipment and potion storage are carried forward separately: inventory and
+ * equipment from the last snapshot that sent them.
  */
 export const bankHistoryDaySchema = z
   .strictObject({
@@ -423,6 +461,7 @@ export const bankHistoryDaySchema = z
     /** Start of the day in UTC. */
     start: utcTimestamp,
     ...netWorthFields,
+    ...carriedFields,
     bankHaValue: nonNegativeInt,
     potionStorageHaValue: nonNegativeInt,
     /** Since 1.20.0, so the net worth can be shown in HA too. */

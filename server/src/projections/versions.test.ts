@@ -58,6 +58,7 @@ describe('projection versions', () => {
     expect(outdatedProjections(run.database.sqlite).map((p) => p.name)).toEqual([
       'sessions',
       'kc',
+      'bank',
       'raid-special-loot',
     ]);
     recordCurrentVersions(run.database.db);
@@ -66,6 +67,7 @@ describe('projection versions', () => {
       accounts: 1,
       sessions: 3,
       kc: 2,
+      bank: 2,
       'raid-special-loot': 2,
     });
   });
@@ -76,10 +78,11 @@ describe('projection versions', () => {
     expect(upgrade.pending(run.database.sqlite)).toBe(true);
     const report = upgrade.run(run.database.db, run.database.sqlite);
     expect(report).toMatchObject({
-      projections: ['sessions', 'kc', 'raid-special-loot'],
+      projections: ['sessions', 'kc', 'bank', 'raid-special-loot'],
       counts: {
         sessions: 1,
         kcObservationsRemoved: 0,
+        bankSnapshots: 0,
         raidSessions: 0,
         choicesMoved: 0,
         choicesDeleted: 0,
@@ -128,7 +131,7 @@ describe('projection versions', () => {
     const projections = PROJECTIONS.map((p) => (p.name === 'sessions' ? withoutRecompute : p));
     const outdated = outdatedProjections(run.database.sqlite, projections);
     // kc has a recompute, but one outdated projection without makes it a rebuild.
-    expect(outdated.map((p) => p.name)).toEqual(['sessions', 'kc', 'raid-special-loot']);
+    expect(outdated.map((p) => p.name)).toEqual(['sessions', 'kc', 'bank', 'raid-special-loot']);
 
     const report = recomputeOutdated(run.database.db, outdated, {
       projections,

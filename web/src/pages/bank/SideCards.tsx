@@ -8,6 +8,7 @@ import type {
 import { useBankHistory } from '@/api/hooks';
 import { Card, CardHeader } from '@/components/Card';
 import { Gp } from '@/components/Gp';
+import { NotSent } from '@/components/NotSent';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { HBarList } from '@/components/HBarList';
 import { ItemIcon } from '@/components/ItemIcon';
@@ -29,6 +30,7 @@ import { useFormat } from '@/hooks/useFormat';
 import { useLocalToday } from '@/hooks/useLocalToday';
 import { useParamsOfData } from '@/hooks/useParamsOfData';
 import {
+  carriedStatus,
   HISTORY_RANGE_DAYS,
   historyPoints,
   MOVER_PERIOD_LABEL,
@@ -132,7 +134,12 @@ export function ValueOverTimeCard({
                   <TooltipRow label="Net worth" value={formatGp(point.value)} />
                   <TooltipRow label="Bank" value={formatGp(point.bank)} />
                   <TooltipRow label="Potion storage" value={formatGp(point.potionStorage)} />
-                  <TooltipRow label="Carried" value={formatGp(point.carried)} />
+                  <TooltipRow
+                    label="Carried"
+                    value={
+                      carriedStatus(point, null).notSent ? <NotSent /> : formatGp(point.carried)
+                    }
+                  />
                   <TooltipRow label="Cash" value={formatGp(point.cash)} />
                 </>
               )}

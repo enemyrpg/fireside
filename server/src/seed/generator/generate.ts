@@ -169,6 +169,18 @@ export function summaryFrom(fromMs: number, untilMs: number, accountIndex: numbe
   return fromMs + Math.round((untilMs - fromMs) * (0.7 + 0.05 * accountIndex));
 }
 
+/**
+ * When the second account's banks stop sending inventory and equipment: 90 %
+ * into the window (the last weeks), so the seed has banks with carried items,
+ * banks without them carried forward, and accounts that always send them.
+ * The other accounts always send them. No random draw.
+ */
+export function carriedUntil(fromMs: number, untilMs: number, accountIndex: number): number {
+  return accountIndex === 1
+    ? fromMs + Math.round((untilMs - fromMs) * 0.9)
+    : Number.POSITIVE_INFINITY;
+}
+
 function compareDrafts(a: Draft, b: Draft): number {
   return a.ms - b.ms || a.account - b.account || a.seq - b.seq;
 }
@@ -209,7 +221,11 @@ export function generateSeed(options: SeedOptions): SeedData {
       summaryFromMs: summaryFrom(fromMs, untilMs, index),
       nameAt: (ms) => scenario.nameAt(index, ms),
       typeAt: (ms) => scenario.typeAt(index, ms),
-      bank: new BankSim(profile, root.fork(`bank:${profile.key}`)),
+      bank: new BankSim(
+        profile,
+        root.fork(`bank:${profile.key}`),
+        carriedUntil(fromMs, untilMs, index),
+      ),
       quests: new QuestSim(profile, root.fork(`quests:${profile.key}`)),
     };
   });

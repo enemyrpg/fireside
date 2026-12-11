@@ -86,6 +86,23 @@ describe('bank on seed data', () => {
     expect(sum('equipment')).toBeGreaterThan(0);
   });
 
+  it('carries the inventory and equipment of the second account forward once it stops sending them', async () => {
+    const body = await get('/api/v1/accounts/all/bank', bankResponseSchema);
+    const stale = body.banks.filter(
+      (bank) => bank.inventory.takenAt !== null && bank.inventory.takenAt < bank.takenAt,
+    );
+    expect(stale.map((bank) => bank.accountId)).toEqual([ids[1]]);
+    for (const bank of stale) {
+      expect(bank.equipment.takenAt).toBe(bank.inventory.takenAt);
+      expect(bank.equipment.items.length).toBeGreaterThan(0);
+    }
+    const summary = await get('/api/v1/accounts/all/bank/summary', bankSummaryResponseSchema);
+    expect(summary).toMatchObject({
+      carriedItemsAt: stale[0]?.inventory.takenAt,
+      carriedItemsUnknown: false,
+    });
+  });
+
   it('has bank fillers and quiver ammo to show', async () => {
     const body = await get('/api/v1/accounts/all/bank', bankResponseSchema);
     const fillers = body.banks.flatMap((bank) =>

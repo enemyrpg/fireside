@@ -873,8 +873,9 @@ export const priceDayHours = sqliteTable('price_day_hours', {
 // --- Bank and potion storage --------------------------- Every snapshot keeps
 // a row with its totals (for history). Items are stored only for each account's
 // latest snapshot and replaced when a newer one is projected; a late, older
-// snapshot adds only its totals row. The result depends only on the set of
-// events, so rebuild gives the same tables.
+// snapshot adds only its totals row. Inventory and equipment items follow the
+// same rule among the snapshots that sent them. The result depends only on
+// the set of events, so rebuild gives the same tables.
 
 /** One row per `bank.snapshot` event. Values are capped at 2^53 − 1. */
 export const bankSnapshots = sqliteTable(
@@ -896,16 +897,30 @@ export const bankSnapshots = sqliteTable(
     /** Bank items only. */
     totalGe: integer('total_ge').notNull(),
     totalHa: integer('total_ha').notNull(),
-    inventoryGe: integer('inventory_ge').notNull(),
-    inventoryHa: integer('inventory_ha').notNull(),
-    equipmentGe: integer('equipment_ge').notNull(),
-    equipmentHa: integer('equipment_ha').notNull(),
-    /** Coins + platinum tokens × 1 000 in the bank and the inventory. */
+    /**
+     * Inventory and equipment values: `null` when the snapshot left that list
+     * out ("not sent", contract 1.44.0), which is not the same as empty.
+     */
+    inventoryGe: integer('inventory_ge'),
+    inventoryHa: integer('inventory_ha'),
+    equipmentGe: integer('equipment_ge'),
+    equipmentHa: integer('equipment_ha'),
+    /** Coins + platinum tokens × 1 000 in the bank (bank projection version 2 on). */
     cash: integer('cash').notNull(),
+    /** The same in the inventory; `null` when the inventory was not sent. */
+    inventoryCash: integer('inventory_cash'),
   },
   (table) => [
     // Latest snapshot per account and history, without a sort.
     index('bank_snapshots_account_taken_idx').on(table.accountId, table.takenAt, table.eventId),
+    // The latest snapshot that sent the inventory (or the equipment), whose
+    // items are the ones kept: a later snapshot may leave them out.
+    index('bank_snapshots_account_inventory_idx')
+      .on(table.accountId, table.takenAt, table.eventId)
+      .where(sql`${table.inventoryGe} IS NOT NULL`),
+    index('bank_snapshots_account_equipment_idx')
+      .on(table.accountId, table.takenAt, table.eventId)
+      .where(sql`${table.equipmentGe} IS NOT NULL`),
   ],
 );
 
@@ -929,7 +944,11 @@ export const bankSnapshotItems = sqliteTable(
   (table) => [primaryKey({ columns: [table.snapshotId, table.position] })],
 );
 
-/** Inventory and equipment of each account's latest bank snapshot only. */
+/**
+ * Inventory and equipment, each from the account's latest bank snapshot that
+ * sent it (a newer snapshot may leave them out), so the two can come from
+ * different snapshots.
+ */
 export const containerSnapshotItems = sqliteTable(
   'container_snapshot_items',
   {

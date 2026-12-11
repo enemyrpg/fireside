@@ -385,9 +385,14 @@ export class BankSim {
   private bankHash = '';
   private potionHash = '';
 
+  /**
+   * @param carriedUntilMs Banks closed from this time on leave inventory and
+   *   equipment out ("not sent", as the plugin may from contract 1.44.0).
+   */
   constructor(
     private readonly profile: Profile,
     private readonly rng: Rng,
+    private readonly carriedUntilMs = Number.POSITIVE_INFINITY,
   ) {
     const start = startOf(profile);
     this.tabs = start.tabs.map((tab) => tab.map((slot) => ({ ...slot })));
@@ -587,12 +592,17 @@ export class BankSim {
       quantity,
       ...price(itemOf),
     }));
-    // Like the plugin: the hash covers content, not prices or names.
+    const carried = ms < this.carriedUntilMs;
+    // Like the plugin: the hash covers the content sent, not prices or names.
     const bankHash = hashOf([
       tabs,
       items.map((x) => [x.itemId, x.quantity, x.placeholder]),
-      inventory.map((x) => [x.itemId, x.quantity]),
-      equipment.map((x) => [x.slot, x.itemId, x.quantity]),
+      ...(carried
+        ? [
+            inventory.map((x) => [x.itemId, x.quantity]),
+            equipment.map((x) => [x.slot, x.itemId, x.quantity]),
+          ]
+        : []),
     ]);
     const potions = [...this.potions.values()]
       .filter((potion) => potion.doses > 0)
@@ -608,7 +618,9 @@ export class BankSim {
     const result: BankClose = { bank: null, potionStorage: null };
     if (bankHash !== this.bankHash) {
       this.bankHash = bankHash;
-      result.bank = { tabSizes: tabs, items, inventory, equipment, contentHash: bankHash };
+      result.bank = carried
+        ? { tabSizes: tabs, items, inventory, equipment, contentHash: bankHash }
+        : { tabSizes: tabs, items, contentHash: bankHash };
     }
     // Accounts that never used potion storage send nothing.
     if (potionHash !== this.potionHash && (potions.length > 0 || this.potionHash !== '')) {

@@ -29,6 +29,7 @@ import {
   moverRatio,
   moversForTab,
   splitMovers,
+  carriedStatus,
   netWorth,
   parseHistoryRange,
   parseTab,
@@ -277,6 +278,9 @@ describe('list and most valuable', () => {
   });
 });
 
+const BANK_AT = '2026-11-08T19:00:00.000Z';
+const EARLIER = '2026-11-01T18:00:00.000Z';
+
 describe('netWorth', () => {
   const bank = {
     // 1,000 GE and 400 HA in items, and a filler that must not count.
@@ -284,8 +288,8 @@ describe('netWorth', () => {
       [0, 'Rune platebody', 10, 100, 40],
       [0, 'Bank filler', 1, 999, 999, BANK_FILLER_ITEM_ID],
     ]).items,
-    inventory: { geValue: 30, haValue: 3, items: [] },
-    equipment: { geValue: 200, haValue: 20, items: [] },
+    inventory: { takenAt: BANK_AT, geValue: 30, haValue: 3, items: [] },
+    equipment: { takenAt: BANK_AT, geValue: 200, haValue: 20, items: [] },
   };
   const potions = { totals: { geValue: 70, haValue: 7 } };
 
@@ -297,8 +301,32 @@ describe('netWorth', () => {
       inventory: 30,
       equipment: 200,
       carried: 230,
+      carriedAt: BANK_AT,
+      carriedUnknown: false,
     });
     expect(netWorth(bank, potions, 'ha')).toMatchObject({ total: 430, carried: 23 });
+  });
+
+  it('marks inventory or equipment never sent as unknown, and keeps the oldest time', () => {
+    const notSent = { takenAt: null, geValue: 0, haValue: 0, items: [] };
+    const partly = {
+      ...bank,
+      inventory: notSent,
+      equipment: { ...bank.equipment, takenAt: EARLIER },
+    };
+    expect(netWorth(partly, undefined, 'ge')).toMatchObject({
+      carried: 200,
+      carriedAt: EARLIER,
+      carriedUnknown: true,
+    });
+    const none = netWorth({ ...bank, inventory: notSent, equipment: notSent }, undefined, 'ge');
+    expect(none).toMatchObject({ carried: 0, carriedAt: null, carriedUnknown: true });
+    expect(
+      sumNetWorth([netWorth(bank, potions, 'ge'), netWorth(partly, undefined, 'ge')]),
+    ).toMatchObject({
+      carriedAt: EARLIER,
+      carriedUnknown: true,
+    });
   });
 
   it('never values a filler, so the bank equals the sum of its tabs', () => {
@@ -319,6 +347,29 @@ describe('netWorth', () => {
   });
 });
 
+describe('carriedStatus', () => {
+  it('is not sent when none were ever sent, never 0', () => {
+    expect(carriedStatus({ carriedAt: null, carriedUnknown: true }, BANK_AT)).toEqual({
+      notSent: true,
+      asOf: null,
+      partly: false,
+    });
+  });
+
+  it('gives the time of carried items older than the bank, and whether some are unknown', () => {
+    expect(carriedStatus({ carriedAt: EARLIER, carriedUnknown: true }, BANK_AT)).toEqual({
+      notSent: false,
+      asOf: EARLIER,
+      partly: true,
+    });
+    expect(carriedStatus({ carriedAt: BANK_AT, carriedUnknown: false }, BANK_AT)).toEqual({
+      notSent: false,
+      asOf: null,
+      partly: false,
+    });
+  });
+});
+
 describe('historyPoints', () => {
   const day: BankHistoryDay = {
     date: '2026-11-09',
@@ -329,6 +380,8 @@ describe('historyPoints', () => {
     inventoryGeValue: 30,
     equipmentGeValue: 200,
     cashValue: 50,
+    carriedItemsAt: BANK_AT,
+    carriedItemsUnknown: false,
     bankHaValue: 400,
     potionStorageHaValue: 7,
     inventoryHaValue: 3,
@@ -337,13 +390,31 @@ describe('historyPoints', () => {
 
   it('is the net worth in GE', () => {
     expect(historyPoints([day], 'ge')).toEqual([
-      { date: '2026-11-09', value: 1300, bank: 1000, potionStorage: 70, carried: 230, cash: 50 },
+      {
+        date: '2026-11-09',
+        value: 1300,
+        bank: 1000,
+        potionStorage: 70,
+        carried: 230,
+        cash: 50,
+        carriedAt: BANK_AT,
+        carriedUnknown: false,
+      },
     ]);
   });
 
   it('is the net worth in HA too (contract 1.20.0), with the same cash', () => {
     expect(historyPoints([day], 'ha')).toEqual([
-      { date: '2026-11-09', value: 430, bank: 400, potionStorage: 7, carried: 23, cash: 50 },
+      {
+        date: '2026-11-09',
+        value: 430,
+        bank: 400,
+        potionStorage: 7,
+        carried: 23,
+        cash: 50,
+        carriedAt: BANK_AT,
+        carriedUnknown: false,
+      },
     ]);
   });
 });

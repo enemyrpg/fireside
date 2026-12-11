@@ -1,0 +1,38 @@
+{
+  "from": "2026-11-06T23:00:00.000Z",
+  "to": "2026-11-08T23:00:00.000Z",
+  "days": [
+    {
+      "date": "2026-11-07",
+      "start": "2026-11-06T23:00:00.000Z",
+      "geValue": 1000000,
+      "bankGeValue": 1000000,
+      "potionStorageGeValue": 0,
+      "inventoryGeValue": 0,
+      "equipmentGeValue": 0,
+      "cashValue": 250000,
+      "carriedItemsAt": null,
+      "carriedItemsUnknown": true,
+      "bankHaValue": 400000,
+      "potionStorageHaValue": 0,
+      "inventoryHaValue": 0,
+      "equipmentHaValue": 0
+    },
+    {
+      "date": "2026-11-08",
+      "start": "2026-11-07T23:00:00.000Z",
+      "geValue": 1025000,
+      "bankGeValue": 1000000,
+      "potionStorageGeValue": 0,
+      "inventoryGeValue": 5000,
+      "equipmentGeValue": 20000,
+      "cashValue": 250000,
+      "carriedItemsAt": "2026-11-08T19:42:13.512Z",
+      "carriedItemsUnknown": false,
+      "bankHaValue": 400000,
+      "potionStorageHaValue": 0,
+      "inventoryHaValue": 2500,
+      "equipmentHaValue": 10000
+    }
+  ]
+}

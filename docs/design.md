@@ -237,6 +237,13 @@ placeholders) and recompute the sum and the order. With all tabs, Price movers
 are called "Everything held", because they also cover inventory, equipment and
 potion storage; Most valuable stays "All tabs".
 
+Inventory and equipment may be left out of a bank snapshot. A value the
+plugin never sent is unknown: it shows "Not sent" in `text-3` (the
+`NotSent` component), never 0, and the Carried card says "The plugin didn't
+send inventory and equipment." When they come from a bank older than the
+latest one, the Carried card's subtitle says "As of <date>" (on a PC too),
+and the tooltips say when they were last sent.
+
 ### All accounts
 
 Pages that belong to one account (Bank, Quests & diaries, Collection log) show

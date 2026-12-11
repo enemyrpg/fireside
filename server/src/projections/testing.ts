@@ -259,6 +259,8 @@ export function eventFactory() {
     /**
      * A `bank.snapshot`. Without `items`: 1 000 coins in the main tab. Tab
      * sizes default to all 0 and the hash to one derived from the counter.
+     * Inventory and equipment default to empty; `inventory: undefined` (or
+     * `equipment`) leaves the list out ("not sent").
      */
     bankSnapshot(
       at: string,
@@ -279,10 +281,14 @@ export function eventFactory() {
               haPrice: 1,
             },
           ],
-          inventory: [],
-          equipment: [],
+          ...(!('inventory' in payload) && { inventory: [] }),
+          ...(!('equipment' in payload) && { equipment: [] }),
           contentHash: `sha256:${(counter + 1).toString(16).padStart(64, '0')}`,
-          ...payload,
+          ...Object.fromEntries(
+            Object.entries(payload as Record<string, unknown>).filter(
+              ([, value]) => value !== undefined,
+            ),
+          ),
         },
         options,
       );
@@ -310,7 +316,11 @@ export function eventFactory() {
             },
           ],
           contentHash: `sha256:${(counter + 1).toString(16).padStart(64, '0')}`,
-          ...payload,
+          ...Object.fromEntries(
+            Object.entries(payload as Record<string, unknown>).filter(
+              ([, value]) => value !== undefined,
+            ),
+          ),
         },
         options,
       );

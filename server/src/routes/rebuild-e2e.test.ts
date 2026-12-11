@@ -143,9 +143,6 @@ function realisticEvents(): Event[] {
   for (const type of EVENT_TYPES) {
     for (const file of validFixtureFiles(type)) {
       if (type === 'session.start' || type === 'session.end') continue;
-      // Not projected yet: a bank without carried items fails on purpose
-      // (covered in ingest-legacy.test.ts).
-      if (file === 'bank-snapshot-without-carried-items.json') continue;
       fixtures.push(f.fromFixture(file, at(9, 6, minute), s6));
       minute += 1;
     }

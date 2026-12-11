@@ -75,8 +75,8 @@ function bankOf(specs: readonly Spec[], extra: Partial<AccountBank> = {}): BankR
     totals,
     tabs,
     items,
-    inventory: { geValue: 0, haValue: 0, items: [] },
-    equipment: { geValue: 0, haValue: 0, items: [] },
+    inventory: { takenAt: '2026-11-08T19:42:13.512Z', geValue: 0, haValue: 0, items: [] },
+    equipment: { takenAt: '2026-11-08T19:42:13.512Z', geValue: 0, haValue: 0, items: [] },
     ...extra,
   };
   return { banks: [bank], totals, prices: { source: 'SNAPSHOT', fetchedAt: null } };
@@ -474,6 +474,39 @@ describe('Bank', () => {
     ]);
   });
 
+  it('shows "Not sent" for inventory and equipment never sent, never 0', async () => {
+    const notSent = { takenAt: null, geValue: 0, haValue: 0, items: [] };
+    mockBank('1', {
+      bank: { ...ONE, banks: [{ ...BANK, inventory: notSent, equipment: notSent }] },
+    });
+    renderApp('/1/bank');
+    const carried = await card('Carried');
+    expect(carried.getByText("The plugin didn't send inventory and equipment.")).toBeTruthy();
+    expect(carried.getAllByText('Not sent')).toHaveLength(1);
+    expect(carried.queryByRole('img', { name: /^Inventory/ })).toBeNull();
+  });
+
+  it('dates inventory and equipment carried forward from an older bank, and marks one not sent', async () => {
+    mockBank('1', {
+      bank: {
+        ...ONE,
+        banks: [
+          {
+            ...BANK,
+            inventory: { takenAt: null, geValue: 0, haValue: 0, items: [] },
+            equipment: { ...BANK.equipment, takenAt: '2026-11-01T18:00:00.000Z' },
+          },
+        ],
+      },
+    });
+    renderApp('/1/bank');
+    const carried = await card('Carried');
+    expect(carried.getByText(/^As of /)).toBeTruthy();
+    expect(carried.getByText('Not sent')).toBeTruthy();
+    expect(carried.queryByRole('img', { name: /^Inventory/ })).toBeNull();
+    expect(carried.getByRole('img', { name: 'Equipment: 2 items worth 1.55M gp' })).toBeTruthy();
+  });
+
   it('shows the second ammo slot above Ammo when the data has it', async () => {
     const worn = (slot: string, name: string): ContainerItemResponse => ({
       position: 0,
@@ -488,6 +521,7 @@ describe('Bank', () => {
       haValue: 80,
     });
     const equipment = {
+      takenAt: BANK.takenAt,
       geValue: 1600,
       haValue: 160,
       items: [worn('AMMO', 'Rune arrow'), { ...worn('QUIVER_AMMO', 'Dragon arrow'), position: 1 }],
