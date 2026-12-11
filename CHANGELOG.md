@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/enemyrpg/fireside/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **bank:** handle bank snapshots without carried items ([#73](https://github.com/enemyrpg/fireside/issues/73)) ([1da9f66](https://github.com/enemyrpg/fireside/commit/1da9f664d9aee66e5b448ad91b062015c4118c6a))
+* **contract:** session summary, optional world and carried items (1.44.0) ([#70](https://github.com/enemyrpg/fireside/issues/70)) ([19579a6](https://github.com/enemyrpg/fireside/commit/19579a6a680c697abff3d3ddec350810085c4df1))
+* **sessions:** play time from session summaries and AFK periods ([#72](https://github.com/enemyrpg/fireside/issues/72)) ([2cb8fd7](https://github.com/enemyrpg/fireside/commit/2cb8fd78821e020d5f5ff95b9af007af4f024b8d))
+* **web:** online status and last synced without heartbeats ([#74](https://github.com/enemyrpg/fireside/issues/74)) ([a497871](https://github.com/enemyrpg/fireside/commit/a497871f753ea9e49e723a664a001c581c9d3393))
+
+
+### Documentation
+
+* batched sending without heartbeats ([#75](https://github.com/enemyrpg/fireside/issues/75)) ([91774e9](https://github.com/enemyrpg/fireside/commit/91774e9126fa7c5e3b9dee71ad4b6a93b8600fc8))
+
 ## [0.3.0](https://github.com/enemyrpg/fireside/compare/v0.2.3...v0.3.0) (2026-12-02)
 
 
