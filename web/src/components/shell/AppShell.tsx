@@ -1,6 +1,6 @@
 import type { AccountScope } from '@fireside/shared';
 import { useState, type ReactNode, type Ref } from 'react';
-import { useAccounts, useHealth } from '@/api/hooks';
+import { useAccounts, useHealth, useRefreshOnIngest } from '@/api/hooks';
 import { useServerStatus } from '@/api/server-status';
 import { useCarryShellFocus, useIsDesktop } from '@/hooks/useIsDesktop';
 import { Card } from '@/components/Card';
@@ -8,6 +8,7 @@ import { CardSkeleton, ErrorState } from '@/components/states';
 import { DESTINATIONS, destinationOf, type DestinationId, type PageDef } from '@/pages/registry';
 import { BottomTabBar } from './BottomTabBar';
 import { Footer } from './Footer';
+import { IconHint } from './IconHint';
 import { PageControlsContext } from './page-controls-context';
 import { PageHeader } from './PageHeader';
 import { ServerDownBanner } from './ServerDownBanner';
@@ -40,6 +41,8 @@ export function AppShell({ page, destinationRoute, headingRef, scope, children }
   const health = useHealth();
   const { down } = useServerStatus();
   useCarryShellFocus(useIsDesktop());
+  // The one poll: the accounts list, and the page's data when a sync arrives.
+  useRefreshOnIngest();
   const destination =
     destinationOf(page) ?? DESTINATIONS.find((entry) => entry.id === destinationRoute);
   // Settings hides the account switcher; the 404 page has none either. Nor has a new
@@ -98,6 +101,7 @@ export function AppShell({ page, destinationRoute, headingRef, scope, children }
       {/* Extra space at the bottom on mobile so the tab bar never covers the footer. */}
       <Footer className="pb-[calc(90px+var(--safe-bottom))] desk:pb-[calc(1rem+var(--safe-bottom))]" />
       <BottomTabBar scope={scope} active={destination?.id} className="desk:hidden" />
+      <IconHint />
     </div>
   );
 }

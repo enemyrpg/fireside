@@ -12,14 +12,7 @@ import { useAccounts } from '@/api/hooks';
 import { formatAccountType, formatInt } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import { useNow } from '@/hooks/useNow';
-import {
-  accountColor,
-  accountName,
-  anyOnline,
-  isOnline,
-  parseScope,
-  switchAccountPath,
-} from '@/lib/accounts';
+import { accountColor, accountName, isOnline, parseScope, switchAccountPath } from '@/lib/accounts';
 import { cn } from '@/lib/utils';
 import { pageHref, PAGES } from '@/pages/registry';
 import { useCurrentPage } from '@/routing/current-page';
@@ -47,8 +40,8 @@ export function AccountSwitcher({
   scope: AccountScope;
   compact?: boolean;
 }) {
-  // Polls while an account shows as online, so a logout shows within one poll.
-  const accounts = useAccounts({ live: anyOnline }).data?.accounts ?? [];
+  // The shell polls this list (`useRefreshOnIngest`).
+  const accounts = useAccounts().data?.accounts ?? [];
   const sorted = [...accounts].sort((a, b) => a.id - b.id);
   const format = useFormat();
   const navigate = useNavigate();
@@ -118,28 +111,37 @@ export function AccountSwitcher({
           <span>All accounts</span>
           {scope === 'all' && <CheckIcon aria-hidden="true" className="ml-auto text-accent-text" />}
         </DropdownMenuItem>
-        {sorted.map((account) => (
-          <DropdownMenuItem
-            key={account.id}
-            onSelect={() => {
-              choose(account.id);
-            }}
-            className={cn('gap-2.5 py-2', scope === account.id && 'bg-accent-wash')}
-          >
-            <AccountDot color={accountColor(account.id, sorted)} />
-            <span className="min-w-0">
-              <span className="block truncate">{accountName(account)}</span>
-              <span className="block text-xs text-text-3">{accountDetails(account)}</span>
-            </span>
-            <span className="ml-auto pl-2 text-xs text-text-3">
-              {isOnline(account, now) ? (
-                <LiveBadge>Online</LiveBadge>
-              ) : (
-                format.relative(account.lastSeenAt)
-              )}
-            </span>
-          </DropdownMenuItem>
-        ))}
+        {sorted.map((account) => {
+          const online = isOnline(account, now);
+          return (
+            <DropdownMenuItem
+              key={account.id}
+              onSelect={() => {
+                choose(account.id);
+              }}
+              className={cn('gap-2.5 py-2', scope === account.id && 'bg-accent-wash')}
+            >
+              <AccountDot color={accountColor(account.id, sorted)} />
+              <span className="min-w-0">
+                <span className="block truncate">{accountName(account)}</span>
+                <span className="block text-xs text-text-3">{accountDetails(account)}</span>
+                {/* Only while online: offline, the last sync is normally the logout, so "Last seen" says it. */}
+                {online && account.lastIngestAt !== undefined && (
+                  <span className="block text-xs text-text-3">
+                    Last synced {format.relative(account.lastIngestAt)}
+                  </span>
+                )}
+              </span>
+              <span className="ml-auto pl-2 text-right text-xs text-text-3">
+                {online ? (
+                  <LiveBadge>Online</LiveBadge>
+                ) : (
+                  `Last seen ${format.relative(account.lastSeenAt)}`
+                )}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

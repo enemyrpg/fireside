@@ -51,8 +51,14 @@ Object.defineProperty(window, 'scrollTo', {
   writable: true,
 });
 
-// Radix Select uses pointer capture and scrolls the chosen option into view.
-for (const name of ['hasPointerCapture', 'releasePointerCapture', 'scrollIntoView'] as const) {
+// Radix Select uses pointer capture and scrolls the chosen option into view;
+// a toast takes pointer capture when pressed (to be swiped away).
+for (const name of [
+  'hasPointerCapture',
+  'setPointerCapture',
+  'releasePointerCapture',
+  'scrollIntoView',
+] as const) {
   if (!(name in Element.prototype)) {
     Object.defineProperty(Element.prototype, name, { value: () => false });
   }

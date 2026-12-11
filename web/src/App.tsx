@@ -1,7 +1,8 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { RouterProvider, type DataRouter } from 'react-router';
 import { useRefetchWhenServerBack } from '@/api/query-client';
-import { Toaster } from '@/components/ui/sonner';
+import { HintToaster, Toaster } from '@/components/ui/sonner';
+import { HINT_TOASTER_ID } from '@/components/shell/IconHint';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthGate } from '@/routing/AuthGate';
 
@@ -19,6 +20,7 @@ export function App({ queryClient, router }: AppProps) {
           <RouterProvider router={router} />
         </AuthGate>
         <Toaster position="top-center" />
+        <HintToaster id={HINT_TOASTER_ID} />
       </TooltipProvider>
     </QueryClientProvider>
   );

@@ -1,4 +1,9 @@
-import type { AccountScope, AccountSummary } from '@fireside/shared';
+import {
+  isOnline as sharedIsOnline,
+  ONLINE_LIMIT_MS,
+  type AccountScope,
+  type AccountSummary,
+} from '@fireside/shared';
 import { formatAccountType } from '@/format';
 import { isSessionLive } from './session-stats';
 import { readStorage, writeStorage } from './storage';
@@ -87,33 +92,40 @@ export function accountCardInfo(
 }
 
 /**
- * How long after the last heartbeat (sent every 60 s) an account can still
- * count as online. Covers a killed client, whose session stays open until the
- * server's timeout closes it.
- */
-export const ONLINE_WINDOW_MS = 3 * 60_000;
-
-/**
- * Online: a heartbeat within `ONLINE_WINDOW_MS`, and the newest session still
- * live (open, or ended by a hop under 2 minutes ago; `isSessionLive`). A
- * logout shows as offline as soon as the accounts list has the ended session.
- * See "Online" in docs/design.md.
+ * Online: the shared rule (`isOnline` in `shared/src/sessions.ts`: the newest
+ * session is open, its `session.start` has arrived, and the server received
+ * something from the account less than `ONLINE_LIMIT_MS` ago), plus one grace
+ * for the dashboard only: a newest session ended by a world hop under 2
+ * minutes ago still counts, so a poll that lands between the two parts of a
+ * hop (a plugin that sends them apart) never flickers to offline. See
+ * "Online" in docs/design.md.
  */
 export function isOnline(
-  account: Pick<AccountSummary, 'lastSeenAt' | 'latestSession'>,
+  account: Pick<AccountSummary, 'lastIngestAt' | 'latestSession'>,
   now: number,
 ): boolean {
+  const { latestSession, lastIngestAt } = account;
+  if (sharedIsOnline(latestSession, lastIngestAt, now)) return true;
   return (
-    now - Date.parse(account.lastSeenAt) < ONLINE_WINDOW_MS &&
-    account.latestSession !== null &&
-    isSessionLive(account.latestSession, now)
+    latestSession !== null &&
+    latestSession.endReason === 'hop' &&
+    lastIngestAt !== undefined &&
+    now - Date.parse(lastIngestAt) < ONLINE_LIMIT_MS &&
+    isSessionLive(latestSession, now)
   );
 }
 
+/** IDs of the accounts that show as Online at `now`. */
+export function onlineAccountIds(
+  accounts: readonly Pick<AccountSummary, 'id' | 'lastIngestAt' | 'latestSession'>[],
+  now: number,
+): Set<number> {
+  return new Set(accounts.filter((account) => isOnline(account, now)).map((account) => account.id));
+}
+
 /**
- * For `useAccounts({ live })`: keep polling while any account shows as online,
- * so a logout turns into offline within one poll. Read with the current clock
- * after every fetch.
+ * Whether any account shows as online, with the current clock: the accounts
+ * poll is faster then (`accountsPollInterval`).
  */
 export function anyOnline(data: { accounts: readonly AccountSummary[] } | undefined): boolean {
   const now = Date.now();

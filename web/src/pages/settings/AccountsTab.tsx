@@ -12,7 +12,7 @@ import { formatAccountType, formatInt } from '@/format';
 import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { useFormat } from '@/hooks/useFormat';
 import { useNow } from '@/hooks/useNow';
-import { accountColors, accountName, anyOnline, isOnline } from '@/lib/accounts';
+import { accountColors, accountName, isOnline } from '@/lib/accounts';
 import { CollectionLogSource } from './CollectionLogSource';
 import { SettingsLayout } from './SettingsLayout';
 
@@ -103,6 +103,9 @@ function AccountCard({ account, color }: { account: AccountSummary; color: strin
           )}
         </div>
         <InfoRow label="First seen">{format.date(account.firstSeenAt)}</InfoRow>
+        {account.lastIngestAt !== undefined && (
+          <InfoRow label="Last synced">{format.relative(account.lastIngestAt)}</InfoRow>
+        )}
         <InfoRow label="Name history">
           <NameHistory accountId={account.id} />
         </InfoRow>
@@ -113,8 +116,8 @@ function AccountCard({ account, color }: { account: AccountSummary; color: strin
 }
 
 function AccountList() {
-  // Polls while an account shows as online, so a logout shows within one poll.
-  const accounts = useAccounts({ live: anyOnline });
+  // The shell polls this list (`useRefreshOnIngest`).
+  const accounts = useAccounts();
   if (accounts.isError) {
     return (
       <ErrorState

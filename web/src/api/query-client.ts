@@ -7,7 +7,7 @@ import { getServerStatus, subscribeServerStatus } from './server-status';
 /** Data is fresh for 30 s. */
 export const STALE_TIME_MS = 30_000;
 
-/** Polling interval while a session is in progress. */
+/** Polling interval for a card that failed, and for a collection log sync that is waiting. */
 export const LIVE_POLL_MS = 30_000;
 
 /**
@@ -49,19 +49,6 @@ export function keepPreviousOfSameScope(scope: AccountScope) {
       previous: T | undefined,
       previousQuery: { queryKey: readonly unknown[] } | undefined,
     ): T | undefined => (previousQuery?.queryKey[1] === scope ? previous : undefined),
-  } as const;
-}
-
-/**
- * Query options for pages that poll while a session is open: every 30 s, paused
- * while the tab is hidden. `live` is a flag, or a test of the query's own data,
- * checked again after every fetch.
- */
-export function livePolling<T>(live: boolean | ((data: T | undefined) => boolean)) {
-  return {
-    refetchInterval: (query: { state: { data: T | undefined } }) =>
-      (typeof live === 'function' ? live(query.state.data) : live) ? LIVE_POLL_MS : false,
-    refetchIntervalInBackground: false,
   } as const;
 }
 

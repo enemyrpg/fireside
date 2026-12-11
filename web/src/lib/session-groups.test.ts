@@ -4,6 +4,7 @@ import {
   continuesHop,
   foldShortSessions,
   groupByDay,
+  groupSeconds,
   HOP_MERGE_MS,
   isShortGroup,
   mergeHops,
@@ -70,7 +71,7 @@ describe('mergeHops', () => {
       newest: b,
       startedAt: a.startedAt,
       endedAt: b.endedAt,
-      live: false,
+      status: 'ended',
       worlds: [302, 330],
       durationSeconds: 70 * 60,
       xpGained: 200,
@@ -125,8 +126,13 @@ describe('mergeHops', () => {
   it('is live while the newest part is open, summing only closed parts', () => {
     const a = session('2026-11-09T18:00:00Z', 30, { endReason: 'hop' });
     const b = after(a, 10_000, 5, { endedAt: null, endReason: null, summary: null });
-    const [group] = mergeHops(newestFirst(a, b));
-    expect(group).toMatchObject({ live: true, endedAt: null, xpGained: 100, lootGeValue: 1000 });
+    const [group] = mergeHops(newestFirst(a, b), new Set([1]));
+    expect(group).toMatchObject({
+      status: 'live',
+      endedAt: null,
+      xpGained: 100,
+      lootGeValue: 1000,
+    });
   });
 
   it('has no XP or loot for a lone open session', () => {
@@ -135,7 +141,38 @@ describe('mergeHops', () => {
       endReason: null,
       summary: null,
     });
-    expect(mergeHops([open])[0]).toMatchObject({ live: true, xpGained: null, lootGeValue: null });
+    expect(mergeHops([open], new Set([1]))[0]).toMatchObject({
+      status: 'live',
+      xpGained: null,
+      lootGeValue: null,
+    });
+  });
+
+  it('shows an open session as not synced yet while its account is not online', () => {
+    const open = session('2026-11-09T18:00:00Z', 0, {
+      endedAt: null,
+      endReason: null,
+      summary: null,
+    });
+    expect(mergeHops([open], new Set())[0]?.status).toBe('unsynced');
+    // Without the online accounts (a list that doesn't show status), not live either.
+    expect(mergeHops([open])[0]?.status).toBe('unsynced');
+  });
+
+  it('shows only the newest session of an online account as live', () => {
+    const stale = session('2026-11-09T12:00:00Z', 0, {
+      endedAt: null,
+      endReason: null,
+      summary: null,
+    });
+    const other = session('2026-11-09T13:00:00Z', 30, { accountId: 2 });
+    const current = session('2026-11-09T18:00:00Z', 0, {
+      endedAt: null,
+      endReason: null,
+      summary: null,
+    });
+    const groups = mergeHops(newestFirst(stale, other, current), new Set([1, 2]));
+    expect(groups.map((group) => group.status)).toEqual(['live', 'ended', 'unsynced']);
   });
 
   it('keeps the row key when older parts of a chain load later', () => {
@@ -340,14 +377,22 @@ describe('foldShortSessions', () => {
     ]);
   });
 
-  it('never folds the live session', () => {
+  it('never folds an open session, live or not synced yet', () => {
     const a = quiet('2026-11-08T10:00:00Z', 3);
-    const live = quiet('2026-11-08T10:10:00Z', 2, {
+    const open = quiet('2026-11-08T10:10:00Z', 2, {
       endedAt: null,
       endReason: null,
       summary: null,
     });
-    expect(kinds(foldShortSessions(mergeHops(newestFirst(a, live))))).toEqual(['row', 'row']);
+    const b = quiet('2026-11-08T09:00:00Z', 3);
+    expect(kinds(foldShortSessions(mergeHops(newestFirst(b, a, open), new Set([1]))))).toEqual([
+      'row',
+      'short×2',
+    ]);
+    expect(kinds(foldShortSessions(mergeHops(newestFirst(b, a, open), new Set())))).toEqual([
+      'row',
+      'short×2',
+    ]);
   });
 });
 
@@ -381,5 +426,27 @@ describe('sessionHref', () => {
       '/all/activity/sessions?session=abc',
     );
     expect(sessionHref('abc', false, '/all/activity/sessions')).toBe('/sessions/abc');
+  });
+});
+
+describe('groupSeconds', () => {
+  it('counts a live row on the client clock, with the closed parts it hopped from', () => {
+    const hop = session('2026-11-08T10:00:00Z', 30, { endReason: 'hop' });
+    const open = after(hop, 20_000, 0, { endedAt: null, endReason: null, summary: null });
+    const [group] = mergeHops(newestFirst(hop, open), new Set([1]));
+    if (!group) throw new Error('Expected a group');
+    const now = Date.parse(open.startedAt) + 15 * 60_000;
+    expect(groupSeconds(group, now)).toBe(30 * 60 + 15 * 60);
+  });
+
+  it('keeps the stored duration for a row that is not live', () => {
+    const open = session('2026-11-08T10:00:00Z', 0, {
+      endedAt: null,
+      endReason: null,
+      summary: null,
+    });
+    const [group] = mergeHops([open], new Set());
+    if (!group) throw new Error('Expected a group');
+    expect(groupSeconds(group, Date.parse('2026-11-08T12:00:00Z'))).toBe(0);
   });
 });

@@ -5,6 +5,7 @@ import {
   accountName,
   accountNameById,
   isOnline,
+  onlineAccountIds,
   parseScope,
   readLastAccount,
   sessionScope,
@@ -81,56 +82,82 @@ describe('account display', () => {
     expect(accountName({ displayName: null })).toBe('Unknown account');
     expect(accountName({ displayName: 'Test Main' })).toBe('Test Main');
   });
+});
 
+describe('isOnline', () => {
   const now = Date.parse('2026-11-10T12:00:00.000Z');
-  const recent = '2026-11-10T11:59:30.000Z';
-  const open = { endedAt: null, endReason: null };
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+  const open = { endedAt: null, endReason: null, startReceived: true };
   const endedAgo = (endReason: 'logout' | 'hop' | 'client_closed', ms: number) => ({
-    endedAt: new Date(now - ms).toISOString(),
+    endedAt: ago(ms),
     endReason,
+    startReceived: true,
+  });
+  const minutes = (n: number) => n * 60_000;
+
+  it('is online with an open session and an ingest under 75 minutes ago', () => {
+    expect(isOnline({ lastIngestAt: ago(minutes(1)), latestSession: open }, now)).toBe(true);
+    expect(isOnline({ lastIngestAt: ago(minutes(75) - 1), latestSession: open }, now)).toBe(true);
   });
 
-  it('is online with an open session and a heartbeat within 3 minutes', () => {
-    expect(isOnline({ lastSeenAt: '2026-11-10T11:58:30.000Z', latestSession: open }, now)).toBe(
-      true,
-    );
+  it('is offline at 75 minutes after the last ingest (a killed client)', () => {
+    expect(isOnline({ lastIngestAt: ago(minutes(75)), latestSession: open }, now)).toBe(false);
+    expect(isOnline({ lastIngestAt: ago(minutes(180)), latestSession: open }, now)).toBe(false);
   });
 
-  it('stays online with a killed client (session open) only until the window passes', () => {
-    expect(isOnline({ lastSeenAt: '2026-11-10T11:57:00.000Z', latestSession: open }, now)).toBe(
-      false,
-    );
-    expect(isOnline({ lastSeenAt: '2026-11-10T11:56:00.000Z', latestSession: open }, now)).toBe(
-      false,
-    );
+  it('does not use lastSeenAt: an old game event with a recent sync is online', () => {
+    const account = {
+      lastSeenAt: ago(minutes(70)),
+      lastIngestAt: ago(minutes(1)),
+      latestSession: open,
+    };
+    expect(isOnline(account, now)).toBe(true);
+  });
+
+  it('is offline before the session.start has arrived', () => {
+    expect(
+      isOnline(
+        { lastIngestAt: ago(minutes(1)), latestSession: { ...open, startReceived: false } },
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it('is offline without lastIngestAt (a server older than contract 1.44.0)', () => {
+    expect(isOnline({ latestSession: open }, now)).toBe(false);
   });
 
   it('is offline as soon as the newest session ended by logout or closing the client', () => {
-    expect(isOnline({ lastSeenAt: recent, latestSession: endedAgo('logout', 10_000) }, now)).toBe(
+    const recent = ago(10_000);
+    expect(isOnline({ lastIngestAt: recent, latestSession: endedAgo('logout', 10_000) }, now)).toBe(
       false,
     );
     expect(
-      isOnline({ lastSeenAt: recent, latestSession: endedAgo('client_closed', 10_000) }, now),
+      isOnline({ lastIngestAt: recent, latestSession: endedAgo('client_closed', 10_000) }, now),
     ).toBe(false);
   });
 
   it('stays online across a hop for under 2 minutes', () => {
-    expect(isOnline({ lastSeenAt: recent, latestSession: endedAgo('hop', 60_000) }, now)).toBe(
+    const recent = ago(10_000);
+    expect(isOnline({ lastIngestAt: recent, latestSession: endedAgo('hop', 60_000) }, now)).toBe(
       true,
     );
-    expect(isOnline({ lastSeenAt: recent, latestSession: endedAgo('hop', 119_999) }, now)).toBe(
+    expect(isOnline({ lastIngestAt: recent, latestSession: endedAgo('hop', 119_999) }, now)).toBe(
       true,
     );
-    expect(isOnline({ lastSeenAt: recent, latestSession: endedAgo('hop', 120_000) }, now)).toBe(
-      false,
-    );
-    expect(isOnline({ lastSeenAt: recent, latestSession: endedAgo('hop', 150_000) }, now)).toBe(
+    expect(isOnline({ lastIngestAt: recent, latestSession: endedAgo('hop', 120_000) }, now)).toBe(
       false,
     );
   });
 
+  it('gives no hop grace once the last ingest is past the limit', () => {
+    expect(
+      isOnline({ lastIngestAt: ago(minutes(80)), latestSession: endedAgo('hop', 60_000) }, now),
+    ).toBe(false);
+  });
+
   it('is offline without sessions', () => {
-    expect(isOnline({ lastSeenAt: recent, latestSession: null }, now)).toBe(false);
+    expect(isOnline({ lastIngestAt: ago(1000), latestSession: null }, now)).toBe(false);
   });
 });
 
@@ -164,5 +191,22 @@ describe('sessionScope', () => {
     expect(sessionScope(3, 'all')).toBe('all');
     expect(sessionScope(3, 2)).toBe(3);
     expect(sessionScope(3, null)).toBe(3);
+  });
+});
+
+describe('onlineAccountIds', () => {
+  it('holds the accounts that show as online', () => {
+    const now = Date.parse('2026-11-10T12:00:00.000Z');
+    const open = { endedAt: null, endReason: null, startReceived: true };
+    expect(
+      onlineAccountIds(
+        [
+          { id: 1, lastIngestAt: '2026-11-10T11:50:00.000Z', latestSession: open },
+          { id: 2, lastIngestAt: '2026-11-10T09:00:00.000Z', latestSession: open },
+          { id: 3, latestSession: null },
+        ],
+        now,
+      ),
+    ).toEqual(new Set([1]));
   });
 });

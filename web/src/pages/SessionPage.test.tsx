@@ -1,10 +1,8 @@
 import type { SessionDetailResponse } from '@fireside/shared';
-import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import detailFixture from '../../../shared/fixtures/api/session-detail-response/valid/session.json';
-import { LIVE_POLL_MS } from '@/api/query-client';
 import { mockApi, renderApp, stubDesktop } from '@/test/render-app';
 import { makeDetail, makeSession } from '@/test/sessions';
 import { SESSION_NOT_FOUND } from './session/not-found';
@@ -25,21 +23,6 @@ const error = (status: number, code: string, path = '') => ({
   status,
   body: { error: { code, message: 'x', details: path ? [{ path, message: 'Invalid' }] : [] } },
 });
-
-interface PollingOptions {
-  refetchInterval: (query: unknown) => number | false;
-  refetchIntervalInBackground: boolean;
-}
-
-/** The polling options of the page's session query (the shell only reads the cache). */
-function pollingOf(queryClient: QueryClient) {
-  const query = queryClient.getQueryCache().find({ queryKey: ['session', ID] });
-  const observer = query?.observers.find(
-    (item) => typeof item.options.refetchInterval === 'function',
-  );
-  expect(observer).toBeDefined();
-  return { query, options: observer?.options as unknown as PollingOptions };
-}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -103,21 +86,59 @@ describe('Session detail page', () => {
     expect(back.getAttribute('href')).toBe('/all/activity/sessions');
   });
 
-  it('polls every 30 s while the session is open, not in the background', async () => {
+  it('shows an open session of an account that is not online as not synced yet', async () => {
+    // The accounts fixture has nothing from account 1 since 8 Nov: offline.
     mockApi({ [PATH]: { body: OPEN } });
     const { queryClient } = renderApp(`/sessions/${ID}`);
-    expect(await screen.findByText('Live')).toBeTruthy();
-    const { query, options } = pollingOf(queryClient);
-    expect(options.refetchInterval(query)).toBe(LIVE_POLL_MS);
-    expect(options.refetchIntervalInBackground).toBe(false);
+    expect(await screen.findByText('Not synced yet')).toBeTruthy();
+    expect(screen.queryByText('Live')).toBeNull();
+    expect(
+      screen.getByText('The rest of this session arrives with the plugin’s next sync.'),
+    ).toBeTruthy();
+    const numbers = within(screen.getByRole('region', { name: 'Session summary' }));
+    expect(numbers.getByText('not synced yet')).toBeTruthy();
+    // Never polled: a sync refreshes it (`useRefreshOnIngest`).
+    const query = queryClient.getQueryCache().find({ queryKey: ['session', ID] });
+    expect(query?.observers.some((item) => item.options.refetchInterval !== undefined)).toBe(false);
   });
 
-  it('does not poll a closed session', async () => {
-    mockApi({ [PATH]: { body: DETAIL } });
-    const { queryClient } = renderApp(`/sessions/${ID}`);
-    await screen.findByText(/ended by logout/);
-    const { query, options } = pollingOf(queryClient);
-    expect(options.refetchInterval(query)).toBe(false);
+  it('shows the open session of an online account as Live, with its time so far', async () => {
+    const live: SessionDetailResponse = {
+      ...OPEN,
+      session: {
+        ...OPEN.session,
+        startedAt: '2026-11-10T11:35:00.000Z',
+        durationSeconds: 0,
+        activeSeconds: 0,
+        afkSeconds: 0,
+      },
+    };
+    mockApi({
+      [PATH]: { body: live },
+      '/api/v1/accounts': {
+        body: {
+          accounts: [
+            {
+              id: 1,
+              displayName: 'Test Main',
+              accountType: 'IRONMAN',
+              firstSeenAt: '2026-11-01T18:00:00.000Z',
+              lastSeenAt: '2026-11-10T11:59:00.000Z',
+              totalLevel: 1850,
+              totalXp: 123456789,
+              latestSession: { endedAt: null, endReason: null, startReceived: true },
+              lastIngestAt: '2026-11-10T11:35:05.000Z',
+            },
+          ],
+        },
+      },
+    });
+    renderApp(`/sessions/${ID}`);
+    expect(await screen.findByText('Live')).toBeTruthy();
+    const numbers = within(screen.getByRole('region', { name: 'Session summary' }));
+    // 25 minutes on the dashboard's clock: the server has no duration before the sync.
+    expect(numbers.getByText('25 min')).toBeTruthy();
+    expect(screen.queryByText('Not synced yet')).toBeNull();
   });
 
   it('shows a full-page 404 for an unknown or malformed session ID', async () => {

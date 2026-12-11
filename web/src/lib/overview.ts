@@ -9,7 +9,6 @@ import {
 } from '@fireside/shared';
 import { localDateIn, parseLocalDate } from '@/format';
 import { accountName, isOnline } from './accounts';
-import { isSessionLive } from './session-stats';
 import { isShortGroup, mergeHops, type SessionGroup } from './session-groups';
 import { dateKey } from './time';
 
@@ -30,17 +29,6 @@ export function isOpenSession(session: Pick<Session, 'endedAt'>): boolean {
 /** Whether any session in the list is still open. */
 export function hasOpenSession(sessions: readonly Pick<Session, 'endedAt'>[]): boolean {
   return sessions.some(isOpenSession);
-}
-
-/**
- * Whether any session in the list is live (`isSessionLive`): open, or ended by
- * a hop under 2 minutes ago. What Home and the Sessions page poll on.
- */
-export function hasLiveSession(
-  sessions: readonly Pick<Session, 'endedAt' | 'endReason'>[],
-  nowMs = Date.now(),
-): boolean {
-  return sessions.some((session) => isSessionLive(session, nowMs));
 }
 
 /**
@@ -72,8 +60,8 @@ export interface OnlineLineInput {
 
 /**
  * The line beside "This week": who is online, else when you last played.
- * Online is the account switcher's rule (`isOnline`: a recent heartbeat and
- * a live newest session), so the page and the shell agree.
+ * Online is the account switcher's rule (`isOnline`), so the page and the
+ * shell agree. Offline, it says when the account was last seen in the game.
  */
 export function onlineLine({ accounts, all, sessions, nowMs, relative }: OnlineLineInput): string {
   const online = accounts.filter((account) => isOnline(account, nowMs));
@@ -94,8 +82,8 @@ export function onlineLine({ accounts, all, sessions, nowMs, relative }: OnlineL
       latest === null || account.lastSeenAt > latest ? account.lastSeenAt : latest,
     null,
   );
-  const lastPlayed = last === null ? '' : ` · last played ${relative(last)}`;
-  return `${all ? 'No accounts online' : 'Offline'}${lastPlayed}`;
+  const lastSeen = last === null ? '' : ` · last seen ${relative(last)}`;
+  return `${all ? 'No accounts online' : 'Offline'}${lastSeen}`;
 }
 
 // --- "Latest" ---------------------------------------------------------------------------
@@ -191,8 +179,10 @@ export interface Latest {
  * `pinnedShown`. Home is a glance, and the pages behind it have the rest.
  *
  * `sessions` is the sessions list Home already has; its newest open session
- * (`liveId`) is pinned, and that session, with the parts it hopped from, never
- * also stands among the days. When the list and the feed disagree about a
+ * (`liveId`) is pinned when it is live (its account in `online`, see
+ * `mergeHops`); an open session that is not live sits among the days as "not
+ * synced yet". A pinned session, with the parts it hopped from, never also
+ * stands among the days. When the list and the feed disagree about a
  * session, the newer copy counts (`newerCopy`), so a session that has ended is
  * neither pinned nor shown as live.
  */
@@ -210,6 +200,7 @@ export function latestFeed({
   entries,
   sessions,
   liveId,
+  online = new Set(),
   timeZone,
   limit = LATEST_ROWS,
   pinnedShown = true,
@@ -217,6 +208,8 @@ export function latestFeed({
   entries: readonly FeedEntry[];
   sessions: readonly Session[];
   liveId: string | undefined;
+  /** Accounts that show as Online (`isOnline`). */
+  online?: ReadonlySet<number>;
   timeZone: string;
   limit?: number;
   /** Whether the filter shows the pinned session, which then takes one of the rows. */
@@ -229,11 +222,11 @@ export function latestFeed({
     const known = byId.get(entry.session.id);
     byId.set(entry.session.id, known ? newerCopy(known, entry.session) : entry.session);
   }
-  const groups = mergeHops([...byId.values()]);
+  const groups = mergeHops([...byId.values()], online);
   const byNewest = new Map(groups.map((group) => [group.newest.id, group]));
   const candidate = liveId === undefined ? undefined : byNewest.get(liveId);
   // The feed may already know that the list's open session has ended: then nothing is pinned.
-  const pinned = candidate?.live === true ? candidate : undefined;
+  const pinned = candidate?.status === 'live' ? candidate : undefined;
 
   const room = limit - (pinned !== undefined && pinnedShown ? 1 : 0);
   let count = 0;

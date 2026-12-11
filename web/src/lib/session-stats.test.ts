@@ -5,8 +5,9 @@ import {
   isSessionLive,
   MIN_RATE_SECONDS,
   perHour,
+  liveSeconds,
   sessionNumbers,
-  shouldPollSession,
+  sessionStatus,
 } from './session-stats';
 
 const DETAIL = detailFixture as SessionDetailResponse;
@@ -101,28 +102,41 @@ describe('isSessionLive', () => {
   });
 });
 
-describe('shouldPollSession', () => {
-  const ended = Date.parse('2026-11-08T20:00:00.000Z');
-  const hop: SessionDetailResponse = {
-    ...DETAIL,
-    session: { ...DETAIL.session, endReason: 'hop' },
-    neighbors: { olderId: null, newerId: null },
-  };
+describe('sessionStatus', () => {
+  const open = { endedAt: null };
+  const closed = { endedAt: '2026-11-08T20:00:00.000Z' };
 
-  it('polls an open session', () => {
-    const open = { ...DETAIL, session: { ...DETAIL.session, endedAt: null, endReason: null } };
-    expect(shouldPollSession(open, ended)).toBe(true);
+  it('is live while open, the account online and the session its newest', () => {
+    expect(sessionStatus(open, { online: true, newest: true })).toBe('live');
   });
 
-  it('polls under 2 minutes after a hop until the next part shows up', () => {
-    expect(shouldPollSession(hop, ended + 60_000)).toBe(true);
-    expect(shouldPollSession(hop, ended + 120_000)).toBe(false);
-    const found = { ...hop, neighbors: { olderId: null, newerId: DETAIL.session.id } };
-    expect(shouldPollSession(found, ended + 60_000)).toBe(false);
+  it('is not synced yet while open and the account is not online', () => {
+    expect(sessionStatus(open, { online: false, newest: true })).toBe('unsynced');
   });
 
-  it('does not poll a session that ended otherwise, or without data', () => {
-    expect(shouldPollSession(DETAIL, ended + 1_000)).toBe(false);
-    expect(shouldPollSession(undefined, ended)).toBe(false);
+  it('never shows an older open session as live', () => {
+    expect(sessionStatus(open, { online: true, newest: false })).toBe('unsynced');
+  });
+
+  it('is ended once it has an end, online or not', () => {
+    expect(sessionStatus(closed, { online: true, newest: true })).toBe('ended');
+    expect(sessionStatus(closed, { online: false, newest: false })).toBe('ended');
+  });
+});
+
+describe('liveSeconds', () => {
+  const start = '2026-11-08T20:00:00.000Z';
+  const at = (seconds: number) => Date.parse(start) + seconds * 1000;
+
+  it('counts from the start on the client clock, since a summary session has no duration yet', () => {
+    expect(liveSeconds({ startedAt: start, durationSeconds: 0 }, at(3725.9))).toBe(3725);
+  });
+
+  it('keeps a longer stored duration (a legacy session, or a clock behind the server)', () => {
+    expect(liveSeconds({ startedAt: start, durationSeconds: 600 }, at(300))).toBe(600);
+  });
+
+  it('is never negative', () => {
+    expect(liveSeconds({ startedAt: start, durationSeconds: 0 }, at(-60))).toBe(0);
   });
 });

@@ -195,6 +195,21 @@
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
+/*
+ * Distance of hint toasts from the bottom: clear of the home indicator, and on
+ * a phone (860 px and narrower) of the bottom tab bar too: 52 px tabs, 6 px
+ * padding above and below, and its 1 px border, plus 12 px of air.
+ */
+:root {
+  --hint-bottom: calc(24px + var(--safe-bottom));
+}
+
+@media (width < 861px) {
+  :root {
+    --hint-bottom: calc(77px + var(--safe-bottom));
+  }
+}
+
 /* Side padding of 16 px, or more where a notch is (landscape). */
 @utility safe-x {
   padding-left: max(1rem, var(--safe-left));

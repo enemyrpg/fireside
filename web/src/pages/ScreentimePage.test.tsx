@@ -226,6 +226,44 @@ describe('Screen time', () => {
     ]);
   });
 
+  it('hides Locations when the period has only sessions without heartbeats', async () => {
+    // Sessions without heartbeats have a world and its types, never a location.
+    const noLocations = {
+      ...worldsFixture,
+      worlds: worldsFixture.worlds.map((world) => ({ ...world, location: null })),
+      locations: [{ location: null, seconds: 10_860 }],
+    };
+    mockScreentimeApi('1', {
+      '/api/v1/accounts/1/screentime/worlds': echo(noLocations),
+    });
+    renderApp('/1/activity/screentime');
+    expect(await screen.findByRole('list', { name: 'Play time per world type' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Play time per world location' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Locations' })).toBeNull();
+    const worlds = screen.getByRole('list', { name: 'Play time per world' });
+    expect(within(worlds).queryByText(/Unknown/)).toBeNull();
+    expect(within(worlds).getByText('Free-to-play')).toBeTruthy();
+  });
+
+  it('leaves out the Location column on PC when the period has no location', async () => {
+    stubDesktop();
+    const noLocations = {
+      ...worldsFixture,
+      worlds: worldsFixture.worlds.map((world) => ({ ...world, location: null })),
+      locations: [{ location: null, seconds: 10_860 }],
+    };
+    mockScreentimeApi('1', {
+      '/api/v1/accounts/1/screentime/worlds': echo(noLocations),
+    });
+    renderApp('/1/activity/screentime');
+    const table = await screen.findByRole('table', { name: 'Play time per world' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers).not.toContain('Location');
+    expect(headers).toContain('Type');
+  });
+
   it('shows the day and hour with most play time, summed, the earliest on a tie', async () => {
     // Saturday 19:00 1 h; Sunday 18:00 and 19:00 1 h each. Sunday has 2 h;
     // 19:00 has 2 h over both days, 18:00 only 1 h.

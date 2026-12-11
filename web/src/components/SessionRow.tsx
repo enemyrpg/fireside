@@ -7,9 +7,10 @@ import { AccountDot } from '@/components/shell/AccountDot';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatCompact, formatDuration, formatInt, formatSkill } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
+import { useNow } from '@/hooks/useNow';
 import { BIG_DROP_GP } from '@/lib/timeline';
 import { cn } from '@/lib/utils';
-import { mostlyAfk, worldsLabel, type SessionGroup } from '@/lib/session-groups';
+import { groupSeconds, mostlyAfk, worldsLabel, type SessionGroup } from '@/lib/session-groups';
 
 // One row in the Sessions list: account dot, time, what happened (bosses with
 // +N, else skills), XP and loot, and the duration. A group of world hops links
@@ -30,7 +31,7 @@ function Title({ group }: { group: SessionGroup }) {
   const afk = mostlyAfk(group) ? <span className="text-text-3"> · mostly AFK</span> : null;
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {group.live && <LiveBadge />}
+      {group.status === 'live' && <LiveBadge />}
       <span className="min-w-0 truncate">
         {kc.length > 0 ? (
           kc.map(([boss, gained], index) => (
@@ -44,7 +45,7 @@ function Title({ group }: { group: SessionGroup }) {
           <span className="text-text-2">
             {skills.map(([skill]) => formatSkill(skill)).join(', ')}
           </span>
-        ) : group.live ? null : (
+        ) : group.endedAt === null ? null : (
           <span className="text-text-3">No XP or kills</span>
         )}
         {afk}
@@ -140,9 +141,15 @@ export interface SessionRowProps {
 
 export function SessionRow({ group, account, hrefOf, selectedId }: SessionRowProps) {
   const format = useFormat();
+  const now = useNow();
   const [open, setOpen] = useState(false);
   const hops = group.parts.length > 1;
-  const end = group.endedAt === null ? 'now' : format.clock(group.endedAt);
+  const unsynced = group.status === 'unsynced';
+  const start = format.clock(group.startedAt);
+  // A session not synced yet has no known end or duration: only its start.
+  const span = unsynced
+    ? start
+    : `${start}–${group.endedAt === null ? 'now' : format.clock(group.endedAt)}`;
   const partsId = `session-parts-${group.key}`;
   const first = group.parts[0] ?? group.newest;
   const selected = selectedId !== undefined && group.parts.some((part) => part.id === selectedId);
@@ -168,9 +175,9 @@ export function SessionRow({ group, account, hrefOf, selectedId }: SessionRowPro
           to={hrefOf(first.id)}
           aria-current={selected ? 'true' : undefined}
           className="pt-0.5 font-mono text-sm whitespace-nowrap text-text-2 tabular-nums outline-none after:absolute after:inset-0 after:rounded-xl hover:no-underline"
-          aria-label={`${account.name}, ${format.date(group.startedAt)} ${format.clock(group.startedAt)}–${end}`}
+          aria-label={`${account.name}, ${format.date(group.startedAt)} ${span}${unsynced ? ', not synced yet' : ''}`}
         >
-          {format.clock(group.startedAt)}–{end}
+          {span}
         </Link>
         <div
           className={cn(
@@ -180,14 +187,23 @@ export function SessionRow({ group, account, hrefOf, selectedId }: SessionRowPro
           )}
         >
           <Title group={group} />
-          <div className="@min-[500px]/list:hidden">
-            <ActivityBar active={group.activeSeconds} afk={group.afkSeconds} />
-          </div>
+          {/* Active and AFK time arrive with the sync: no empty bar before it. */}
+          {!unsynced && (
+            <div className="@min-[500px]/list:hidden">
+              <ActivityBar active={group.activeSeconds} afk={group.afkSeconds} />
+            </div>
+          )}
           <Numbers group={group} />
         </div>
-        <div className="text-right font-semibold whitespace-nowrap tabular-nums @min-[500px]/list:pt-0.5">
-          {formatDuration(group.durationSeconds)}
-        </div>
+        {unsynced ? (
+          <div className="text-right text-xs whitespace-nowrap text-text-3 @min-[500px]/list:pt-1">
+            Not synced yet
+          </div>
+        ) : (
+          <div className="text-right font-semibold whitespace-nowrap tabular-nums @min-[500px]/list:pt-0.5">
+            {formatDuration(groupSeconds(group, now))}
+          </div>
+        )}
         {hops ? (
           <button
             type="button"

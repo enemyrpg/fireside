@@ -79,6 +79,15 @@ export function worldTypeRows(
   return rows;
 }
 
+/**
+ * Whether the period has any known world location. Only legacy sessions (with
+ * heartbeats) have one; a period of sessions without heartbeats has only
+ * `null`, and the Locations list and column are then hidden.
+ */
+export function hasLocations(data: Pick<ScreentimeWorldsResponse, 'locations'>): boolean {
+  return data.locations.some((row) => row.location !== null && row.seconds > 0);
+}
+
 /** Time per location as the API sorts it. `null` (no world list) is "Unknown". */
 export function locationRows(locations: ScreentimeWorldsResponse['locations']): TimeRow[] {
   return locations

@@ -2,7 +2,7 @@ import type { AccountSummary, SessionCloseReason, SessionDetailResponse } from '
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useAccounts } from '@/api/hooks';
-import { LiveBadge } from '@/components/Badge';
+import { Badge, LiveBadge } from '@/components/Badge';
 import { Gp } from '@/components/Gp';
 import { SessionTimeline, SessionTimelineLegend } from '@/components/SessionTimeline';
 import { AccountDot } from '@/components/shell/AccountDot';
@@ -12,9 +12,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatCompact, formatDuration, formatGp, formatInt } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import type { HopChain } from '@/hooks/useHopChain';
+import { useNow } from '@/hooks/useNow';
+import { useOnlineAccountIds } from '@/hooks/useOnlineAccountIds';
 import { accountColor, accountNameById } from '@/lib/accounts';
 import { worldsLabel } from '@/lib/session-groups';
-import { sessionNumbers } from '@/lib/session-stats';
+import {
+  liveSeconds,
+  sessionNumbers,
+  sessionStatus,
+  type SessionStatus,
+} from '@/lib/session-stats';
 import { sessionEndMs } from '@/lib/timeline';
 import { ClogSection } from './ClogSection';
 import { HopChainBar } from './HopChainBar';
@@ -73,15 +80,17 @@ function OlderNewer({
   );
 }
 
-/** "Account · World 351 · ended by logout", or Live while open. */
+/** "Account · World 351 · ended by logout", or Live or "Not synced yet" while open. */
 function AboutLine({
   detail,
   accounts,
   withWorld,
+  status,
 }: {
   detail: SessionDetailResponse;
   accounts: readonly AccountSummary[];
   withWorld: boolean;
+  status: SessionStatus;
 }) {
   const { session } = detail;
   return (
@@ -92,7 +101,8 @@ function AboutLine({
         {withWorld && <> · {worldsLabel([session.world])}</>}
         {session.endReason !== null && <> · {END_REASONS[session.endReason]}</>}
       </span>
-      {session.endReason === null && <LiveBadge />}
+      {status === 'live' && <LiveBadge />}
+      {status === 'unsynced' && <Badge>Not synced yet</Badge>}
     </div>
   );
 }
@@ -113,10 +123,14 @@ function Numbers({
   detail,
   dateLine,
   variant,
+  status,
+  now,
 }: {
   detail: SessionDetailResponse;
   dateLine: string;
   variant: DetailVariant;
+  status: SessionStatus;
+  now: number;
 }) {
   const { session } = detail;
   const numbers = sessionNumbers(detail);
@@ -129,13 +143,23 @@ function Numbers({
       items={[
         {
           key: 'played',
-          value: (
-            <WithTip
-              value={formatDuration(session.durationSeconds)}
-              tip={`${formatDuration(session.activeSeconds)} active · ${formatDuration(session.afkSeconds)} AFK`}
-            />
-          ),
-          label: 'played',
+          value:
+            status === 'unsynced' ? (
+              <span className="text-text-3">–</span>
+            ) : (
+              <WithTip
+                value={formatDuration(
+                  status === 'live' ? liveSeconds(session, now) : session.durationSeconds,
+                )}
+                tip={
+                  // Without heartbeats an open session has no active and AFK time until it is synced.
+                  status === 'live' && session.durationSeconds === 0
+                    ? 'Active and AFK time arrive with the next sync'
+                    : `${formatDuration(session.activeSeconds)} active · ${formatDuration(session.afkSeconds)} AFK`
+                }
+              />
+            ),
+          label: status === 'unsynced' ? 'not synced yet' : 'played',
           shortLabel: dateLine,
         },
         {
@@ -191,14 +215,31 @@ function Numbers({
   );
 }
 
-function Timeline({ detail }: { detail: SessionDetailResponse }) {
+function Timeline({
+  detail,
+  status,
+  now,
+}: {
+  detail: SessionDetailResponse;
+  status: SessionStatus;
+  now: number;
+}) {
   const { session } = detail;
+  // Nothing to draw before the sync for a session without heartbeats.
+  if (status === 'unsynced') {
+    return (
+      <p className="m-0 text-sm text-text-2">
+        The rest of this session arrives with the plugin’s next sync.
+      </p>
+    );
+  }
+  const live = status === 'live';
   return (
     <div className="flex flex-col gap-2">
       <SessionTimeline
         startedAt={session.startedAt}
-        endMs={sessionEndMs(session)}
-        live={session.endedAt === null}
+        endMs={live ? Math.max(sessionEndMs(session), now) : sessionEndMs(session)}
+        live={live}
         afkPeriods={detail.afkPeriods}
         loot={detail.loot}
         clogItems={detail.collectionLog.items}
@@ -218,11 +259,22 @@ export function SessionDetail({
 }: SessionDetailProps) {
   const format = useFormat();
   const accounts = useAccounts().data?.accounts ?? [];
+  const now = useNow();
+  const online = useOnlineAccountIds();
   // Held here: the grid of all skills takes the whole width of the pane.
   const [xpExpanded, setXpExpanded] = useState(false);
   const { session } = detail;
-  const end = session.endedAt === null ? 'now' : format.clock(session.endedAt);
-  const when = `${format.date(session.startedAt)} · ${format.clock(session.startedAt)}–${end}`;
+  const status = sessionStatus(session, {
+    online: online.has(session.accountId),
+    newest: detail.neighbors.newerId === null,
+  });
+  // A session not synced yet has no known end: only its start.
+  const start = format.clock(session.startedAt);
+  const span =
+    status === 'unsynced'
+      ? start
+      : `${start}–${session.endedAt === null ? 'now' : format.clock(session.endedAt)}`;
+  const when = `${format.date(session.startedAt)} · ${span}`;
   const pane = variant === 'pane';
 
   const xp = (
@@ -253,13 +305,13 @@ export function SessionDetail({
             >
               {when}
             </h2>
-            <AboutLine detail={detail} accounts={accounts} withWorld />
+            <AboutLine detail={detail} accounts={accounts} withWorld status={status} />
           </div>
           <OlderNewer detail={detail} hrefOf={hrefOf} />
         </div>
         {chainBar}
-        <Numbers detail={detail} dateLine={when} variant={variant} />
-        <Timeline detail={detail} />
+        <Numbers detail={detail} dateLine={when} variant={variant} status={status} now={now} />
+        <Timeline detail={detail} status={status} now={now} />
         {/* DOM order is the reading order: XP, Kill count, Collection log, Loot. */}
         {xpExpanded ? (
           <div className="flex flex-col gap-7">
@@ -299,14 +351,16 @@ export function SessionDetail({
         )}
         <OlderNewer detail={detail} hrefOf={hrefOf} />
       </div>
-      <AboutLine detail={detail} accounts={accounts} withWorld={false} />
+      <AboutLine detail={detail} accounts={accounts} withWorld={false} status={status} />
       {chainBar}
       <Numbers
         detail={detail}
         dateLine={`${when} · ${worldsLabel([session.world])}`}
         variant={variant}
+        status={status}
+        now={now}
       />
-      <Timeline detail={detail} />
+      <Timeline detail={detail} status={status} now={now} />
       {/* Mobile: the first card (`MobileSession`), so it comes first for screen readers too. */}
       {clog}
       {xp}

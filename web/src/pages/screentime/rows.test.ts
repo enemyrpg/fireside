@@ -1,6 +1,7 @@
 import type { ScreentimeBucket } from '@fireside/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  hasLocations,
   locationRows,
   mostPlayedBucket,
   parseScreentimeRange,
@@ -68,6 +69,21 @@ describe('worldTypeRows', () => {
     expect(rows).toHaveLength(10);
     expect(rows[0]?.label).toBe('Type 0');
     expect(rows.map((row) => row.key)).not.toContain('other');
+  });
+});
+
+describe('hasLocations', () => {
+  it('is true only with a known location that has time', () => {
+    expect(hasLocations({ locations: [{ location: 'GERMANY', seconds: 600 }] })).toBe(true);
+    expect(
+      hasLocations({
+        locations: [
+          { location: null, seconds: 600 },
+          { location: 'GERMANY', seconds: 0 },
+        ],
+      }),
+    ).toBe(false);
+    expect(hasLocations({ locations: [] })).toBe(false);
   });
 });
 

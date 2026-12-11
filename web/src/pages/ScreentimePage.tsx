@@ -37,6 +37,7 @@ import { heatFacts, heatmapWidth, type HeatFact } from '@/lib/heat';
 import { lastDaysRange } from '@/lib/time';
 import { useAccountScope } from '@/routing/useAccountScope';
 import {
+  hasLocations,
   locationRows,
   mostPlayedBucket,
   parseScreentimeRange,
@@ -368,12 +369,17 @@ function TypesCard({
               rows={timeBars(worldTypeRows(data.worldTypes, total))}
               format={formatDuration}
             />
-            <h2 className="mt-5 mb-2 text-base font-semibold">Locations</h2>
-            <HBarList
-              label="Play time per world location"
-              rows={timeBars(locationRows(data.locations))}
-              format={formatDuration}
-            />
+            {/* Only sessions with heartbeats know a world's location. */}
+            {hasLocations(data) && (
+              <>
+                <h2 className="mt-5 mb-2 text-base font-semibold">Locations</h2>
+                <HBarList
+                  label="Play time per world location"
+                  rows={timeBars(locationRows(data.locations))}
+                  format={formatDuration}
+                />
+              </>
+            )}
           </>
         );
       }}
@@ -417,8 +423,8 @@ function ActiveAfkBar({ world, max }: { world: WorldTime; max: number }) {
   );
 }
 
-function worldColumns(max: number): Column<WorldTime>[] {
-  return [
+function worldColumns(max: number, withLocation: boolean): Column<WorldTime>[] {
+  const columns: Column<WorldTime>[] = [
     {
       id: 'world',
       header: 'World',
@@ -453,12 +459,15 @@ function worldColumns(max: number): Column<WorldTime>[] {
       cell: (world) => formatDuration(world.seconds),
     },
   ];
+  return withLocation ? columns : columns.filter((column) => column.id !== 'location');
 }
 
 /** A world as a row on mobile: number, type and place, time. */
-function WorldRow({ world }: { world: WorldTime }) {
+function WorldRow({ world, withLocation }: { world: WorldTime; withLocation: boolean }) {
   const activity = world.activity === null || world.activity === '' ? [] : [world.activity];
-  const detail = [worldTypesLabel(world.worldTypes), formatLocation(world.location), ...activity];
+  // Like the PC table: no location at all when the period has none (sessions without heartbeats).
+  const location = withLocation ? [formatLocation(world.location)] : [];
+  const detail = [worldTypesLabel(world.worldTypes), ...location, ...activity];
   return (
     <li className="grid min-h-12 grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-3 border-t border-border py-1.5">
       <span
@@ -481,7 +490,11 @@ function WorldRow({ world }: { world: WorldTime }) {
 function WorldsList({ data }: { data: ScreentimeWorldsResponse }) {
   const desktop = useIsDesktop();
   const fold = useShowAll(data.worlds);
-  const columns = useMemo(() => worldColumns(data.worlds[0]?.seconds ?? 0), [data.worlds]);
+  const withLocation = hasLocations(data);
+  const columns = useMemo(
+    () => worldColumns(data.worlds[0]?.seconds ?? 0, withLocation),
+    [data.worlds, withLocation],
+  );
   return (
     <>
       {desktop ? (
@@ -494,7 +507,7 @@ function WorldsList({ data }: { data: ScreentimeWorldsResponse }) {
       ) : (
         <ul aria-label="Play time per world" className="m-0 list-none p-0">
           {fold.rows.map((world) => (
-            <WorldRow key={world.world} world={world} />
+            <WorldRow key={world.world} world={world} withLocation={withLocation} />
           ))}
         </ul>
       )}
