@@ -1,8 +1,9 @@
 import type { Event } from '@fireside/shared';
-import { and, asc, eq, gt, min, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, like, min, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/index.js';
 import {
   accounts,
+  events,
   sessionAfkPeriods,
   sessionHeartbeats,
   sessions,
@@ -16,13 +17,17 @@ import { accountIdOf } from './lookup.js';
 // projection never computes them: it deletes the stored weeks an event can
 // change, and the next read computes them again.
 //
-// A week reads heartbeats, AFK periods, XP snapshots, loot and KC by time. An
+// A week reads play time (read/playtime.ts: heartbeats, or a session's span
+// minus AFK periods), XP snapshots, loot and KC by time. An
 // event at `t` changes the week it falls in and can change every later week:
 // XP and KC gains start from the last value before the week, and each week
 // has the previous week's play time. So the account's weeks that end after
 // `t` are deleted: one indexed DELETE, no `TZ` needed (the row holds its end
-// in UTC). Closing a session (also by the timeout job) changes none of these
-// inputs, so no "session closed" hook is needed.
+// in UTC). Closing a session with heartbeats (also by the timeout job)
+// changes none of these inputs. Closing one without heartbeats gives it play
+// time, so the timeout job invalidates its weeks itself
+// (`closeTimedOutSessions` in projections/sessions.ts); an event that closes
+// it is covered by the rule below.
 //
 // Bank, potion storage, quest, diary and `pet.drop` events are covered by the
 // same rule: the bank value is carried forward into later weeks, and a late
@@ -35,26 +40,48 @@ import { accountIdOf } from './lookup.js';
 // tables (server/src/clog/project.ts, built from `external_snapshots`: syncs,
 // the seed and `rebuildClog`).
 //
-// One exception: heartbeats and AFK periods count for the session's account,
-// which a late `session.*` event can change (the account comes from the first
+// One exception: a session's play time counts for its account, which a late
+// `session.*` event can change (the account comes from the first
 // `session.start`, else the earliest session event). The session's play time
 // then moves from one account to another, and the old account isn't known
-// any more. So a `session.*` event deletes every account's weeks that end
-// after the session's earliest heartbeat, AFK period or start.
+// any more. A late event can also move the session's start (a recovered
+// summary has its own). So a `session.*` event deletes every account's weeks
+// that end after the earliest of the session's `started_at`, its first
+// `session.*` event, its first summary start, its first heartbeat and its
+// first AFK period start: the earliest time its play time can have been
+// counted from, before or after.
 
 /** Earliest instant an event can change a week's content. */
 export function earliestAffected(event: Event): string {
-  // An AFK period is sent when it ends; it covers heartbeats from its start.
-  if (event.type === 'session.afk' && event.payload.startedAt < event.occurredAt)
+  // An AFK period is sent when it ends; it covers time from its start. A
+  // summary is sent at the end (or after a crash); it covers its whole span.
+  if (
+    (event.type === 'session.afk' || event.type === 'session.summary') &&
+    event.payload.startedAt < event.occurredAt
+  )
     return event.payload.startedAt;
   return event.occurredAt;
 }
 
-/** Earliest of the session's start, first heartbeat and first AFK period start. */
+/**
+ * Earliest of the session's `started_at`, first `session.*` event, first
+ * summary start, first heartbeat and first AFK period start.
+ */
 function sessionEarliest(tx: Queryable, sessionId: string): string | undefined {
   const times = [
     tx.select({ at: sessions.startedAt }).from(sessions).where(eq(sessions.id, sessionId)).get()
       ?.at,
+    tx
+      .select({ at: min(events.occurredAt) })
+      .from(events)
+      .where(and(eq(events.sessionId, sessionId), like(events.type, 'session.%')))
+      .get()?.at,
+    // A summary's span can start before every event (it is sent at the end).
+    tx
+      .select({ at: min(sql<string>`json_extract(${events.payload}, '$.startedAt')`) })
+      .from(events)
+      .where(and(eq(events.sessionId, sessionId), eq(events.type, 'session.summary')))
+      .get()?.at,
     tx
       .select({ at: min(sessionHeartbeats.at) })
       .from(sessionHeartbeats)

@@ -56,7 +56,12 @@ describe('startBackgroundJobs', () => {
     });
     const log = logger();
 
-    const job = startBackgroundJobs({ db, log, now: () => new Date(timeOf('23:00')) });
+    // A session without heartbeats is closed after 24 hours.
+    const job = startBackgroundJobs({
+      db,
+      log,
+      now: () => new Date('2026-11-09T19:00:00.000Z'),
+    });
     expect(log.error).toHaveBeenCalledWith(expect.anything(), 'Could not project pending events');
     expect(run.database.db.select().from(sessions).get()?.endReason).toBe('timeout');
     job.stop();

@@ -244,3 +244,50 @@ function currentTestFile(): string {
   const path = expect.getState().testPath;
   return path ? relative(process.cwd(), path) : 'an unknown test file';
 }
+
+/** Play time a seed database holds, counted straight from the tables (not through read/playtime.ts). */
+export interface ExpectedPlaytime {
+  /** 60 per heartbeat of a session without a summary, with `at` in range. */
+  heartbeatSeconds: number;
+  /** Active + AFK seconds of the closed sessions without heartbeats or with a summary. */
+  spanSeconds: number;
+}
+
+/**
+ * The play time in `[from, to)` (default: everything) of one account or all.
+ * A span session counts whole: one that crosses `from` or `to` fails the
+ * test, so callers choose ranges no such session crosses.
+ */
+export function expectedPlaytime(
+  database: Database,
+  {
+    accountId,
+    from = '0000',
+    to = '9999',
+  }: { accountId?: number; from?: string; to?: string } = {},
+): ExpectedPlaytime {
+  const account = accountId === undefined ? '' : 'AND s.account_id = @accountId';
+  const params = { accountId, from, to };
+  const heartbeats = database.sqlite
+    .prepare(
+      `SELECT count(*) FROM session_heartbeats h JOIN sessions s ON s.id = h.session_id
+       WHERE s.has_summary = 0 AND h.at >= @from AND h.at < @to ${account}`,
+    )
+    .pluck()
+    .get(params) as number;
+  const spans = database.sqlite
+    .prepare(
+      `SELECT started_at AS startedAt, ended_at AS endedAt, active_seconds + afk_seconds AS seconds
+       FROM sessions s
+       WHERE (s.has_summary = 1 OR s.has_heartbeats = 0) AND s.ended_at IS NOT NULL
+         AND s.started_at < @to AND (s.ended_at > @from OR s.started_at = @from) ${account}`,
+    )
+    .all(params) as { startedAt: string; endedAt: string; seconds: number }[];
+  for (const span of spans) {
+    expect(span.startedAt >= from && span.endedAt <= to, `session crosses the range`).toBe(true);
+  }
+  return {
+    heartbeatSeconds: heartbeats * 60,
+    spanSeconds: spans.reduce((sum, span) => sum + span.seconds, 0),
+  };
+}

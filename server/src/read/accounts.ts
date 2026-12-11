@@ -1,12 +1,12 @@
 import type { AccountDetailResponse, AccountSummary, LatestSession } from '@fireside/shared';
-import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, max, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Queryable } from '../db/index.js';
-import { accountNames, accounts, sessions, xpSnapshots } from '../db/schema.js';
+import { accountNames, accounts, events, sessions, xpSnapshots } from '../db/schema.js';
 
 // `GET /accounts` and `GET /accounts/:accountId`. Reads `accounts`,
-// `account_names`, the latest `xp_snapshots` row and the newest `sessions`
-// row per account.
+// `account_names`, the latest `xp_snapshots` row, the newest `sessions` row
+// and the latest `events.received_at` per account.
 //
 // Every lookup here takes the user: a user only ever sees their own accounts,
 // and another user's account ID is not found, the same as an unknown one.
@@ -36,6 +36,12 @@ function summaries(db: Queryable, userId: number, where?: SQL): AccountSummary[]
     .where(eq(sessions.accountId, accounts.id))
     .orderBy(desc(sessions.startedAt), desc(sessions.id))
     .limit(1);
+  // Raw events, so it holds for events still pending or failed too: the
+  // server did receive them. `events_account_received_idx` makes it one seek.
+  const lastIngest = db
+    .select({ at: max(events.receivedAt) })
+    .from(events)
+    .where(and(eq(events.userId, accounts.userId), eq(events.accountHash, accounts.accountHash)));
   return db
     .select({
       account: accounts,
@@ -44,6 +50,8 @@ function summaries(db: Queryable, userId: number, where?: SQL): AccountSummary[]
       sessionId: newest.id,
       endedAt: newest.endedAt,
       endReason: newest.endReason,
+      startReceived: newest.startReceived,
+      lastIngestAt: sql<string | null>`(${lastIngest})`,
     })
     .from(accounts)
     .leftJoin(latest, eq(latest.id, sql`(${latestId})`))
@@ -51,19 +59,37 @@ function summaries(db: Queryable, userId: number, where?: SQL): AccountSummary[]
     .where(and(eq(accounts.userId, userId), where))
     .orderBy(asc(accounts.id))
     .all()
-    .map(({ account, totalXp, totalLevel, sessionId, endedAt, endReason }) => ({
-      id: account.id,
-      // Both are `null` until the first `session.start`.
-      displayName: account.displayName,
-      accountType: account.accountType as AccountSummary['accountType'],
-      firstSeenAt: account.firstSeenAt,
-      lastSeenAt: account.lastSeenAt,
-      totalLevel,
-      totalXp,
-      // Facts only: the dashboard decides "online" with its own clock.
-      latestSession:
-        sessionId === null ? null : { endedAt, endReason: endReason as LatestSession['endReason'] },
-    }));
+    .map(
+      ({
+        account,
+        totalXp,
+        totalLevel,
+        sessionId,
+        endedAt,
+        endReason,
+        startReceived,
+        lastIngestAt,
+      }) => ({
+        id: account.id,
+        // Both are `null` until the first `session.start`.
+        displayName: account.displayName,
+        accountType: account.accountType as AccountSummary['accountType'],
+        firstSeenAt: account.firstSeenAt,
+        lastSeenAt: account.lastSeenAt,
+        totalLevel,
+        totalXp,
+        // Facts only: the dashboard decides "online" with its own clock.
+        latestSession:
+          sessionId === null
+            ? null
+            : {
+                endedAt,
+                endReason: endReason as LatestSession['endReason'],
+                startReceived: startReceived === true,
+              },
+        ...(lastIngestAt === null ? {} : { lastIngestAt }),
+      }),
+    );
 }
 
 /** The user's accounts, by ID. */

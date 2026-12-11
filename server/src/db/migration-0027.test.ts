@@ -1,13 +1,11 @@
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createApiKey, ownKey } from '../auth/api-keys.js';
-import { migrationsBefore, tempDir } from '../backup/testing.js';
-import { storeEvents } from '../ingest/store.js';
-import { PROJECTIONS, projectEvents } from '../projections/index.js';
+import { tempDir } from '../backup/testing.js';
+import { SESSIONS_VERSION } from '../projections/sessions.js';
 import { eventFactory, sessionIdOf, TEST_NOW } from '../projections/testing.js';
-import { FIRST_USER_ID } from '../users/users.js';
 import { checkMigration } from './migration-check.js';
 import { MIGRATIONS_TABLE, openDatabase } from './index.js';
+import { projectedOldDatabase } from './testing.js';
 
 // Migration 0027 adds `projection_versions` and `session_afk_estimates`, and
 // the sessions projection's rules change (AFK estimated from idle
@@ -28,10 +26,6 @@ describe('migration 0027 (AFK estimate, projection versions)', () => {
 
   /** A database as the previous version left it: no new tables, AFK only from `session.afk`. */
   function oldDatabase(file: string): void {
-    // Up to 0027 only: the newest migration row deleted below is then 0027's.
-    const database = openDatabase(file, {
-      migrationsFolder: migrationsBefore(dir, '0028_price_hours'),
-    });
     const f = eventFactory();
     const idle = { payload: { idle: true } };
     const events = [
@@ -43,17 +37,8 @@ describe('migration 0027 (AFK estimate, projection versions)', () => {
       f.heartbeat('19:05', idle),
       f.sessionEnd('19:06'),
     ];
-    const apiKeyId = createApiKey(database.db, ownKey(FIRST_USER_ID), 'Test', TEST_NOW).id;
-    const { storedIds } = storeEvents(
-      database.db,
-      events.map((event, index) => ({ index, event, raw: { ...event } })),
-      { userId: FIRST_USER_ID, apiKeyId, receivedAt: TEST_NOW.toISOString() },
-    );
-    const { failed } = projectEvents(database.db, storedIds, {
-      projections: PROJECTIONS,
-      now: () => TEST_NOW,
-    });
-    expect(failed).toEqual([]);
+    // Up to 0027 only: the newest migration row deleted below is then 0027's.
+    const database = projectedOldDatabase(dir, file, '0028_price_hours', events);
     // Back to the old rules and schema: no estimate, so no AFK.
     database.sqlite.exec(`
       UPDATE sessions SET afk_seconds = 0, active_seconds = duration_seconds;
@@ -98,7 +83,7 @@ describe('migration 0027 (AFK estimate, projection versions)', () => {
         migrated.sqlite
           .prepare('SELECT name, version FROM projection_versions WHERE name = ?')
           .get('sessions'),
-      ).toEqual({ name: 'sessions', version: 2 });
+      ).toEqual({ name: 'sessions', version: SESSIONS_VERSION });
     } finally {
       migrated.close();
     }

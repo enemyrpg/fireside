@@ -253,26 +253,56 @@ the code is in `server/src/raids/choice-keys.ts`.
 ## Sessions
 
 A session is what the plugin calls one login: `session.start` to
-`session.end`, with a heartbeat every 60 seconds. The server's rules
+`session.end`. There are two kinds, and the server handles both
 (`server/src/projections/sessions.ts`):
 
-- Since contract 1.44.0 the server also accepts `session.summary` and stores
-  it, but the rules below don't use it yet. A `session.start` without `world`
-  takes the world from the session's first heartbeat, as a session without a
-  start does. A `bank.snapshot` without inventory or equipment is stored but
-  not projected (it fails with a clear error, and `pnpm cli reprocess` retries
-  it).
+- **Legacy sessions**, from plugins before 0.2.0: a `session.heartbeat` every
+  60 seconds, and no `session.summary`.
+- **Summary sessions**, from plugins on contract 1.44.0: no heartbeats. World
+  and world types come once, in `session.start`. Just before `session.end`
+  the plugin sends a `session.summary` with the session's start, end, active
+  and AFK seconds. After a crash it sends a recovered summary
+  (`recovered: true`) and `session.end` (`crashed`) when it starts again. The
+  plugin syncs at login, at logout and at most every hour, so these events
+  can arrive up to an hour late.
+
+How the session row is built, per `sessionId`, from its events sorted by
+(`occurredAt`, `eventId`), so the result is the same in any arrival order:
+
+- **The summary**, if there are several (the plugin never sends that): one
+  with `recovered: false` before a recovered one, then the latest. A resent
+  summary has the same `eventId` and is a `duplicate` at ingest.
+- **Start:** a recovered summary's `startedAt`, else the first
+  `session.start`, else the summary's `startedAt`, else the earliest the
+  session has seen (its first event, or an earlier AFK period start).
+- **End:** a recovered summary's `endedAt`, else the first `session.end`,
+  else the summary's `endedAt`, else open.
+- **End reason:** `session.end`'s, else `crashed` for a recovered summary,
+  else `ended` (a summary arrived without a `session.end`), else the timeouts
+  below.
+- **Active and AFK time:** from the summary when there is one, also if the
+  session has heartbeats (`duration_seconds` is then their sum). Otherwise
+  the duration minus AFK periods, as below.
+- **World and world types:** from `session.start`, else from the first
+  heartbeat, else none.
+- `bank.snapshot` without inventory or equipment is stored but not projected
+  (it fails with a clear error, and `pnpm cli reprocess` retries it).
 
 - The session row is recomputed from the session's processed events every time
   one of its `session.*` events is projected, so it is the same in any arrival
   order. XP, loot and KC events never create a session row.
-- With no heartbeat for 10 minutes, the session is closed with
-  `end_reason = timeout` and `ended_at` = the last heartbeat
-  (`server/src/jobs/session-timeout.ts`, every minute). A real `session.end`
-  that comes later replaces the timeout. This compares the plugin's
-  `occurredAt` with the server's clock, so both machines need a synchronized
-  clock; `GET /ingest/verify` returns `serverTime`, and the plugin warns about
-  more than a minute of skew.
+- Without a `session.end` or summary, a session is closed by the server
+  (`server/src/jobs/session-timeout.ts`, every minute), with
+  `end_reason = timeout`:
+  - With heartbeats: after 10 minutes without one, at the last heartbeat.
+  - Without heartbeats: only after 24 hours without any `session.*` event, at
+    the last one. This close is provisional: the plugin sends nothing for up
+    to an hour while it runs, and a crashed client sends its recovered
+    summary at the next start.
+  A real `session.end` or summary that comes later replaces the timeout. This
+  compares the plugin's `occurredAt` with the server's clock, so both
+  machines need a synchronized clock; `GET /ingest/verify` returns
+  `serverTime`, and the plugin warns about more than a minute of skew.
 - AFK periods are counted once even when they overlap, and active time is the
   duration minus AFK.
 - The plugin sends `session.afk` only when an AFK period ends. Until then, AFK
@@ -291,11 +321,39 @@ A session is what the plugin calls one login: `session.start` to
   only once the AFK threshold has passed. So until the real `session.afk`
   arrives, the estimate is short by the threshold plus up to one heartbeat
   interval.
+- A session with a summary gets no estimate: the summary's AFK time is the
+  plugin's own.
 - Every view (session detail, Sessions, screen time, the calendar and the
   weekly summary) reads real and estimated periods the same way
-  (`server/src/read/afk-periods.ts`) and has no AFK rules of its own. Screen
-  time and the calendar count a heartbeat as AFK if a period has
-  `started_at <= at < ended_at`.
+  (`server/src/read/afk-periods.ts`) and has no AFK rules of its own.
+- **Play time per local day and hour** has one rule, `playtimeSlices` in
+  `server/src/read/playtime.ts`. Screen time, its worlds and heatmap, the
+  calendar on Home and the weekly summary all use it, so they always agree:
+  - A legacy session counts 60 seconds per heartbeat, at the heartbeat's
+    time. It is AFK if an AFK period has `started_at <= at < ended_at`.
+  - Every other session counts its span `[started_at, ended_at]`. The parts
+    no AFK period covers share its active seconds, and the AFK periods share
+    its AFK seconds, in proportion to their length and rounded so they add up
+    exactly to the session row. The span is cut at every local hour, so a
+    session across midnight, or on a day with a DST change, is split
+    correctly.
+  - **An open session counts no play time until it is synced** (until its
+    summary or `session.end` arrives, or the 24-hour timeout closes it). The
+    dashboard may show how long an online session has lasted in its own row,
+    but that time is never in the totals, the calendar or the weekly summary.
+  - Only heartbeats have the world's location and activity, so the
+    Locations card only counts legacy sessions.
+- Stored weekly summaries are invalidated from the session's earliest
+  `started_at`, first `session.*` event, first summary start, first
+  heartbeat or first AFK period start, before or after the change. Closing a
+  session without heartbeats by the timeout invalidates its weeks too, since
+  it then gets play time (`server/src/projections/weekly-summaries.ts`).
+- **Online** is decided by the dashboard from two facts in `GET /accounts`:
+  `latestSession.startReceived` (the newest session's `session.start` has
+  arrived) and `lastIngestAt` (when the server last received any event for
+  the account, by its own clock). An account is online while that session
+  is open, its start has arrived, and `lastIngestAt` is less than 75 minutes
+  ago (`ONLINE_LIMIT_MS` and `isOnline` in `shared/src/sessions.ts`).
 - A world hop ends one session and starts another. The dashboard shows hops
   less than 2 minutes apart as one row.
 - Gains in a session (XP, kill counts, loot) are never negative.

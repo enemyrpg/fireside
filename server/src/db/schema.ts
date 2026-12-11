@@ -256,6 +256,8 @@ export const events = sqliteTable(
       table.occurredAt,
       table.eventId,
     ),
+    // The latest `received_at` per account: "online" (`GET /accounts`).
+    index('events_account_received_idx').on(table.userId, table.accountHash, table.receivedAt),
     // Lookups by session (and type), e.g. a session's first `session.start`.
     index('events_session_type_occurred_idx').on(
       table.sessionId,
@@ -577,25 +579,43 @@ export const sessions = sqliteTable(
     accountId: integer('account_id')
       .notNull()
       .references(() => accounts.id, { onDelete: 'cascade' }),
-    /** First `session.start`, or the earliest session event if none. */
+    /**
+     * `session.summary.startedAt` if recovered, else the first `session.start`,
+     * else the summary's `startedAt`, else the earliest session event.
+     */
     startedAt: text('started_at').notNull(),
     /** `null` while the session is open. */
     endedAt: text('ended_at'),
-    /** `logout`, `client_closed`, `hop` or `timeout`. `null` while open. */
+    /** A `SESSION_CLOSE_REASONS` value. `null` while open. */
     endReason: text('end_reason'),
     /** World at start (or first heartbeat). `null` if neither has arrived. */
     world: integer('world'),
+    /**
+     * RuneLite `WorldType` names as a JSON array, from `session.start` (or the
+     * first heartbeat). `null` if neither has them.
+     */
+    worldTypes: text('world_types'),
     /** Latest heartbeat, or `started_at` if there is none later. */
     lastHeartbeatAt: text('last_heartbeat_at').notNull(),
+    /** Latest `session.*` event (`occurred_at`), for the 24-hour provisional close. */
+    lastEventAt: text('last_event_at').notNull(),
     durationSeconds: integer('duration_seconds').notNull(),
     afkSeconds: integer('afk_seconds').notNull(),
     activeSeconds: integer('active_seconds').notNull(),
+    /** Whether a `session.start` has arrived (part of "online"). */
+    startReceived: integer('start_received', { mode: 'boolean' }).notNull().default(false),
+    /** Whether the session has heartbeats (legacy plugins). */
+    hasHeartbeats: integer('has_heartbeats', { mode: 'boolean' }).notNull().default(false),
+    /** Whether a `session.summary` has arrived: its totals are then the session's. */
+    hasSummary: integer('has_summary', { mode: 'boolean' }).notNull().default(false),
+    /** The chosen summary was rebuilt by the plugin after a crash. */
+    recovered: integer('recovered', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     index('sessions_account_started_idx').on(table.accountId, table.startedAt),
     // Small: only open sessions, for the timeout job.
-    index('sessions_open_heartbeat_idx')
-      .on(table.lastHeartbeatAt)
+    index('sessions_open_last_event_idx')
+      .on(table.lastEventAt)
       .where(sql`${table.endedAt} IS NULL`),
   ],
 );

@@ -5,18 +5,21 @@ import {
   screentimeResponseSchema,
   screentimeWorldsResponseSchema,
 } from '@fireside/shared';
-import { count } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { buildApp } from '../app.js';
 import type { Database } from '../db/index.js';
-import { sessionHeartbeats } from '../db/schema.js';
-import { loadSeedFixture, SEED_FIXTURE_HOOK_TIMEOUT_MS } from '../seed/testing.js';
+import {
+  expectedPlaytime,
+  loadSeedFixture,
+  SEED_FIXTURE_HOOK_TIMEOUT_MS,
+} from '../seed/testing.js';
 
 // Against a small seed run (about five weeks, over the October DST
-// change): every response matches the shared schemas, and screen time,
-// calendar, worlds and heatmap all count the same heartbeats.
+// change, with legacy sessions first and summary sessions later): every
+// response matches the shared schemas, and screen time, calendar, worlds and
+// heatmap all count the same play time.
 
 const OPTIONS = {
   seed: 11,
@@ -57,15 +60,22 @@ describe('screen time on seed data', () => {
   }
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-  it('counts every heartbeat once', async () => {
-    const heartbeats = database.db.select({ n: count() }).from(sessionHeartbeats).get()?.n ?? 0;
-    expect(heartbeats).toBeGreaterThan(1000);
+  it('counts every heartbeat and every synced session without heartbeats once', async () => {
+    const expected = expectedPlaytime(database);
+    expect(expected.heartbeatSeconds).toBeGreaterThan(1000 * 60);
+    expect(expected.spanSeconds).toBeGreaterThan(0);
     const all = await get(
       `/api/v1/accounts/all/screentime?${RANGES[3] ?? ''}`,
       screentimeResponseSchema,
     );
-    expect(all.totals.playedSeconds).toBe(heartbeats * 60);
+    expect(all.totals.playedSeconds).toBe(expected.heartbeatSeconds + expected.spanSeconds);
     expect(all.totals.afkSeconds).toBeGreaterThan(0);
+    // Only heartbeats have a location.
+    const worlds = await get(
+      `/api/v1/accounts/all/screentime/worlds?${RANGES[3] ?? ''}`,
+      screentimeWorldsResponseSchema,
+    );
+    expect(sum(worlds.locations.map((l) => l.seconds))).toBe(expected.heartbeatSeconds);
   });
 
   it('agrees with the calendar, worlds and heatmap, per account and for all', async () => {
@@ -100,7 +110,7 @@ describe('screen time on seed data', () => {
             .map((b) => [b.period, b.activeSeconds, b.afkSeconds]),
         ).toEqual(calendar.days.map((d) => [d.date, d.activeSeconds, d.afkSeconds]));
         expect(sum(worlds.worlds.map((w) => w.seconds))).toBe(total);
-        expect(sum(worlds.locations.map((l) => l.seconds))).toBe(total);
+        expect(sum(worlds.locations.map((l) => l.seconds))).toBeLessThanOrEqual(total);
         expect(sum(heatmap.cells.map((c) => c.seconds))).toBe(total);
       }
       expect(sum(accountIds.map((id) => played.get(id) ?? 0))).toBe(played.get('all'));

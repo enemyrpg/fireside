@@ -440,18 +440,20 @@ describe('GET /sessions/:sessionId', () => {
     start(detailEvents);
     const c = accountIdOf(HASH_C);
     const list = await get(`/api/v1/accounts/${String(c)}/sessions`, sessionsResponseSchema);
-    // Start falls back to the AFK period's start; no heartbeat, so it timed out there.
+    // Start falls back to the AFK period's start. No heartbeat and no end for
+    // 24 hours, so it was closed provisionally at its last event (the AFK
+    // period's end).
     expect(list.items).toEqual([
       {
         id: N.sessionId,
         accountId: c,
         startedAt: '2026-11-07T10:00:00.000Z',
-        endedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T10:10:00.000Z',
         endReason: 'timeout',
         world: null,
-        durationSeconds: 0,
+        durationSeconds: 600,
         activeSeconds: 0,
-        afkSeconds: 0,
+        afkSeconds: 600,
         summary: {
           xpGainedTotal: 0,
           xpGainedBySkill: {},
@@ -469,7 +471,7 @@ describe('GET /sessions/:sessionId', () => {
       xp: [],
       loot: [],
       kc: [],
-      afkPeriods: [],
+      afkPeriods: [{ startedAt: '2026-11-07T10:00:00.000Z', endedAt: '2026-11-07T10:10:00.000Z' }],
       collectionLog: { obtained: null, total: null, items: [] },
     });
   });

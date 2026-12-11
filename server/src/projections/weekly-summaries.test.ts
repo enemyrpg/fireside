@@ -47,14 +47,35 @@ function buildEvents(): Event[] {
       // 22:50 UTC: sessions run across local midnight (23:50 local).
       const startMs = Date.parse('2026-12-14T22:50:00.000Z') + day * 86_400_000;
       const at = (minute: number) => new Date(startMs + minute * 60_000).toISOString();
-      if (session % 3 !== 0) events.push(f.sessionStart(at(0), options));
-      for (let minute = 1; minute <= 20; minute++) {
+      // Every other session is from a 1.44.0 plugin: world in session.start,
+      // no heartbeats, a summary. Every fourth summary is recovered after a
+      // crash, with a start of its own a minute before session.start.
+      const summary = session % 2 === 0;
+      const world = 300 + (session % 3);
+      if (session % 3 !== 0) {
         events.push(
-          f.heartbeat(at(minute), {
+          f.sessionStart(at(0), summary ? { ...options, world, worldTypes: ['MEMBERS'] } : options),
+        );
+      }
+      if (summary) {
+        const recovered = session % 8 === 0;
+        events.push(
+          f.sessionSummary(recovered ? at(-1) : at(0), at(21), {
             ...options,
-            payload: { world: 300 + ((session + minute) % 3), worldTypes: [] },
+            afkSeconds: 300,
+            recovered,
+            sentAt: recovered ? at(60 * 24) : at(21),
           }),
         );
+      } else {
+        for (let minute = 1; minute <= 20; minute++) {
+          events.push(
+            f.heartbeat(at(minute), {
+              ...options,
+              payload: { world: 300 + ((session + minute) % 3), worldTypes: [] },
+            }),
+          );
+        }
       }
       events.push(f.afk(at(3), at(8), options));
       xp += Math.floor(random() * 5000);
@@ -186,6 +207,12 @@ describe('weekly summaries projection', () => {
   it('deletes from the earliest instant an event can change', () => {
     const afk = f.afk('2027-01-03T22:58:00.000Z', '2027-01-03T23:01:00.000Z');
     expect(earliestAffected(afk)).toBe('2027-01-03T22:58:00.000Z');
+    // A summary covers its span from its start, also one sent days later.
+    const summary = f.sessionSummary('2027-01-03T22:00:00.000Z', '2027-01-03T23:00:00.000Z', {
+      recovered: true,
+      sentAt: '2027-01-06T10:00:00.000Z',
+    });
+    expect(earliestAffected(summary)).toBe('2027-01-03T22:00:00.000Z');
     const kc = f.kc('2027-01-03T22:59:00.000Z');
     expect(earliestAffected(kc)).toBe('2027-01-03T22:59:00.000Z');
   });

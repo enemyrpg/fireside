@@ -45,15 +45,26 @@ describe('seed through ingest (integration)', () => {
         // Raids are part of what the rebuild must reproduce.
         expect(continuous.derived['raid-special-loot']).not.toEqual([]);
 
-        // Every kind of end, incl. crashes closed by timeout and one open session.
+        // Every kind of end, incl. one open session and crashes: closed by
+        // the timeout with heartbeats, by a recovered summary without.
         const rows = db.select().from(sessions).all();
         expect(rows).toHaveLength(data.sessions.length);
         expect(new Set(rows.map((s) => s.endReason))).toEqual(
-          new Set(['logout', 'client_closed', 'hop', 'timeout', null]),
+          new Set(['logout', 'client_closed', 'hop', 'timeout', 'crashed', null]),
         );
+        const crashes = data.sessions.filter((s) => s.end === 'crash');
         expect(rows.filter((s) => s.endReason === 'timeout')).toHaveLength(
-          data.stats.sessionsByEnd.crash,
+          crashes.filter((s) => !s.summary).length,
         );
+        expect(rows.filter((s) => s.endReason === 'crashed')).toHaveLength(
+          crashes.filter((s) => s.summary).length,
+        );
+        expect(rows.filter((s) => s.recovered)).toHaveLength(
+          crashes.filter((s) => s.summary).length,
+        );
+        // Both kinds of session are there.
+        expect(rows.some((s) => s.hasSummary && !s.hasHeartbeats)).toBe(true);
+        expect(rows.some((s) => s.hasHeartbeats && !s.hasSummary)).toBe(true);
 
         // The backlog session was timed out first; its late session.end won.
         const late = data.deliveries.find((d) => !d.live);

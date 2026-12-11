@@ -402,6 +402,7 @@ export const sessionSummariesProjection: Projection = {
       case 'session.start':
       case 'session.heartbeat':
       case 'session.afk':
+      case 'session.summary':
       case 'session.end':
         syncSessionSummary(tx, sessionId);
         return;

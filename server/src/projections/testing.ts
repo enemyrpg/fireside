@@ -97,13 +97,27 @@ export function eventFactory() {
       {
         displayName = 'Test Main',
         accountType = 'IRONMAN',
+        world = 420,
+        worldTypes,
         ...options
-      }: EventOptions & { displayName?: string; accountType?: AccountType } = {},
+      }: EventOptions & {
+        displayName?: string;
+        accountType?: AccountType;
+        /** `null` leaves `world` out (optional since 1.44.0). */
+        world?: number | null;
+        worldTypes?: string[];
+      } = {},
     ) {
       return make(
         'session.start',
         at,
-        { displayName, accountType, world: 420, pluginVersion: '0.1.0' },
+        {
+          displayName,
+          accountType,
+          ...(world === null ? {} : { world }),
+          ...(worldTypes === undefined ? {} : { worldTypes }),
+          pluginVersion: '0.1.0',
+        },
         options,
       );
     },
@@ -132,6 +146,40 @@ export function eventFactory() {
     /** A `session.afk` event sent at `to`, for the period `from`–`to`. */
     afk(from: string, to: string, options: EventOptions = {}) {
       return make('session.afk', to, { startedAt: timeOf(from), endedAt: timeOf(to) }, options);
+    },
+    /**
+     * A `session.summary` for `from`–`to`, sent at `sentAt` (default `to`).
+     * Without `activeSeconds`, the whole span minus `afkSeconds` is active.
+     */
+    sessionSummary(
+      from: string,
+      to: string,
+      {
+        afkSeconds = 0,
+        activeSeconds,
+        recovered = false,
+        sentAt = to,
+        ...options
+      }: EventOptions & {
+        afkSeconds?: number;
+        activeSeconds?: number;
+        recovered?: boolean;
+        sentAt?: string;
+      } = {},
+    ) {
+      const span = Math.floor((Date.parse(timeOf(to)) - Date.parse(timeOf(from))) / 1000);
+      return make(
+        'session.summary',
+        sentAt,
+        {
+          startedAt: timeOf(from),
+          endedAt: timeOf(to),
+          activeSeconds: activeSeconds ?? span - afkSeconds,
+          afkSeconds,
+          recovered,
+        },
+        options,
+      );
     },
     sessionEnd(
       at: string,

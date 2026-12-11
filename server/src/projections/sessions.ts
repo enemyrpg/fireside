@@ -4,8 +4,9 @@ import type {
   SESSION_CLOSE_REASONS,
   SessionEndEvent,
   SessionStartEvent,
+  SessionSummaryPayload,
 } from '@fireside/shared';
-import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, like, lte, max, or, sql } from 'drizzle-orm';
 import type { Db, Queryable } from '../db/index.js';
 import {
   accounts,
@@ -15,7 +16,7 @@ import {
   sessionHeartbeats,
   sessions,
 } from '../db/schema.js';
-import { weeklySummariesProjection } from './weekly-summaries.js';
+import { invalidateWeeksFrom, weeklySummariesProjection } from './weekly-summaries.js';
 import { compareEventRows, type Projection, type Stored } from './framework.js';
 import { accountIdOf } from './lookup.js';
 import { syncSessionSummary } from './session-summaries.js';
@@ -28,17 +29,31 @@ import { syncSessionSummary } from './session-summaries.js';
 // from its projected events on every `session.*` event, with one pure
 // function (`deriveSession`) that also decides the timeout from the clock.
 // The timeout job (`closeTimedOutSessions`) calls the same refresh, so a late
-// `session.end` or a late heartbeat just changes the inputs: it replaces a
-// timeout, extends it, or reopens the session.
+// `session.end`, `session.summary` or heartbeat just changes the inputs: it
+// replaces a timeout, extends it, or reopens the session.
+//
+// Two kinds of session. A legacy plugin sends heartbeats every minute, and
+// play time comes from them. A plugin from contract 1.44.0 on sends no
+// heartbeats but a `session.summary` just before `session.end`, and its
+// totals are the session's, also when a session has both.
 
 /**
  * Rules version of this projection (see projections/versions.ts). 2: AFK
- * estimated from idle heartbeats.
+ * estimated from idle heartbeats. 3: `session.summary`, world types, and the
+ * 24-hour provisional close of sessions without heartbeats.
  */
-export const SESSIONS_VERSION = 2;
+export const SESSIONS_VERSION = 3;
 
-/** A session with no heartbeat for this long is closed with `timeout`. */
+/** A session with heartbeats and none for this long is closed with `timeout`. */
 export const SESSION_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * A session without heartbeats, and without a `session.end` or
+ * `session.summary` for this long after its last event, is closed with
+ * `timeout` at that event. Provisional: the plugin syncs at least hourly while
+ * it runs, and a late end or summary replaces it.
+ */
+export const SESSION_PROVISIONAL_CLOSE_MS = 24 * 60 * 60_000;
 
 type SessionEventType = Extract<EventType, `session.${string}`>;
 
@@ -55,23 +70,38 @@ export interface TimeRange {
   endedAt: string;
 }
 
+/** The chosen `session.summary` of a session. */
+export type SummaryFacts = Pick<
+  SessionSummaryPayload,
+  'startedAt' | 'endedAt' | 'activeSeconds' | 'afkSeconds' | 'recovered'
+>;
+
 /** What the session row is computed from. */
 export interface SessionFacts {
+  /** The first `session.start`, else the earliest the session has seen. */
   startedAt: string;
-  world: number | null;
+  /** Whether a `session.start` has arrived. */
+  hasStart: boolean;
+  hasHeartbeats: boolean;
   /** Latest heartbeat, or `startedAt` if there is none later. */
   lastHeartbeatAt: string;
+  /** Latest `session.*` event. */
+  lastEventAt: string;
   /** The first `session.end`, if any. */
   end?: { at: string; reason: SessionEndEvent['payload']['reason'] } | undefined;
+  /** The chosen `session.summary` (see `chooseSummary`), if any. */
+  summary?: SummaryFacts | undefined;
   afkPeriods: readonly TimeRange[];
 }
 
 export interface DerivedSession {
+  startedAt: string;
   endedAt: string | null;
   endReason: SessionCloseReason | null;
   durationSeconds: number;
   afkSeconds: number;
   activeSeconds: number;
+  recovered: boolean;
 }
 
 /**
@@ -139,19 +169,68 @@ function rangeOf(start: number, end: number): TimeRange {
 }
 
 /**
- * The derived columns of a session. A real `session.end` always wins.
- * Without one, the session is closed with `timeout` at its last heartbeat
- * once `now` is `SESSION_TIMEOUT_MS` past it, and open before that.
+ * The summary that counts when a session has several (which the plugin never
+ * sends): one not `recovered` before a recovered one, then the latest by
+ * (`occurredAt`, `eventId`). `summaries` must be in that order. The choice
+ * depends only on the set, so every rebuild makes the same one.
+ */
+export function chooseSummary<T extends { recovered: boolean }>(
+  summaries: readonly T[],
+): T | undefined {
+  return summaries.findLast((summary) => !summary.recovered) ?? summaries.at(-1);
+}
+
+/**
+ * The derived columns of a session (rules: docs/architecture.md#sessions).
+ *
+ * - Start: a recovered summary's, else `session.start`, else the summary's,
+ *   else the earliest the session has seen.
+ * - End: a recovered summary's, else `session.end`, else the summary's. The
+ *   reason is `session.end`'s, else `crashed` for a recovered summary, else
+ *   `ended`.
+ * - Without either, a session with heartbeats closes with `timeout` at its
+ *   last heartbeat once `now` is `SESSION_TIMEOUT_MS` past it. One without
+ *   closes at its last event once `now` is `SESSION_PROVISIONAL_CLOSE_MS`
+ *   past it.
+ * - Active and AFK time come from the summary when there is one. Otherwise
+ *   from the span minus AFK periods.
  */
 export function deriveSession(facts: SessionFacts, now: Date): DerivedSession {
+  const { summary, end } = facts;
+  const recovered = summary?.recovered === true;
+  const startedAt = summary && (recovered || !facts.hasStart) ? summary.startedAt : facts.startedAt;
+
   let endedAt: string | null = null;
   let endReason: SessionCloseReason | null = null;
-  if (facts.end) {
-    endedAt = facts.end.at;
-    endReason = facts.end.reason;
-  } else if (now.getTime() - Date.parse(facts.lastHeartbeatAt) >= SESSION_TIMEOUT_MS) {
-    endedAt = facts.lastHeartbeatAt;
+  if (summary && recovered) {
+    endedAt = summary.endedAt;
+    endReason = end?.reason ?? 'crashed';
+  } else if (end) {
+    endedAt = end.at;
+    endReason = end.reason;
+  } else if (summary) {
+    endedAt = summary.endedAt;
+    endReason = 'ended';
+  } else if (facts.hasHeartbeats) {
+    if (now.getTime() - Date.parse(facts.lastHeartbeatAt) >= SESSION_TIMEOUT_MS) {
+      endedAt = facts.lastHeartbeatAt;
+      endReason = 'timeout';
+    }
+  } else if (now.getTime() - Date.parse(facts.lastEventAt) >= SESSION_PROVISIONAL_CLOSE_MS) {
+    endedAt = facts.lastEventAt > startedAt ? facts.lastEventAt : startedAt;
     endReason = 'timeout';
+  }
+
+  if (summary) {
+    return {
+      startedAt,
+      endedAt,
+      endReason,
+      durationSeconds: summary.activeSeconds + summary.afkSeconds,
+      afkSeconds: summary.afkSeconds,
+      activeSeconds: summary.activeSeconds,
+      recovered,
+    };
   }
 
   // An open session counts up to its last heartbeat, so the row doesn't
@@ -159,16 +238,18 @@ export function deriveSession(facts: SessionFacts, now: Date): DerivedSession {
   const until = endedAt ?? facts.lastHeartbeatAt;
   const durationSeconds = Math.max(
     0,
-    Math.floor((Date.parse(until) - Date.parse(facts.startedAt)) / 1000),
+    Math.floor((Date.parse(until) - Date.parse(startedAt)) / 1000),
   );
   const afkSeconds =
-    durationSeconds === 0 ? 0 : afkSecondsWithin(facts.afkPeriods, facts.startedAt, until);
+    durationSeconds === 0 ? 0 : afkSecondsWithin(facts.afkPeriods, startedAt, until);
   return {
+    startedAt,
     endedAt,
     endReason,
     durationSeconds,
     afkSeconds,
     activeSeconds: durationSeconds - afkSeconds,
+    recovered,
   };
 }
 
@@ -178,30 +259,62 @@ interface EventRef {
   payload: string;
 }
 
-/**
- * The session's first event of `type` that is projected, or is `currentEventId`.
- * Failed and pending events are never read.
- */
-function firstEvent(
+/** Projected events, or `currentEventId`. Failed and pending events are never read. */
+function visible(currentEventId: string | undefined) {
+  return currentEventId
+    ? or(isNotNull(events.processedAt), eq(events.eventId, currentEventId))
+    : isNotNull(events.processedAt);
+}
+
+/** The session's visible events of `type`, oldest first (`occurredAt`, `eventId`). */
+function eventsOf(
   tx: Queryable,
   sessionId: string,
   type: SessionEventType,
   currentEventId: string | undefined,
-): EventRef | undefined {
-  const visible = currentEventId
-    ? or(isNotNull(events.processedAt), eq(events.eventId, currentEventId))
-    : isNotNull(events.processedAt);
-  return tx
+  limit?: number,
+): EventRef[] {
+  const query = tx
     .select({
       eventId: events.eventId,
       occurredAt: events.occurredAt,
       payload: events.payload,
     })
     .from(events)
-    .where(and(eq(events.sessionId, sessionId), eq(events.type, type), visible))
-    .orderBy(asc(events.occurredAt), asc(events.eventId))
-    .limit(1)
-    .get();
+    .where(and(eq(events.sessionId, sessionId), eq(events.type, type), visible(currentEventId)))
+    .orderBy(asc(events.occurredAt), asc(events.eventId));
+  return limit === undefined ? query.all() : query.limit(limit).all();
+}
+
+/** The session's first visible event of `type`. */
+function firstEvent(
+  tx: Queryable,
+  sessionId: string,
+  type: SessionEventType,
+  currentEventId: string | undefined,
+): EventRef | undefined {
+  return eventsOf(tx, sessionId, type, currentEventId, 1)[0];
+}
+
+/** `occurredAt` of the session's latest visible `session.*` event. */
+function lastEventTime(
+  tx: Queryable,
+  sessionId: string,
+  currentEventId: string | undefined,
+): string | undefined {
+  return (
+    tx
+      .select({ at: max(events.occurredAt) })
+      .from(events)
+      .where(
+        and(
+          eq(events.sessionId, sessionId),
+          like(events.type, 'session.%'),
+          visible(currentEventId),
+        ),
+      )
+      .get()?.at ?? undefined
+  );
 }
 
 function heartbeatAt(tx: Queryable, sessionId: string, which: 'first' | 'last') {
@@ -211,6 +324,7 @@ function heartbeatAt(tx: Queryable, sessionId: string, which: 'first' | 'last') 
       eventId: sessionHeartbeats.eventId,
       occurredAt: sessionHeartbeats.at,
       world: sessionHeartbeats.world,
+      worldTypes: sessionHeartbeats.worldTypes,
     })
     .from(sessionHeartbeats)
     .where(eq(sessionHeartbeats.sessionId, sessionId))
@@ -240,13 +354,18 @@ function idleRuns(tx: Queryable, sessionId: string): TimeRange[] {
   `);
 }
 
-/** Replaces the session's AFK estimate rows. Returns the estimate. */
+/**
+ * Replaces the session's AFK estimate rows. Returns the estimate. A session
+ * with a summary gets none: the summary's AFK time is the plugin's own, and
+ * play time is read from its real AFK periods only.
+ */
 function syncAfkEstimates(
   tx: Queryable,
   sessionId: string,
   realPeriods: readonly TimeRange[],
+  hasSummary: boolean,
 ): TimeRange[] {
-  const estimates = estimateAfkPeriods(idleRuns(tx, sessionId), realPeriods);
+  const estimates = hasSummary ? [] : estimateAfkPeriods(idleRuns(tx, sessionId), realPeriods);
   tx.delete(sessionAfkEstimates).where(eq(sessionAfkEstimates.sessionId, sessionId)).run();
   if (estimates.length > 0) {
     tx.insert(sessionAfkEstimates)
@@ -270,12 +389,13 @@ export function refreshSession(
   const start = firstEvent(tx, sessionId, 'session.start', currentEventId);
   const end = firstEvent(tx, sessionId, 'session.end', currentEventId);
   const firstAfk = firstEvent(tx, sessionId, 'session.afk', currentEventId);
+  const summaries = eventsOf(tx, sessionId, 'session.summary', currentEventId);
   const firstHeartbeat = heartbeatAt(tx, sessionId, 'first');
   const lastHeartbeat = heartbeatAt(tx, sessionId, 'last');
 
   // The account comes from the first start, else the earliest session event,
   // so the row doesn't depend on arrival order.
-  const earliest = [start, firstHeartbeat, firstAfk, end]
+  const earliest = [start, firstHeartbeat, firstAfk, summaries[0], end]
     .filter((ref) => ref !== undefined)
     .sort(compareEventRows)[0];
   if (!earliest) {
@@ -305,33 +425,47 @@ export function refreshSession(
       if (period.startedAt < startedAt) startedAt = period.startedAt;
     }
   }
-  // `session.start.world` is optional since contract 1.44.0.
-  const world =
-    (start && (JSON.parse(start.payload) as SessionStartEvent['payload']).world) ??
-    firstHeartbeat?.world ??
-    null;
+  // `world` is optional and `worldTypes` new in `session.start` since
+  // contract 1.44.0; legacy sessions have both in their heartbeats.
+  const startPayload = start && (JSON.parse(start.payload) as SessionStartEvent['payload']);
+  const world = startPayload?.world ?? firstHeartbeat?.world ?? null;
+  const worldTypes =
+    startPayload?.worldTypes !== undefined
+      ? JSON.stringify(startPayload.worldTypes)
+      : (firstHeartbeat?.worldTypes ?? null);
   const lastHeartbeatAt =
     lastHeartbeat && lastHeartbeat.occurredAt > startedAt ? lastHeartbeat.occurredAt : startedAt;
-  const estimates = syncAfkEstimates(tx, sessionId, afkPeriods);
+  const lastEventAt = lastEventTime(tx, sessionId, currentEventId) ?? earliest.occurredAt;
+  const summary = chooseSummary(
+    summaries.map((ref) => JSON.parse(ref.payload) as SessionSummaryPayload),
+  );
+  const estimates = syncAfkEstimates(tx, sessionId, afkPeriods, summary !== undefined);
 
   const derived = deriveSession(
     {
       startedAt,
-      world,
+      hasStart: start !== undefined,
+      hasHeartbeats: firstHeartbeat !== undefined,
       lastHeartbeatAt,
+      lastEventAt,
       end: end && {
         at: end.occurredAt,
         reason: (JSON.parse(end.payload) as SessionEndEvent['payload']).reason,
       },
+      summary,
       afkPeriods: [...afkPeriods, ...estimates],
     },
     now,
   );
   const row = {
     accountId: accountIdOf(tx, account),
-    startedAt,
     world,
+    worldTypes,
     lastHeartbeatAt,
+    lastEventAt,
+    startReceived: start !== undefined,
+    hasHeartbeats: firstHeartbeat !== undefined,
+    hasSummary: summary !== undefined,
     ...derived,
   };
   tx.insert(sessions)
@@ -349,6 +483,7 @@ function ensureSession(tx: Queryable, event: Stored<Event>): void {
       accountId: accountIdOf(tx, event),
       startedAt: event.occurredAt,
       lastHeartbeatAt: event.occurredAt,
+      lastEventAt: event.occurredAt,
       durationSeconds: 0,
       afkSeconds: 0,
       activeSeconds: 0,
@@ -358,29 +493,65 @@ function ensureSession(tx: Queryable, event: Stored<Event>): void {
 }
 
 /**
- * Closes open sessions whose last heartbeat is at least `SESSION_TIMEOUT_MS`
- * before `now`, and builds their summaries. Returns how many were closed. Run every minute and at startup.
+ * Closes open sessions that have timed out: with heartbeats, none for
+ * `SESSION_TIMEOUT_MS`; without, no event for `SESSION_PROVISIONAL_CLOSE_MS`.
+ * Builds their summaries. Returns how many were closed. Run every minute and
+ * at startup.
  */
 export function closeTimedOutSessions(db: Db, now: Date): number {
-  const cutoff = new Date(now.getTime() - SESSION_TIMEOUT_MS).toISOString();
+  const iso = (ms: number) => new Date(now.getTime() - ms).toISOString();
   return db.transaction(
     (tx) => {
       const stale = tx
         .select({ id: sessions.id })
         .from(sessions)
-        .where(and(isNull(sessions.endedAt), lte(sessions.lastHeartbeatAt, cutoff)))
+        .where(
+          and(
+            isNull(sessions.endedAt),
+            or(
+              and(
+                eq(sessions.hasHeartbeats, true),
+                lte(sessions.lastHeartbeatAt, iso(SESSION_TIMEOUT_MS)),
+              ),
+              and(
+                eq(sessions.hasHeartbeats, false),
+                lte(sessions.lastEventAt, iso(SESSION_PROVISIONAL_CLOSE_MS)),
+              ),
+            ),
+          ),
+        )
         .all();
       let closed = 0;
       for (const { id } of stale) {
-        if (refreshSession(tx, id, now)?.endReason === 'timeout') {
-          syncSessionSummary(tx, id);
-          closed += 1;
-        }
+        if (closeIfTimedOut(tx, id, now)) closed += 1;
       }
       return closed;
     },
     { behavior: 'immediate' },
   );
+}
+
+/**
+ * Refreshes an open session; if that closes it with `timeout`, builds its
+ * summary and returns `true`. Closing a session without heartbeats gives it
+ * play time (`[start, end]` minus AFK, see read/playtime.ts), so its account's
+ * stored weeks from its start are invalidated. A session with heartbeats has
+ * the same play time open or closed.
+ */
+function closeIfTimedOut(tx: Queryable, sessionId: string, now: Date): boolean {
+  if (refreshSession(tx, sessionId, now)?.endReason !== 'timeout') return false;
+  syncSessionSummary(tx, sessionId);
+  const row = tx
+    .select({
+      accountId: sessions.accountId,
+      startedAt: sessions.startedAt,
+      hasHeartbeats: sessions.hasHeartbeats,
+    })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .get();
+  if (row && !row.hasHeartbeats) invalidateWeeksFrom(tx, row.accountId, row.startedAt);
+  return true;
 }
 
 export const sessionsProjection: Projection = {
@@ -421,12 +592,12 @@ export const sessionsProjection: Projection = {
   },
 
   recompute(tx, { now }) {
-    const ids = tx.select({ id: sessions.id, endedAt: sessions.endedAt }).from(sessions).all();
-    for (const { id, endedAt } of ids) {
-      // A session that times out now gets its summary, as in the timeout job.
-      if (refreshSession(tx, id, now)?.endReason === 'timeout' && endedAt === null) {
-        syncSessionSummary(tx, id);
-      }
+    const ids = tx.select({ id: sessions.id }).from(sessions).all();
+    for (const { id } of ids) {
+      refreshSession(tx, id, now);
+      // New rules can close a session (it gets its summary, as in the timeout
+      // job) or reopen one (open sessions have none). Only a mismatch writes.
+      syncSessionSummary(tx, id);
     }
     // Weeks are a read cache of play time: empty it, the next read fills it.
     weeklySummariesProjection.reset(tx);
@@ -454,10 +625,16 @@ export const sessionsProjection: Projection = {
           endedAt: sessions.endedAt,
           endReason: sessions.endReason,
           world: sessions.world,
+          worldTypes: sessions.worldTypes,
           lastHeartbeatAt: sessions.lastHeartbeatAt,
+          lastEventAt: sessions.lastEventAt,
           durationSeconds: sessions.durationSeconds,
           afkSeconds: sessions.afkSeconds,
           activeSeconds: sessions.activeSeconds,
+          startReceived: sessions.startReceived,
+          hasHeartbeats: sessions.hasHeartbeats,
+          hasSummary: sessions.hasSummary,
+          recovered: sessions.recovered,
         })
         .from(sessions)
         .innerJoin(accounts, eq(sessions.accountId, accounts.id))

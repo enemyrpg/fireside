@@ -14,7 +14,7 @@ import {
 } from '@fireside/shared';
 import { describe, expect, it } from 'vitest';
 import { generateSeed, type SeedData, type SeedOptions } from './generate.js';
-import { AFK_THRESHOLD_MS } from './session.js';
+import { AFK_THRESHOLD_MS, SUMMARY_PLUGIN_VERSION } from './session.js';
 import { levelForXp } from './xp-table.js';
 
 const OSLO = 'Europe/Oslo';
@@ -194,8 +194,45 @@ describe.each([
     }
   });
 
-  it('sends a heartbeat every 60 seconds during a session', () => {
+  it('sends a summary instead of heartbeats from the summary plugin on', () => {
+    let summaries = 0;
     for (const [, events] of bySession(seed().events)) {
+      const start = ofType(events, 'session.start')[0];
+      if (start?.payload.pluginVersion !== SUMMARY_PLUGIN_VERSION) continue;
+      expect(start.payload.worldTypes).toBeDefined();
+      expect(ofType(events, 'session.heartbeat')).toEqual([]);
+      const summary = ofType(events, 'session.summary');
+      const end = ofType(events, 'session.end')[0];
+      // Still open at `until`: neither has been sent.
+      if (!end) {
+        expect(summary).toEqual([]);
+        continue;
+      }
+      summaries += 1;
+      expect(summary).toHaveLength(1);
+      const { payload } = summary[0] ?? { payload: undefined };
+      expect(payload?.startedAt).toBe(start.occurredAt);
+      // Active + AFK = the span, in whole seconds.
+      const span = Math.floor((ms(payload?.endedAt ?? '') - ms(payload?.startedAt ?? '')) / 1000);
+      expect((payload?.activeSeconds ?? 0) + (payload?.afkSeconds ?? 0)).toBe(span);
+      // Just before the end: the same time, and emitted first.
+      expect(summary[0]?.occurredAt).toBe(end.occurredAt);
+      expect(events.indexOf(end)).toBe(events.indexOf(summary[0] as (typeof events)[number]) + 1);
+      if (payload?.recovered) {
+        expect(end.payload.reason).toBe('crashed');
+        expect(ms(end.occurredAt)).toBeGreaterThan(ms(payload.endedAt));
+      } else {
+        expect(payload?.endedAt).toBe(end.occurredAt);
+      }
+    }
+    expect(summaries).toBeGreaterThan(0);
+  });
+
+  it('sends a heartbeat every 60 seconds during a legacy session', () => {
+    for (const [, events] of bySession(seed().events)) {
+      if (ofType(events, 'session.start')[0]?.payload.pluginVersion === SUMMARY_PLUGIN_VERSION) {
+        continue;
+      }
       const start = ms(events[0]?.occurredAt ?? '');
       const beats = ofType(events, 'session.heartbeat').map((e) => ms(e.occurredAt));
       expect(beats.length).toBeGreaterThan(0);
@@ -305,14 +342,8 @@ describe.each([
     const hasArchive = events.some(
       (e) => e.type === 'kc' && normalizeBossName(e.payload.boss) === ARCHIVE,
     );
-    // The seed sends sessions with heartbeats only; `session.summary` follows
-    // once the sessions projection uses it.
     expect(new Set(events.map((e) => e.type))).toEqual(
-      new Set(
-        EVENT_TYPES.filter(
-          (type) => (hasArchive || type !== 'pb.records') && type !== 'session.summary',
-        ),
-      ),
+      new Set(EVENT_TYPES.filter((type) => hasArchive || type !== 'pb.records')),
     );
     expect(stats.sessionsByEnd.logout).toBeGreaterThan(0);
     expect(stats.sessionsByEnd.client_closed).toBeGreaterThan(0);
