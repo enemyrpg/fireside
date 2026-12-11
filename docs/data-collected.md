@@ -42,9 +42,9 @@ only works for a server on the same computer (`localhost`, `127.0.0.1` or
 Older plugins only warn.
 
 Each kind of data below can be turned off under **Data** in the plugin's
-settings, except sessions, which are always sent while sending is on. Bank,
-quests and diaries, and pets are only read on normal worlds (not Leagues,
-Deadman or beta worlds).
+settings, except sessions and AFK periods, which are always sent while
+sending is on. Bank, quests and diaries, and pets are only read on normal
+worlds (not Leagues, Deadman or beta worlds).
 
 ## How often
 
@@ -54,7 +54,8 @@ together, in a **sync**:
 - at login (once the connection is checked),
 - at logout,
 - when you press **Sync now** in the plugin's panel,
-- at the end of a raid where a purple dropped (the whole queue), and
+- a few seconds after a raid where a purple dropped (the whole queue, so
+  several purples of one raid go together), and
 - otherwise at most once every **60 minutes**, counted from the last
   successful sync.
 
@@ -64,15 +65,15 @@ retried later with a growing wait. There is no heartbeat and no live
 position: what the dashboard shows is as of the last sync. Why:
 [ADR 0022](decisions/0022-batched-sending-without-heartbeats.md).
 
-| Data                                              | Created                                                | Sent                                          |
-| ------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
-| Session start (with world and world types)        | Login and world hop                                    | At login, else with the next sync             |
-| Session summary and end, AFK periods              | Logout, hop, client closed, plugin stopped; AFK end    | With the next sync (logout always syncs)      |
-| XP and levels                                     | Login, logout, and every 5 minutes if XP changed       | With the next sync                            |
-| Loot, kill counts, PBs, pets, quests and diaries  | When they happen in the game                           | With the next sync                            |
-| Raid purples                                      | End of the raid                                        | At once, with the whole queue                 |
-| Bank, potion storage, inventory and equipment     | Logout, and world hop at most once an hour per account | With the next sync; only if something changed |
-| Item icons (only with **Upload item icons**, off) | New items                                              | Right after a sync                            |
+| Data                                              | Created                                                                              | Sent                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Session start (with world and world types)        | Login and world hop                                                                  | At login, else with the next sync                                                                         |
+| Session summary and end, AFK periods              | Logout, hop, client closed, plugin stopped; AFK end                                  | With the next sync (logout always syncs)                                                                  |
+| XP and levels                                     | Login, logout, and every 5 minutes if XP changed                                     | With the next sync                                                                                        |
+| Loot, kill counts, PBs, pets, quests and diaries  | When they happen in the game                                                         | With the next sync                                                                                        |
+| Raid purples                                      | End of the raid                                                                      | A few seconds later, with the whole queue                                                                 |
+| Bank, potion storage, inventory and equipment     | Read at bank close; only the latest is kept                                          | At logout; on a world hop at most once an hour per account, with the next sync. Only if something changed |
+| Item icons (only with **Upload item icons**, off) | New items; once per login, the collection log, skill and boss icons the server lacks | Right after a sync                                                                                        |
 
 Plugins before 0.2.0 send every 30 seconds or at 50 events, send a heartbeat
 every minute, and send the bank when you close it (at most every 15 minutes).
@@ -156,13 +157,15 @@ This setting also covers the kill count attached to `loot` and
 Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
 the plugin from 0.2.0. Plugins before 0.2.0 don't send them.
 
-From plugin 0.2.0: created at logout (also when the client closes or the
-plugin stops), and on a world hop at most once an hour per account (the time
-is remembered across restarts). Only the latest one waits in the queue, and
-only if something changed. Older plugins send it when you close the bank,
-only if something changed, and at most once every 15 minutes per account.
-The plugin only reads the game's own item containers and bank tab settings,
-never the layout of other plugins.
+From plugin 0.2.0: read when you close the bank (the event has the time of
+that read), but only the latest read is kept, in memory. It is queued at
+logout (also when the client closes or the plugin stops), and on a world hop
+at most once an hour per account (the time is remembered across restarts),
+and only if something changed since the last one queued for that account.
+Older plugins send it when you close the bank, only if something changed,
+and at most once every 15 minutes per account. The plugin only reads the
+game's own item containers and bank tab settings, never the layout of other
+plugins.
 
 ### Quests and diaries
 
@@ -214,13 +217,26 @@ version and time.
 
 ## On your own computer
 
-- **The queue:** `.runelite/plugin-data/fireside/queue/` in your home folder.
-  `pending.jsonl` holds events waiting to be sent, exactly as they will be
-  sent (including your display name from `session.start`). They are removed
-  once the server has them. `rejected.jsonl` keeps events the server refused,
+- **The queue:** `.runelite/plugin-data/fireside/queue/` in RuneLite's
+  folder. From plugin 0.2.0 every running client has its own queue,
+  `clients/<id>/pending.jsonl`, kept alive by a file lock (older plugins use
+  one shared `pending.jsonl`). It holds events waiting to be sent, exactly as
+  they will be sent (including your display name from `session.start`). They
+  are removed once the server has them. A queue left by a client that closed
+  or crashed is taken over and sent once by the next client.
+  `rejected.jsonl`, shared by all clients, keeps events the server refused,
   for troubleshooting, and is never cleaned up automatically. While **Send
   data** is on, events are queued even if the server URL or key is missing;
   they are sent once both are set.
+- **Crash checkpoints** (from plugin 0.2.0):
+  `.runelite/plugin-data/fireside/session-checkpoints/`, one small file per
+  open session with its ID, the account hash, its start, when it was last
+  seen and its active and AFK time, written every minute and deleted when the session ends. Never sent as is:
+  after a crash it becomes the `session.summary` and `session.end` of that
+  session.
+- **Bank state:** per account, a hash of the last bank and potion storage
+  queued and when, in RuneLite's profile settings, so an unchanged bank is
+  not sent again and the hourly limit on world hops holds across restarts.
 - **The API key** is stored by RuneLite with the plugin's settings, as a
   secret setting.
 
