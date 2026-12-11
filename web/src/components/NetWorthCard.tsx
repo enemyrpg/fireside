@@ -31,17 +31,17 @@ export const NET_WORTH_SPARKLINE_DAYS = 30;
  * "Loading"). It skips that only when the menu's answer for all accounts
  * already says no account has bank data.
  */
-export function NetWorthCard({ scope, live }: { scope: AccountScope; live: boolean }) {
+export function NetWorthCard({ scope }: { scope: AccountScope }) {
   const format = useFormat();
   const today = useLocalToday(format.timeZone);
-  const summary = useBankSummary(scope, { live });
+  const summary = useBankSummary(scope);
   // Old current prices: asked again once the server has fetched new ones.
   useRefreshStalePrices(scope, summary.data?.prices);
   const shown = summary.data !== undefined && summary.data.updatedAt !== null;
   const history = useBankHistory(
     scope,
     lastDaysRange(NET_WORTH_SPARKLINE_DAYS, today, format.timeZone),
-    { live, enabled: shown },
+    { enabled: shown },
   );
   const anyBankData = useHasBankData();
   const data = summary.data;

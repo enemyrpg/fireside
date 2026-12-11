@@ -42,9 +42,10 @@ import { useFormat } from '@/hooks/useFormat';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useLocalToday } from '@/hooks/useLocalToday';
 import { useNow } from '@/hooks/useNow';
-import { accountColors, accountName, anyOnline, isOnline } from '@/lib/accounts';
+import { useOnlineAccountIds } from '@/hooks/useOnlineAccountIds';
+import { accountColors, accountName, isOnline } from '@/lib/accounts';
 import { calendarRange, daysPlayedLabel } from '@/lib/calendar';
-import { hasLiveSession, onlineLine, OVERVIEW_SESSION_LIMIT, weekDayBars } from '@/lib/overview';
+import { onlineLine, OVERVIEW_SESSION_LIMIT, weekDayBars } from '@/lib/overview';
 import { weekDates } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { skillsTrained } from './xp/gains-rows';
@@ -268,12 +269,10 @@ function weekItems(week: WeeklyResponse, skills: number | undefined): StatStripI
 
 function WeekStrip({
   scope,
-  live,
   accounts,
   sessions,
 }: {
   scope: AccountScope;
-  live: boolean;
   accounts: ReturnType<typeof useAccounts>;
   sessions: readonly Session[] | undefined;
 }) {
@@ -281,15 +280,15 @@ function WeekStrip({
   const now = useNow();
   const desktop = useIsDesktop();
   const today = useLocalToday(format.timeZone);
-  const weekly = useWeekly(scope, undefined, { live });
+  const weekly = useWeekly(scope);
   const week = weekly.data;
   // The same week as `weekly` (Monday in the server's time zone), and the XP page's own query.
-  const gains = useGains(scope, { period: 'week' }, { live });
+  const gains = useGains(scope, { period: 'week' });
   // A week without play has no bars to ask for.
   const screentime = useScreentime(
     scope,
     week ? { from: week.start, to: week.end, bucket: 'day' } : {},
-    { enabled: week?.playtime != null, live },
+    { enabled: week?.playtime != null },
   );
 
   const all = accounts.data?.accounts;
@@ -404,9 +403,9 @@ function WeekStrip({
 /** Skills in the card: the server sends the week's top three (`weekly`). */
 const TOP_SKILLS = 3;
 
-function TopSkillsCard({ scope, live }: { scope: AccountScope; live: boolean }) {
+function TopSkillsCard({ scope }: { scope: AccountScope }) {
   // The strip's own query (same key), so this is no extra request.
-  const query = useWeekly(scope, undefined, { live });
+  const query = useWeekly(scope);
   const week = query.data;
 
   let body: ReactNode;
@@ -449,11 +448,11 @@ function TopSkillsCard({ scope, live }: { scope: AccountScope; live: boolean }) 
 
 // --- Activity calendar ---------------------------------------------------------------------
 
-function ActivityCard({ scope, live }: { scope: AccountScope; live: boolean }) {
+function ActivityCard({ scope }: { scope: AccountScope }) {
   const format = useFormat();
   const today = useLocalToday(format.timeZone);
   const range = useMemo(() => calendarRange(today, format.timeZone), [today, format.timeZone]);
-  const query = useCalendar(scope, range, { live });
+  const query = useCalendar(scope, range);
 
   return (
     <Card>
@@ -546,12 +545,11 @@ function Welcome() {
 
 export function OverviewPage() {
   const scope = useAccountScope();
-  const sessions = useSessions(scope, { limit: OVERVIEW_SESSION_LIMIT }, { pollWhileOpen: true });
+  // Fetched again when a sync arrives (`useRefreshOnIngest` in the shell), not polled.
+  const sessions = useSessions(scope, { limit: OVERVIEW_SESSION_LIMIT });
   const list = sessions.data?.pages[0]?.items;
-  // Live also across a world hop, so the page keeps updating between the parts.
-  const live = list !== undefined && hasLiveSession(list);
-  // While a session is live, and after it until no account shows as online.
-  const accounts = useAccounts({ live: live || anyOnline });
+  const accounts = useAccounts();
+  const online = useOnlineAccountIds();
   const all = accounts.data?.accounts;
 
   if (all?.length === 0) return <Welcome />;
@@ -559,7 +557,7 @@ export function OverviewPage() {
   return (
     // 16 px between the parts on mobile (`MobileHome`), 28 px on PC (`Main`).
     <div className="flex flex-col gap-4 desk:gap-7">
-      <WeekStrip scope={scope} live={live} accounts={accounts} sessions={list} />
+      <WeekStrip scope={scope} accounts={accounts} sessions={list} />
       <div className="flex flex-wrap items-start gap-5 desk:gap-7">
         <div className="min-w-0 flex-[2_1_560px]">
           <Latest
@@ -568,17 +566,17 @@ export function OverviewPage() {
             sessionsError={
               list === undefined && sessions.isError ? () => void sessions.refetch() : undefined
             }
-            live={live}
+            online={online}
             accounts={all ?? []}
           />
         </div>
         <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
           {/* Hidden until an account has a bank snapshot. */}
-          <NetWorthCard scope={scope} live={live} />
-          <TopSkillsCard scope={scope} live={live} />
+          <NetWorthCard scope={scope} />
+          <TopSkillsCard scope={scope} />
         </div>
       </div>
-      <ActivityCard scope={scope} live={live} />
+      <ActivityCard scope={scope} />
     </div>
   );
 }

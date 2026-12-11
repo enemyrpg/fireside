@@ -24,8 +24,8 @@ import detailFixture from '../../../shared/fixtures/api/session-detail-response/
 import sessionsFixture from '../../../shared/fixtures/api/sessions-response/valid/page.json';
 import completeWeek from '../../../shared/fixtures/api/weekly-response/valid/complete-week.json';
 import emptyWeek from '../../../shared/fixtures/api/weekly-response/valid/empty-current-week.json';
-import { LIVE_POLL_MS } from '@/api/query-client';
 import { calendarRange } from '@/lib/calendar';
+import { ACCOUNTS_IDLE_POLL_MS, ACCOUNTS_ONLINE_POLL_MS } from '@/lib/live-refresh';
 import { mockApi, renderApp, stubDesktop, type MockAnswer } from '@/test/render-app';
 
 // "Today" is Wednesday 11 November 2026, 13:00 in Europe/Oslo (the health
@@ -52,6 +52,36 @@ const OPEN_DETAIL: SessionDetailResponse = {
   session: { ...OPEN },
   neighbors: { olderId: CLOSED.id, newerId: null },
 };
+
+/**
+ * The open session as a plugin without heartbeats has it: started 10 minutes
+ * before "now" (12:00 UTC), no duration until it is synced.
+ */
+const LIVE: Session = {
+  ...OPEN,
+  startedAt: '2026-11-11T11:50:00.000Z',
+  durationSeconds: 0,
+  activeSeconds: 0,
+  afkSeconds: 0,
+};
+const LIVE_DETAIL: SessionDetailResponse = { ...OPEN_DETAIL, session: { ...LIVE } };
+const LIVE_SESSIONS: SessionsResponse = { items: [LIVE, CLOSED], nextCursor: null };
+
+/** Account 1 online: its open session's start has arrived, and it synced at `lastIngestAt`. */
+function onlineAccounts(lastIngestAt = '2026-11-11T11:59:30.000Z'): AccountsResponse {
+  return {
+    accounts: (accountsFixture as AccountsResponse).accounts.map((account) =>
+      account.id === 1
+        ? {
+            ...account,
+            lastSeenAt: lastIngestAt,
+            lastIngestAt,
+            latestSession: { endedAt: null, endReason: null, startReceived: true },
+          }
+        : account,
+    ),
+  };
+}
 
 const FEED = feedFixture as FeedResponse;
 const EMPTY_FEED: FeedResponse = { items: [], nextCursor: null };
@@ -158,7 +188,7 @@ describe('Home', () => {
     expect(week.getByText('18')).toBeTruthy();
     expect(week.getByText('kills · 1 boss')).toBeTruthy();
     expect(week.getByText('Week 45 · Mon 2 – Sun 8 Nov')).toBeTruthy();
-    expect(week.getByText('Offline · last played 8 Nov, 22:00')).toBeTruthy();
+    expect(week.getByText('Offline · last seen 8 Nov, 22:00')).toBeTruthy();
     // The screen time fixture: the Saturday and the Sunday.
     expect(
       (await week.findByRole('img', { name: /^Play time per day/ })).getAttribute('aria-label'),
@@ -229,10 +259,10 @@ describe('Home', () => {
     expect(calendarParams?.get('to')).toBe(range.to);
     expect(requests(fetchMock, '/api/v1/accounts/1/weekly')[0]?.get('week')).toBeNull();
 
-    // Nothing is open, so nothing polls.
+    // No page polls; only the shell's slow poll of the accounts list, as nobody is online.
+    expect(pollInterval(queryClient, ['accounts'])).toBe(ACCOUNTS_IDLE_POLL_MS);
     for (const key of [
       ['sessions', 1],
-      ['accounts'],
       ['weekly', 1],
       ['gains', 1],
       ['screentime', 1],
@@ -243,22 +273,17 @@ describe('Home', () => {
     }
   });
 
-  it('pins the live session on top, once, and polls everything while it is open', async () => {
-    const online: AccountsResponse = {
-      accounts: (accountsFixture as AccountsResponse).accounts.map((account) =>
-        account.id === 1 ? { ...account, lastSeenAt: '2026-11-11T11:59:30.000Z' } : account,
-      ),
-    };
-    // The feed has the open session too, at its last heartbeat.
+  it('pins the live session on top, once, with its time so far, and no page polls', async () => {
+    // The feed has the open session too, at its start.
     const feed: FeedResponse = {
-      items: [sessionEntry(OPEN, '2026-11-08T21:10:00.000Z'), ...FEED.items],
+      items: [sessionEntry(LIVE), ...FEED.items],
       nextCursor: null,
     };
     mockOverview('all', {
-      sessions: SESSIONS,
-      details: [OPEN_DETAIL],
+      sessions: LIVE_SESSIONS,
+      details: [LIVE_DETAIL],
       answers: {
-        '/api/v1/accounts': { body: online },
+        '/api/v1/accounts': { body: onlineAccounts() },
         '/api/v1/accounts/all/feed': { body: feed },
       },
     });
@@ -266,6 +291,7 @@ describe('Home', () => {
 
     expect(await screen.findByText('Test Main is online · World 420')).toBeTruthy();
     const pinned = within(await screen.findByRole('region', { name: 'Live session' }));
+    // 10 minutes since its start, on the dashboard's clock: the server has no duration yet.
     expect(pinned.getByText('Session · 10 min')).toBeTruthy();
     expect(pinned.getByText('Live')).toBeTruthy();
     // The open part has no summary: its numbers come from the session itself.
@@ -279,54 +305,52 @@ describe('Home', () => {
     expect(list.getAllByText('Session · 10 min')).toHaveLength(1);
     expect(list.getAllByText('Live')).toHaveLength(1);
 
+    // Only the accounts list polls, every minute while someone is online. The
+    // rest is fetched again when a sync arrives (`useRefreshOnIngest`).
     await waitFor(() => {
-      expect(pollInterval(queryClient, ['sessions', 'all'])).toBe(LIVE_POLL_MS);
+      expect(pollInterval(queryClient, ['accounts'])).toBe(ACCOUNTS_ONLINE_POLL_MS);
     });
     for (const key of [
-      ['accounts'],
+      ['sessions', 'all'],
       ['weekly', 'all'],
       ['gains', 'all'],
-      // With the week's range: the query before `weekly` arrived has none and is disabled.
-      ['screentime', 'all', { from: completeWeek.start, to: completeWeek.end, bucket: 'day' }],
       ['feed', 'all'],
       ['calendar', 'all'],
+      ['session', LIVE.id],
     ]) {
-      await waitFor(() => {
-        expect([key, pollInterval(queryClient, key)]).toEqual([key, LIVE_POLL_MS]);
-      });
+      expect([key, pollInterval(queryClient, key)]).toEqual([key, false]);
     }
-    expect(pollInterval(queryClient, ['session', OPEN.id])).toBe(LIVE_POLL_MS);
   });
 
-  it('keeps polling across a world hop that falls between two polls', async () => {
-    // The newest session ended by a hop a minute ago; the next part is not in yet.
-    const hop: Session = {
-      ...OPEN,
-      endedAt: '2026-11-11T11:59:00.000Z',
-      endReason: 'hop',
-      summary: CLOSED.summary,
-    };
+  it('shows an open session of an account that is not online as not synced yet, unpinned', async () => {
+    // The accounts fixture has nothing from account 1 since 8 Nov: offline.
     mockOverview('1', {
-      sessions: { items: [hop, CLOSED], nextCursor: null },
-      details: [{ ...OPEN_DETAIL, session: hop }],
+      sessions: SESSIONS,
+      details: [OPEN_DETAIL],
+      answers: {
+        '/api/v1/accounts/1/feed': {
+          body: { items: [sessionEntry(OPEN), ...FEED.items], nextCursor: null },
+        },
+      },
     });
-    const { queryClient } = renderApp('/1');
-    await latest();
-    await waitFor(() => {
-      expect(pollInterval(queryClient, ['sessions', 1])).toBe(LIVE_POLL_MS);
-    });
-    for (const key of [['accounts'], ['feed', 1], ['gains', 1]]) {
-      await waitFor(() => {
-        expect([key, pollInterval(queryClient, key)]).toEqual([key, LIVE_POLL_MS]);
-      });
-    }
-    // 2 minutes after the hop with no next part, the list stops polling.
-    vi.setSystemTime(new Date('2026-11-11T12:01:00.000Z'));
-    expect(pollInterval(queryClient, ['sessions', 1])).toBe(false);
+    renderApp('/1');
+    expect(await screen.findByText('Offline · last seen 8 Nov, 22:00')).toBeTruthy();
+    const list = await latest();
+    const row = await list.findByRole('link', { name: /Session · not synced yet/ });
+    // Only its start, once in the time column (PC) and once starting the
+    // second line (mobile): its end is not known.
+    expect(within(row).getAllByText('22:00')).toHaveLength(2);
+    expect(within(row).queryByText(/^22:00–/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Live session' })).toBeNull();
+    expect(list.queryByText('Live')).toBeNull();
   });
 
   it('pins the live session under Sessions, but not under Drops', async () => {
-    mockOverview('1', { sessions: SESSIONS, details: [OPEN_DETAIL] });
+    mockOverview('1', {
+      sessions: LIVE_SESSIONS,
+      details: [LIVE_DETAIL],
+      answers: { '/api/v1/accounts': { body: onlineAccounts() } },
+    });
     const { router } = renderApp('/1?show=drops');
     const list = await latest();
     await list.findByRole('link', { name: /Dragon spear/ });
@@ -520,7 +544,7 @@ describe('Home', () => {
     mockOverview('all');
     renderApp('/all');
 
-    expect(await screen.findByText('No accounts online · last played 8 Nov, 22:00')).toBeTruthy();
+    expect(await screen.findByText('No accounts online · last seen 8 Nov, 22:00')).toBeTruthy();
     const chips = within(screen.getByRole('list', { name: 'Accounts' }));
     expect(chips.getByRole('link', { name: 'Test Main' }).getAttribute('href')).toBe('/1');
     expect(chips.getByRole('link', { name: 'Alt' }).getAttribute('href')).toBe('/2');
@@ -629,35 +653,40 @@ describe('Home', () => {
 
   it('counts the kills of a boss with any name in the live session', async () => {
     const detail: SessionDetailResponse = {
-      ...OPEN_DETAIL,
+      ...LIVE_DETAIL,
       kc: [{ boss: 'constructor', startKillCount: 10, endKillCount: 13, gained: 3 }],
     };
-    mockOverview('1', { sessions: SESSIONS, details: [detail] });
+    mockOverview('1', {
+      sessions: LIVE_SESSIONS,
+      details: [detail],
+      answers: { '/api/v1/accounts': { body: onlineAccounts() } },
+    });
     renderApp('/1');
     const pinned = within(await screen.findByRole('region', { name: 'Live session' }));
     expect(await pinned.findByText('constructor')).toBeTruthy();
     expect(pinned.getByText('+3')).toBeTruthy();
   });
 
-  it('fetches the feed once more when the live session closes, and shows it once, not live', async () => {
+  it('fetches the page again when the logout sync arrives, and shows the session once, not live', async () => {
     let closed = false;
     const ended: Session = {
-      ...OPEN,
-      endedAt: '2026-11-08T21:10:00.000Z',
+      ...LIVE,
+      endedAt: '2026-11-11T12:00:30.000Z',
       endReason: 'logout',
+      durationSeconds: 630,
+      activeSeconds: 630,
       summary: CLOSED.summary,
     };
     const fetchMock = mockOverview('1', {
-      details: [OPEN_DETAIL],
+      details: [LIVE_DETAIL],
       answers: {
+        '/api/v1/accounts': () =>
+          json(onlineAccounts(closed ? '2026-11-11T12:00:31.000Z' : undefined)),
         '/api/v1/accounts/1/sessions': () =>
-          json({ items: closed ? [ended, CLOSED] : [OPEN, CLOSED], nextCursor: null }),
+          json({ items: closed ? [ended, CLOSED] : [LIVE, CLOSED], nextCursor: null }),
         '/api/v1/accounts/1/feed': () =>
           json({
-            items: [
-              closed ? sessionEntry(ended) : sessionEntry(OPEN, '2026-11-08T21:09:30.000Z'),
-              ...FEED.items,
-            ],
+            items: [closed ? sessionEntry(ended) : sessionEntry(LIVE), ...FEED.items],
             nextCursor: null,
           }),
       },
@@ -666,9 +695,9 @@ describe('Home', () => {
     await screen.findByRole('region', { name: 'Live session' });
     const before = requests(fetchMock, '/api/v1/accounts/1/feed').length;
 
-    // The next poll of the sessions list sees the logout.
+    // The next poll of the accounts list sees the logout sync arrive.
     closed = true;
-    await queryClient.refetchQueries({ queryKey: ['sessions', 1] });
+    await queryClient.refetchQueries({ queryKey: ['accounts'] });
 
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Live session' })).toBeNull();
@@ -677,7 +706,9 @@ describe('Home', () => {
       expect(requests(fetchMock, '/api/v1/accounts/1/feed').length).toBe(before + 1);
     });
     const list = await latest();
-    expect(list.getAllByRole('link', { name: /Session · 10 min/ })).toHaveLength(1);
+    await waitFor(() => {
+      expect(list.getAllByRole('link', { name: /Session · 10 min/ })).toHaveLength(1);
+    });
     expect(list.queryByText('Live')).toBeNull();
   });
 
@@ -711,7 +742,7 @@ describe('Home', () => {
       'Top skills this week',
       'Activity',
     ]);
-    // No open session: nothing polls.
+    // Never polls: it refreshes when a sync arrives.
     expect(pollInterval(queryClient, ['bank-summary', 1])).toBe(false);
     expect(pollInterval(queryClient, ['bank-history', 1])).toBe(false);
   });
@@ -741,26 +772,6 @@ describe('Home', () => {
       expect(tooltip.textContent.includes('Inventory and equipment as of ')).toBe(carriedForward);
     },
   );
-
-  it('polls the net worth only while a session is open', async () => {
-    mockOverview('all', {
-      sessions: SESSIONS,
-      details: [OPEN_DETAIL],
-      answers: {
-        '/api/v1/accounts/all/bank/summary': { body: summaryFixture },
-        '/api/v1/accounts/all/bank/history': { body: historyFixture },
-      },
-    });
-    const { queryClient } = renderApp('/all');
-    // The placeholder is a card of its own, replaced when the summary is in:
-    // look up the card again on every try.
-    await waitFor(async () => {
-      expect((await card('Net worth')).getByRole('img')).toBeTruthy();
-    });
-    await waitFor(() => {
-      expect(pollInterval(queryClient, ['bank-history', 'all'])).toBe(LIVE_POLL_MS);
-    });
-  });
 
   it("never shows one account's net worth under another account", async () => {
     // Account 2's answer never arrives, so anything shown would be account 1's.

@@ -39,3 +39,27 @@ function Toaster(props: ToasterProps) {
 }
 
 export { Toaster };
+
+/**
+ * The toaster for hints (`IconHint`): bottom right on a PC, and on a phone
+ * above the bottom tab bar and the home indicator, never over navigation
+ * (`--hint-bottom` in `theme/tokens.css`). Other toasts stay at the top.
+ */
+function HintToaster({ id }: { id: string }) {
+  return (
+    <Toaster
+      id={id}
+      // Its own landmark name: two "Notifications" regions would be ambiguous.
+      containerAriaLabel="Hints"
+      position="bottom-right"
+      offset={{ bottom: 'var(--hint-bottom)', right: 'max(24px, var(--safe-right))' }}
+      mobileOffset={{
+        bottom: 'var(--hint-bottom)',
+        left: 'max(16px, var(--safe-left))',
+        right: 'max(16px, var(--safe-right))',
+      }}
+    />
+  );
+}
+
+export { HintToaster };

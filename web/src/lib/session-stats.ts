@@ -1,11 +1,11 @@
 import {
+  HOP_MERGE_MS,
   isKnownSkill,
   type Session,
   type SessionDetailResponse,
   type SessionLoot,
   type SessionXp,
 } from '@fireside/shared';
-import { HOP_MERGE_MS } from './session-groups';
 
 // Numbers and polling rules for Session detail.
 
@@ -54,11 +54,9 @@ export function sessionNumbers(detail: SessionDetailResponse): SessionNumbers {
 }
 
 /**
- * Whether a session still counts as live: open, or ended by a world hop less
- * than 2 minutes ago (the same window as merging hops), while the next part
- * may not have arrived yet. The one rule behind "Online" (`isOnline`), Home's
- * and the Sessions page's polling (`useSessions`) and Session detail's
- * (`shouldPollSession`), so a hop never shows as offline or stops a page.
+ * Whether a session ended by a world hop less than 2 minutes ago, or is still
+ * open: the window in which the next part of a hop may not have arrived yet.
+ * Used only for the hop grace of "Online" (`isOnline` in `lib/accounts.ts`).
  */
 export function isSessionLive(
   session: Pick<Session, 'endedAt' | 'endReason'>,
@@ -69,18 +67,36 @@ export function isSessionLive(
 }
 
 /**
- * Whether Session detail should keep fetching: while the session is live
- * (`isSessionLive`), but after a hop only until the next part shows up as
- * `neighbors.newerId`.
+ * How a session shows (docs/design.md, "Online"):
+ * - `live`: open, its account online, and the account's newest session. The
+ *   Live badge, and a duration that runs on the client clock.
+ * - `unsynced`: open but not live. Its account went quiet without a
+ *   `session.end` or summary (offline, a killed client, or the plugin turned
+ *   off), or a newer session has started. "Not synced yet", no duration.
+ * - `ended`: everything else.
  */
-export function shouldPollSession(
-  detail: SessionDetailResponse | undefined,
-  nowMs = Date.now(),
-): boolean {
-  if (!detail) return false;
-  const { session, neighbors } = detail;
-  if (session.endedAt === null) return true;
-  return neighbors.newerId === null && isSessionLive(session, nowMs);
+export type SessionStatus = 'live' | 'unsynced' | 'ended';
+
+export function sessionStatus(
+  session: Pick<Session, 'endedAt'>,
+  { online, newest }: { online: boolean; newest: boolean },
+): SessionStatus {
+  if (session.endedAt !== null) return 'ended';
+  return online && newest ? 'live' : 'unsynced';
+}
+
+/**
+ * Duration of a live session at `nowMs`: the time since its start. A session
+ * without heartbeats has no duration until it is synced (the server counts no
+ * play time before that), so the dashboard counts it on its own clock; a
+ * longer stored duration (a legacy session, a client clock behind) wins.
+ */
+export function liveSeconds(
+  session: Pick<Session, 'startedAt' | 'durationSeconds'>,
+  nowMs: number,
+): number {
+  const elapsed = Math.floor((nowMs - Date.parse(session.startedAt)) / 1000);
+  return Math.max(session.durationSeconds, elapsed, 0);
 }
 
 // --- Sections (six-row rule) ------------------------------------------------------

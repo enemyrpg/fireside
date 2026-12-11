@@ -144,7 +144,9 @@ The "This week" stat strip (play time with bars per day, XP with the number of
 skills, loot, kills) and a line on who is online ([Online](#online)). Below it "Latest" on the
 left: a feed of sessions, drops over 1M, new collection log items, level-ups
 and pets, per local day, with a filter in `?show=`, six rows and then a link to
-the page with the rest. An ongoing session is pinned on top with a Live badge.
+the page with the rest. A live session (see [Online](#online)) is pinned on top
+with a Live badge; an open session that isn't live stands among the days as
+"Session · not synced yet".
 World hops are merged into one row, and short empty sessions are left out. On
 the right the net worth card (only when an account has bank data) and the top
 three skills this week. At the bottom
@@ -156,23 +158,32 @@ plugin, log in to the game).
 
 Sessions grouped by local day with a day total, 20 per page with "Load more".
 World hops less than 2 minutes apart are one row that opens the first part.
-Consecutive short sessions fold into one dashed row. A badge shows new
-collection log items. Polls while a session is live, like Home.
+Consecutive short sessions fold into one dashed row (never an open one). A
+badge shows new collection log items. A live session has the Live badge, "now"
+as its end and a duration that runs on the dashboard's clock (the server has
+none for it until it is synced). An open session that isn't live shows only
+its start, and "Not synced yet" in place of the duration.
 
 ### Session detail
 
 The stat strip (duration, XP, loot, kills, new collection log items), the
 session timeline with AFK periods, drops and new collection log items, then XP
 by skill, kill count, collection log and loot by the six-row rule. "Older" and
-"Newer" for the same account. A hop chain shows "Part 2 of 3" with links. An
-ongoing session is Live and polls.
+"Newer" for the same account. A hop chain shows "Part 2 of 3" with links. A
+live session is Live, with its time so far and a timeline to now. An open
+session that isn't live has a "Not synced yet" badge, "–" for its duration and
+the line "The rest of this session arrives with the plugin's next sync." in
+place of the timeline. Its part in the hop chain shows the same: the time so
+far when live, else only its start and "not synced yet".
 
 ### Screen time
 
 `?range=7d|30d|90d`. The stat strip and stacked active/AFK bars (per day for
 7 and 30 days, per week for 90), with "Show as table". "When you play" (a
 7 × 24 heatmap with the busiest day and hour), world types, locations and
-worlds.
+worlds. Only sessions with heartbeats (older plugins) know a world's location,
+so Locations, and the Location column of Worlds, show only when the period has
+a known location.
 
 ### Weekly
 
@@ -268,7 +279,9 @@ admins only; for a member they don't exist (a full-page 404).
   keys are on their own screen behind a history link row. Without
   `canCreateApiKeys`, the create form is replaced by a line to ask the admin.
 - **OSRS accounts:** one card per account with its color, type and total
-  level, first seen, name history, and the collection log source switch.
+  level, Online or "Last seen", first seen, last synced (when the server
+  received something from it), name history, and the collection log source
+  switch.
 - **Users** (admin): users with role, status, two-factor and key count, and a
   ⋯ menu; invites with a create form; every user's API keys. Used, expired and
   revoked items are on history screens.
@@ -435,6 +448,15 @@ database, uploaded by their plugin
   the real icon from `GET /api/v1/items/:itemId/icon` on top once it has
   loaded. The placeholder stays on `404` or an error. The box always has a
   fixed size, so nothing jumps.
+- **The icon hint:** icon uploads are off in the plugin by default. When an
+  item icon falls back to its initials and no item icon has loaded since the
+  dashboard opened (checked after the icons have had a moment to settle, and
+  taken back should one load later), one toast says "Turn on Upload item icons in the plugin to
+  see item icons." (`IconHint`, `lib/icon-hint.ts`). Never a note per card.
+  It stays until closed, and once closed it never shows again in that browser
+  (`localStorage`). It sits bottom right on a PC and, on a phone, above the
+  tab bar and the home indicator (`--hint-bottom`), so it never covers
+  navigation. Other toasts stay at the top.
 - **`SkillIcon`:** a square with a fixed abbreviation (`Ra`, `HP`, `RC` …).
   **`BossIcon`:** initials (`COX`, `TOB`, `KBD`; a one-word name gives two
   letters, `Vo`). Both show the real sprite on top, the same way
@@ -502,7 +524,7 @@ The building blocks are in `web/src/components/`. The main ones:
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `AppShell`, `TopBar`, `BottomTabBar`, `PageHeader`, `SubTabs`                | The shell and navigation (above). `AppShell` waits for `health` before showing a page                             |
 | `Footer`                                                                     | The Jagex disclaimer from `BRANDING`, server and contract version, About and GitHub links                         |
-| `AccountSwitcher`                                                            | "All accounts" and each account with its color, type, total level and Online (see [Online](#online)) or last seen |
+| `AccountSwitcher`                                                            | "All accounts" and each account with color, type, total level and [Online](#online) with last synced or last seen |
 | `Card`, `CardHeader`, `QueryCard`                                            | Cards with a title on the left and a link or controls on the right ("Weekly →")                                   |
 | `StatStrip`, `Delta`                                                         | The stat strip; a neutral ▲/▼ with duration and percent                                                           |
 | `HBarList`, `ShowAllButton`                                                  | Name, bar and value, with the six-row rule                                                                        |
@@ -530,11 +552,15 @@ The building blocks are in `web/src/components/`. The main ones:
   stays (`keepPreviousData`) with a skeleton only where there is none. Pages
   where one account's numbers must never show under another's (Bank) don't
   keep previous data across accounts.
-- **Polling only for an ongoing session:** while a session is live (see
-  [Online](#online)), Home, Sessions and Session detail refetch every 30 s;
-  paused when the tab is hidden. The accounts list (switcher, Home, Settings →
-  OSRS accounts) refetches every 30 s while any account shows as Online, so a
-  logout shows as offline within one poll. No polling otherwise.
+- **One poll, of the accounts list:** the plugin sends at login, at logout,
+  on "Sync now", after a raid purple and otherwise at most every hour, so pages
+  don't poll. The shell fetches `GET /accounts` every minute while any account
+  shows as Online, and every 5 minutes otherwise, so a dashboard left open on
+  another screen still notices a login; paused when the tab is hidden
+  (`useRefreshOnIngest`, `lib/live-refresh.ts`). When an account's
+  `lastIngestAt` moves, every query of account data is marked stale, and the
+  page on screen fetches again once. Returning to the tab refetches stale data
+  as well.
 - Responses are validated with Zod in development and tests only
   (`web/src/api/validate.ts`). Zod is kept out of the production bundle; the
   build fails if it gets back in.
@@ -546,18 +572,36 @@ The building blocks are in `web/src/components/`. The main ones:
 
 One rule for every "Online" (the account switcher, the line on Home, the
 account chips, Settings → OSRS accounts), in `isOnline`
-(`web/src/lib/accounts.ts`). An account is Online when both hold:
+(`web/src/lib/accounts.ts`), on top of the shared rule in
+`shared/src/sessions.ts`. An account is Online when all of these hold:
 
-- its last heartbeat is less than 3 minutes old, and
-- its newest session (`latestSession` in `GET /accounts`) is **live**: open,
-  or ended by a world hop less than 2 minutes ago (the window for merging
-  hops), so a hop never flickers to offline.
+- its newest session (`latestSession` in `GET /accounts`) is open, and its
+  `session.start` has arrived (`startReceived`),
+- the server received something from the account less than 75 minutes ago
+  (`lastIngestAt`, `ONLINE_LIMIT_MS`). The plugin syncs at least every hour,
+  so the limit is an hour with a margin.
 
-A logout or a closed client is offline at once. A killed client leaves its
-session open, so it stays Online until the 3 minutes pass. The server sends
-only facts (`endedAt`, `endReason`); the dashboard applies the rule with its
-own clock. The same "live" test (`isSessionLive`) decides when Home, Sessions
-and Session detail poll.
+One grace in the dashboard only: a newest session ended by a world hop less
+than 2 minutes ago (the window for merging hops) still counts, while the
+`lastIngestAt` is inside the limit, so a plugin that sends the two parts of a
+hop apart never flickers to offline.
+
+A logout or a closed client is offline once its sync arrives. A killed client
+leaves its session open, so it stays Online until the 75 minutes pass. The
+server sends only facts; the dashboard applies the rule with its own clock.
+
+- Offline, an account shows "Last seen <time>": its last event in the game
+  (`lastSeenAt`). The line on Home says "Offline · last seen 3 h ago".
+- "Last synced <time>" is when the server last received something from the
+  account (`lastIngestAt`). The switcher shows it under an online account
+  (offline, the last sync is normally the logout, which "Last seen" already
+  says); Settings → OSRS accounts shows it for every account.
+- **Sessions:** an open session is **live** when its account is Online and it
+  is that account's newest session; any other open session is **not synced
+  yet** (`sessionStatus` in `web/src/lib/session-stats.ts`). The server counts
+  no play time for a session without heartbeats until it is synced, so a live
+  session's duration runs on the dashboard's clock (`liveSeconds`), and is never
+  added to day totals.
 
 ## Empty states
 

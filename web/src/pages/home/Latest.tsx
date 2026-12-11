@@ -1,6 +1,6 @@
 import type { AccountScope, AccountSummary, FeedEntry, Session } from '@fireside/shared';
 import { ChevronDownIcon, PlayIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useFeed, useSession } from '@/api/hooks';
 import { LiveBadge } from '@/components/Badge';
@@ -21,6 +21,7 @@ import { formatCompact, formatDuration, formatGpExact, formatInt, formatSkill } 
 import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { useFormat } from '@/hooks/useFormat';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
+import { useNow } from '@/hooks/useNow';
 import { accountColors, accountNameById } from '@/lib/accounts';
 import { clogHref, clogSlug } from '@/lib/clog';
 import { sourceLabel } from '@/lib/loot';
@@ -32,13 +33,13 @@ import {
   LATEST_ROWS,
   latestFeed,
   parseFeedFilter,
-  pickSession,
+  pickLiveSession,
   showsSessions,
   type FeedFilter,
   type LatestRow,
 } from '@/lib/overview';
 import { petDetail, petsHref } from '@/lib/pets';
-import { sessionHref, type SessionGroup } from '@/lib/session-groups';
+import { groupSeconds, sessionHref, type SessionGroup } from '@/lib/session-groups';
 import { sessionNumbers } from '@/lib/session-stats';
 import { cn } from '@/lib/utils';
 import { hrefOf, pageById } from '../registry';
@@ -251,6 +252,7 @@ function SessionRowItem({
   context: RowContext;
 }) {
   const format = useFormat();
+  const now = useNow();
   // No prototype, so a boss called `constructor` is counted like any other (as in `toGroup`).
   const kcByBoss = Object.create(null) as Record<string, number>;
   for (const [boss, gained] of [...Object.entries(group.kcByBoss), ...(extra?.kc ?? [])]) {
@@ -260,8 +262,13 @@ function SessionRowItem({
   const loot = (group.lootGeValue ?? 0) + (extra?.loot ?? 0);
   const bosses = topBosses(kcByBoss, 2);
   const first = group.parts[0] ?? group.newest;
-  // "19:03–21:06": from the first part's start to the end, "now" while it is open.
-  const span = `${format.clock(group.startedAt)}–${group.endedAt === null ? 'now' : format.clock(group.endedAt)}`;
+  // "19:03–21:06": from the first part's start to the end, "now" while it is live.
+  // A session not synced yet has no known end: only its start.
+  const start = format.clock(group.startedAt);
+  const span =
+    group.status === 'unsynced'
+      ? start
+      : `${start}–${group.endedAt === null ? 'now' : format.clock(group.endedAt)}`;
   return (
     <Row
       to={context.sessionLink(first.id)}
@@ -272,11 +279,14 @@ function SessionRowItem({
           <PlayIcon className="size-3 fill-current" />
         </IconBox>
       }
-      title={`Session · ${formatDuration(group.durationSeconds)}`}
-      badge={group.live ? <LiveBadge /> : undefined}
+      title={`Session · ${
+        group.status === 'unsynced' ? 'not synced yet' : formatDuration(groupSeconds(group, now))
+      }`}
+      badge={group.status === 'live' ? <LiveBadge /> : undefined}
       meta={[
-        // On mobile the span already starts the line.
-        desk(span),
+        // On mobile the span already starts the line. Not synced yet, the span is
+        // only the start, which the time column already shows on PC.
+        desk(group.status !== 'unsynced' && span),
         // The bosses only where there is room for them (PC).
         desk(
           bosses.length > 0 &&
@@ -300,7 +310,7 @@ function SessionRowItem({
 
 /** The live session on top: the closed parts' sums plus the open part's own numbers. */
 function PinnedSession({ group, context }: { group: SessionGroup; context: RowContext }) {
-  // Polls itself while the session is open (`useSession`).
+  // Fetched again when new data arrives (`useRefreshOnIngest`).
   const detail = useSession(group.newest.id).data;
   const extra = useMemo<Extra | undefined>(() => {
     if (detail === undefined || !isOpenSession(detail.session)) return undefined;
@@ -479,7 +489,7 @@ export function Latest({
   scope,
   sessions,
   sessionsError,
-  live,
+  online,
   accounts,
 }: {
   scope: AccountScope;
@@ -487,24 +497,15 @@ export function Latest({
   sessions: readonly Session[] | undefined;
   /** Set when the sessions list couldn't load: retries it. The feed rows still show. */
   sessionsError?: (() => void) | undefined;
-  /** A session is open: the feed is fetched again every 30 s. */
-  live: boolean;
+  /** Accounts that show as Online: only their newest open session is live. */
+  online: ReadonlySet<number>;
   accounts: readonly AccountSummary[];
 }) {
   const format = useFormat();
   const desktop = useIsDesktop();
   const [params, setParams] = useSearchParams();
   const filter = parseFeedFilter(params.get(FEED_FILTER_PARAM));
-  const feed = useFeed(scope, filter.types === undefined ? {} : { types: filter.types }, { live });
-
-  // The feed stops polling when the open session closes. Fetch it once more
-  // then, so the closed session and its level-ups arrive without a new visit.
-  const wasLive = useRef(live);
-  const refetchFeed = feed.refetch;
-  useEffect(() => {
-    if (wasLive.current && !live) void refetchFeed();
-    wasLive.current = live;
-  }, [live, refetchFeed]);
+  const feed = useFeed(scope, filter.types === undefined ? {} : { types: filter.types });
 
   const setFilter = (next: FeedFilter) => {
     setParams(
@@ -522,8 +523,7 @@ export function Latest({
     () => feed.data?.pages.flatMap((page) => page.items),
     [feed.data],
   );
-  const picked = sessions === undefined ? undefined : pickSession(sessions);
-  const liveId = picked !== undefined && isOpenSession(picked) ? picked.id : undefined;
+  const liveId = sessions === undefined ? undefined : pickLiveSession(sessions, online)?.id;
   const pinnedShown = showsSessions(filter);
   const latest = useMemo(
     () =>
@@ -533,10 +533,11 @@ export function Latest({
             entries,
             sessions: sessions ?? [],
             liveId,
+            online,
             timeZone: format.timeZone,
             pinnedShown,
           }),
-    [entries, sessions, liveId, format.timeZone, pinnedShown],
+    [entries, sessions, liveId, online, format.timeZone, pinnedShown],
   );
 
   // One page nearly always fills the six rows. When it doesn't (a page of

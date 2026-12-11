@@ -1,4 +1,5 @@
 import { continuesHop, HOP_MERGE_MS, type Session } from '@fireside/shared';
+import { liveSeconds, sessionStatus, type SessionStatus } from './session-stats';
 import { localDateIn } from '@/format';
 
 // The Sessions list: world hops under 2 minutes are merged into one row that
@@ -25,7 +26,8 @@ export interface SessionGroup {
   startedAt: string;
   /** `null` while the newest part is still open. */
   endedAt: string | null;
-  live: boolean;
+  /** Of the newest part (`sessionStatus`): live, not synced yet, or ended. */
+  status: SessionStatus;
   /** World of each part, oldest first (`null` when a part has none). */
   worlds: readonly (number | null)[];
   /** Summed over the parts, so the time between a hop and the next part is not counted. */
@@ -56,7 +58,7 @@ function addAll(target: Record<string, number>, source: Readonly<Record<string, 
   for (const [key, value] of Object.entries(source)) target[key] = (target[key] ?? 0) + value;
 }
 
-function toGroup(parts: readonly Session[]): SessionGroup {
+function toGroup(parts: readonly Session[], status: SessionStatus): SessionGroup {
   const first = parts[0];
   const newest = parts.at(-1);
   if (!first || !newest) throw new Error('A session group needs at least one session');
@@ -83,7 +85,7 @@ function toGroup(parts: readonly Session[]): SessionGroup {
     newest,
     startedAt: first.startedAt,
     endedAt: newest.endedAt,
-    live: newest.endedAt === null,
+    status,
     worlds: parts.map((part) => part.world),
     durationSeconds: sum('durationSeconds'),
     activeSeconds: sum('activeSeconds'),
@@ -105,8 +107,15 @@ const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * of hops too). Accounts are merged separately, so this works for `all`,
  * where other accounts' sessions sit in between. `sessions` is the list as the
  * API gives it (newest first); the groups come back newest first by start.
+ *
+ * `online` holds the accounts that show as Online (`isOnline`): an open group
+ * is live only for those, and only as its account's newest group; any other
+ * open group is "not synced yet" (`sessionStatus`).
  */
-export function mergeHops(sessions: readonly Session[]): SessionGroup[] {
+export function mergeHops(
+  sessions: readonly Session[],
+  online: ReadonlySet<number> = new Set(),
+): SessionGroup[] {
   const oldestFirst = [...sessions].sort(
     (a, b) => compareText(a.startedAt, b.startedAt) || compareText(a.id, b.id),
   );
@@ -123,8 +132,19 @@ export function mergeHops(sessions: readonly Session[]): SessionGroup[] {
       lastChain.set(session.accountId, next);
     }
   }
+  const newestChains = new Set(lastChain.values());
   return chains
-    .map(toGroup)
+    .map((chain) => {
+      const newest = chain.at(-1);
+      const status =
+        newest === undefined
+          ? 'ended'
+          : sessionStatus(newest, {
+              online: online.has(newest.accountId),
+              newest: newestChains.has(chain),
+            });
+      return toGroup(chain, status);
+    })
     .sort(
       (a, b) =>
         compareText(b.startedAt, a.startedAt) ||
@@ -179,9 +199,19 @@ export function groupContaining(
   return groups.find((group) => group.parts.some((part) => part.id === sessionId));
 }
 
+/**
+ * Duration to show for a row at `nowMs`. A live row's newest part runs on the
+ * client clock (`liveSeconds`), on top of the closed parts it hopped from;
+ * any other row shows its stored duration.
+ */
+export function groupSeconds(group: SessionGroup, nowMs: number): number {
+  if (group.status !== 'live') return group.durationSeconds;
+  return group.durationSeconds - group.newest.durationSeconds + liveSeconds(group.newest, nowMs);
+}
+
 /** Whether most of a closed row was AFK. */
-export function mostlyAfk(group: Pick<SessionGroup, 'live' | 'activeSeconds' | 'afkSeconds'>) {
-  return !group.live && group.afkSeconds > group.activeSeconds;
+export function mostlyAfk(group: Pick<SessionGroup, 'endedAt' | 'activeSeconds' | 'afkSeconds'>) {
+  return group.endedAt !== null && group.afkSeconds > group.activeSeconds;
 }
 
 // --- Short sessions -------------------------------------------------------------------
@@ -190,12 +220,12 @@ export function mostlyAfk(group: Pick<SessionGroup, 'live' | 'activeSeconds' | '
 export const SHORT_SESSION_MAX_SECONDS = 10 * 60;
 
 /**
- * Whether a row is a short session: closed, under `SHORT_SESSION_MAX_SECONDS`,
+ * Whether a row is a short session: closed (never live or not synced yet), under `SHORT_SESSION_MAX_SECONDS`,
  * and without XP, kills, loot (a drop worth 0 gp is still loot) or new
  * collection log items.
  */
 export function isShortGroup(group: SessionGroup): boolean {
-  if (group.live || group.durationSeconds >= SHORT_SESSION_MAX_SECONDS) return false;
+  if (group.endedAt === null || group.durationSeconds >= SHORT_SESSION_MAX_SECONDS) return false;
   // Closed parts always have a summary; one without counts as "not known to be empty".
   if (group.parts.some((part) => part.summary === null)) return false;
   const kills = Object.values(group.kcByBoss).reduce((total, value) => total + value, 0);

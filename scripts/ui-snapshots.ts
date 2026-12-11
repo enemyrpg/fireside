@@ -226,6 +226,7 @@ async function newContext(
   theme: Theme,
   storageState?: Awaited<ReturnType<BrowserContext['storageState']>>,
   deviceScaleFactor = 1,
+  iconHint = false,
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -246,6 +247,17 @@ async function newContext(
       // Storage blocked: the default (Ember) theme.
     }
   }, theme);
+  // The seed has no icons, so every page would show the icon hint over its
+  // content. Closed, as a user would have, except in the shots of the hint
+  // (where it is cleared: the saved login state carries it too).
+  await context.addInitScript((show) => {
+    try {
+      if (show) localStorage.removeItem('iconHintDismissed');
+      else localStorage.setItem('iconHintDismissed', '1');
+    } catch {
+      // Storage blocked: the hint shows.
+    }
+  }, iconHint);
   return context;
 }
 
@@ -360,6 +372,78 @@ async function carriedNotSent(page: Page, accountId: number): Promise<() => Prom
   return async () => {
     await page.unroute(bankUrl);
     await page.unroute(summaryUrl);
+  };
+}
+
+/**
+ * An account that went quiet with its session open (a killed client, or the
+ * plugin turned off): the browser answers `GET /accounts` with its last sync 2
+ * hours ago, past the 75-minute online limit, so its open session shows as
+ * "Not synced yet" and the account as "Last seen". Returns a function that
+ * removes the answer again.
+ */
+async function accountQuiet(page: Page, accountId: number): Promise<() => Promise<void>> {
+  const url = '**/api/v1/accounts';
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  await page.route(url, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { accounts: { id: number }[] };
+    const accounts = body.accounts.map((account) =>
+      account.id === accountId
+        ? { ...account, lastIngestAt: twoHoursAgo, lastSeenAt: twoHoursAgo }
+        : account,
+    );
+    await route.fulfill({ response, json: { ...body, accounts } });
+  });
+  return async () => {
+    await page.unroute(url);
+  };
+}
+
+const LONG_BOSS = ': The Whisperer of the Tormented Abyssal Lair (Hard mode)';
+const LONG_ITEM = ' of the Ascended Lunar Tormented Ornament Kit (uncharged)';
+
+/** Long names everywhere in a JSON answer: bosses, item names and named loot sources. */
+function lengthenNames(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(lengthenNames);
+  if (value === null || typeof value !== 'object') return value;
+  const object = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(object)) {
+    if (key === 'boss' && typeof inner === 'string') out[key] = `${inner}${LONG_BOSS}`;
+    else if (key === 'name' && typeof inner === 'string' && 'itemId' in object) {
+      out[key] = `${inner}${LONG_ITEM}`;
+    } else if (key === 'name' && typeof inner === 'string' && 'type' in object) {
+      out[key] = `${inner}${LONG_BOSS}`;
+    } else if (key === 'kcGainedByBoss' && inner !== null && typeof inner === 'object') {
+      out[key] = Object.fromEntries(
+        Object.entries(inner).map(([boss, kills]) => [`${boss}${LONG_BOSS}`, kills]),
+      );
+    } else out[key] = lengthenNames(inner);
+  }
+  return out;
+}
+
+/**
+ * Long boss and item names in lists, to check that they truncate (tailwind-merge
+ * changes how `truncate` merges): every JSON answer under `/api/v1/accounts/`
+ * and `/api/v1/sessions/` has its names made long in the browser. Returns a
+ * function that removes the answers again.
+ */
+async function longNames(page: Page): Promise<() => Promise<void>> {
+  const urls = ['**/api/v1/accounts/*/**', '**/api/v1/sessions/**'];
+  for (const url of urls) {
+    await page.route(url, async (route) => {
+      const response = await route.fetch();
+      if (!(response.headers()['content-type'] ?? '').includes('application/json')) {
+        await route.fulfill({ response });
+        return;
+      }
+      await route.fulfill({ response, json: lengthenNames(await response.json()) });
+    });
+  }
+  return async () => {
+    for (const url of urls) await page.unroute(url);
   };
 }
 
@@ -799,6 +883,57 @@ async function shoot(page: Page, viewport: Viewport, name: string, fullPage = tr
   log(`  ${viewport.name}/${name}.png`);
   if (MEASURE) await measurePage(page, viewport, name);
   if (AXE) await runAxe(page, viewport, name);
+}
+
+/**
+ * Fails the run when the hint toast overlaps the bottom tab bar or reaches
+ * into the bottom safe area, or leaves the screen.
+ */
+async function checkHintClearOfNavigation(
+  page: Page,
+  viewport: Viewport,
+  name: string,
+): Promise<void> {
+  const boxes = await page.evaluate(() => {
+    const toast = document.querySelector('[data-sonner-toast]')?.getBoundingClientRect();
+    // The sidebar and the tab bar are both "Main": the tab bar is the one along the bottom.
+    const tabsTop =
+      [...document.querySelectorAll('nav[aria-label="Main"]')]
+        .map((nav) => nav.getBoundingClientRect())
+        .find(
+          (box) =>
+            box.width > 0 &&
+            box.height > 0 &&
+            box.bottom >= window.innerHeight - 1 &&
+            box.top > window.innerHeight / 2,
+        )?.top ?? null;
+    const safeBottom = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom') || '0',
+    );
+    return {
+      toast: toast && {
+        top: toast.top,
+        bottom: toast.bottom,
+        left: toast.left,
+        right: toast.right,
+      },
+      tabsTop,
+      safeBottom: Number.isNaN(safeBottom) ? 0 : safeBottom,
+      height: window.innerHeight,
+      width: window.innerWidth,
+    };
+  });
+  if (!boxes.toast) throw new Error(`${name}: no toast`);
+  const limit = (boxes.tabsTop ?? boxes.height) - boxes.safeBottom;
+  if (boxes.toast.bottom > limit || boxes.toast.left < 0 || boxes.toast.right > boxes.width) {
+    throw new Error(
+      `${viewport.name}/${name}: the hint covers navigation or the safe area ` +
+        `(toast bottom ${String(boxes.toast.bottom)}, limit ${String(limit)})`,
+    );
+  }
+  log(
+    `  ${name}: hint ends at ${String(Math.round(boxes.toast.bottom))} px, clear of ${String(Math.round(limit))} px`,
+  );
 }
 
 function wanted(viewport: Viewport, name: string): boolean {
@@ -1297,6 +1432,72 @@ async function main(): Promise<void> {
             `session-ongoing-${theme}`,
           );
         } else skipped.push(`${viewport.name}/session-ongoing: no open session in the seed`);
+        // The same open session once its account has gone quiet: "Not synced yet".
+        if (ongoing) {
+          const restore = await accountQuiet(page, ongoing.accountId);
+          const own = `/${String(ongoing.accountId)}`;
+          await shootPath(page, base, viewport, own, `overview-account-unsynced-${theme}`);
+          await shootPath(
+            page,
+            base,
+            viewport,
+            `${own}/activity/sessions`,
+            `sessions-account-unsynced-${theme}`,
+          );
+          await shootPath(
+            page,
+            base,
+            viewport,
+            `/sessions/${ongoing.id}`,
+            `session-unsynced-${theme}`,
+          );
+          await shootState(
+            page,
+            base,
+            viewport,
+            own,
+            `overview-account-switcher-unsynced-${theme}`,
+            (p) => clickFirstVisible(p, 'button[aria-label^="Choose account"]'),
+          );
+          await restore();
+        }
+        // Long boss and item names in lists (answered in the browser, see `longNames`).
+        {
+          const restore = await longNames(page);
+          const own = `/${String(account.id)}`;
+          const long: [string, string][] = [
+            ['overview-account-long-names', `${own}?show=drops`],
+            ['loot-account-long-names', `${own}/progress/loot?range=all`],
+            [
+              'bank-account-long-names',
+              viewport.mobile ? `${own}/bank?section=value` : `${own}/bank`,
+            ],
+          ];
+          if (finished) long.push(['session-finished-long-names', `/sessions/${finished.id}`]);
+          for (const [name, path] of long) {
+            await shootPath(page, base, viewport, path, `${name}-${theme}`);
+          }
+          await restore();
+        }
+        // The icon hint: a context where it was never closed. The seed has no
+        // icons, so Bank's item icons fall back to initials. One screen, not
+        // the full page, so the toast is where it is on the screen: above the
+        // tab bar on a phone.
+        if (wanted(viewport, `icon-hint-${theme}`)) {
+          const hintContext = await newContext(browser, viewport, theme, session, 1, true);
+          const hintPage = await hintContext.newPage();
+          await hintPage.goto(`${base}/${String(account.id)}/bank`, {
+            waitUntil: 'domcontentloaded',
+          });
+          await settle(hintPage);
+          const hint = hintPage.getByText('Turn on Upload item icons in the plugin');
+          // A hint that never shows, or one over the navigation, fails the run.
+          await hint.waitFor({ timeout: 10_000 });
+          await hintPage.waitForTimeout(600);
+          await shoot(hintPage, viewport, `icon-hint-${theme}`, false);
+          await checkHintClearOfNavigation(hintPage, viewport, `icon-hint-${theme}`);
+          await hintContext.close();
+        }
 
         for (const [id, path] of SETTINGS_PAGES) {
           await shootPath(page, base, viewport, path, `${id}-${theme}`);

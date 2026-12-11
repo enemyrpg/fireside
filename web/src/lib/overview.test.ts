@@ -2,11 +2,11 @@ import type { AccountSummary, FeedEntry, Session } from '@fireside/shared';
 import { describe, expect, it } from 'vitest';
 import {
   FEED_FILTERS,
-  hasLiveSession,
   hasOpenSession,
   latestFeed,
   onlineLine,
   parseFeedFilter,
+  pickLiveSession,
   pickSession,
   showsSessions,
   weekDayBars,
@@ -14,6 +14,7 @@ import {
 
 const NOW = Date.parse('2026-11-11T12:00:00Z');
 
+/** An account with an open session, last seen and last synced at `lastSeenAt`. */
 function account(id: number, name: string, lastSeenAt: string): AccountSummary {
   return {
     id,
@@ -23,13 +24,38 @@ function account(id: number, name: string, lastSeenAt: string): AccountSummary {
     lastSeenAt,
     totalLevel: null,
     totalXp: null,
-    latestSession: { endedAt: null, endReason: null },
+    latestSession: { endedAt: null, endReason: null, startReceived: true },
+    lastIngestAt: lastSeenAt,
   };
 }
 
 const ONLINE = '2026-11-11T11:59:00.000Z';
+// More than 75 minutes before NOW: past the online limit.
 const OFFLINE = '2026-11-11T09:00:00.000Z';
 const relative = (value: string) => (value === OFFLINE ? '3 h ago' : value);
+
+describe('pickLiveSession', () => {
+  const session = (id: string, accountId: number, open: boolean) => ({
+    id,
+    accountId,
+    endedAt: open ? null : '2026-11-11T10:00:00.000Z',
+  });
+
+  it('pins the newest open session of an online account, past a quiet account', () => {
+    // Account 2 went quiet with a newer open session (not synced yet); account 1 plays on.
+    const sessions = [session('b', 2, true), session('a', 1, true)];
+    expect(pickLiveSession(sessions, new Set([1]))?.id).toBe('a');
+    expect(pickLiveSession(sessions, new Set([1, 2]))?.id).toBe('b');
+    expect(pickLiveSession(sessions, new Set())).toBeUndefined();
+  });
+
+  it('never pins an open session that is not its account’s newest', () => {
+    expect(
+      pickLiveSession([session('new', 1, false), session('old', 1, true)], new Set([1])),
+    ).toBeUndefined();
+    expect(pickLiveSession<ReturnType<typeof session>>([], new Set([1]))).toBeUndefined();
+  });
+});
 
 describe('pickSession', () => {
   const closed = (id: string) => ({ id, endedAt: '2026-11-11T10:00:00.000Z' });
@@ -45,26 +71,6 @@ describe('pickSession', () => {
     expect(hasOpenSession([closed('a'), open('b')])).toBe(true);
     expect(hasOpenSession([closed('a')])).toBe(false);
     expect(hasOpenSession([])).toBe(false);
-  });
-});
-
-describe('hasLiveSession', () => {
-  const ended = (endReason: Session['endReason'], minutesAgo: number) => ({
-    endedAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
-    endReason,
-  });
-
-  it('is live with an open session, or a hop under 2 minutes ago', () => {
-    expect(hasLiveSession([ended('logout', 1), { endedAt: null, endReason: null }], NOW)).toBe(
-      true,
-    );
-    expect(hasLiveSession([ended('hop', 1)], NOW)).toBe(true);
-  });
-
-  it('is not live after a logout, an old hop or without sessions', () => {
-    expect(hasLiveSession([ended('logout', 0.5)], NOW)).toBe(false);
-    expect(hasLiveSession([ended('hop', 3)], NOW)).toBe(false);
-    expect(hasLiveSession([], NOW)).toBe(false);
   });
 });
 
@@ -93,7 +99,7 @@ describe('onlineLine', () => {
     const alt = account(3, 'Seed Alt', ONLINE);
     expect(
       onlineLine({
-        accounts: [main, { ...iron, lastSeenAt: ONLINE }, alt],
+        accounts: [main, { ...iron, lastSeenAt: ONLINE, lastIngestAt: ONLINE }, alt],
         all: true,
         sessions: [openOn(1, 302), openOn(2, 420)],
         nowMs: NOW,
@@ -102,23 +108,36 @@ describe('onlineLine', () => {
     ).toBe('Seed Main, Seed Iron and Seed Alt are online');
   });
 
-  it('is not online after a logout, even with a recent heartbeat', () => {
+  it('is not online after a logout, even with a recent sync', () => {
     const loggedOut = {
       ...main,
-      latestSession: { endedAt: ONLINE, endReason: 'logout' as const },
+      latestSession: { endedAt: ONLINE, endReason: 'logout' as const, startReceived: true },
     };
     expect(
       onlineLine({ accounts: [loggedOut], all: false, sessions: [], nowMs: NOW, relative }),
-    ).toBe(`Offline · last played ${ONLINE}`);
+    ).toBe(`Offline · last seen ${ONLINE}`);
   });
 
-  it('says when you last played when nobody is online', () => {
+  it('says when an account was last seen when nobody is online', () => {
     expect(onlineLine({ accounts: [iron], all: true, sessions: [], nowMs: NOW, relative })).toBe(
-      'No accounts online · last played 3 h ago',
+      'No accounts online · last seen 3 h ago',
     );
     expect(onlineLine({ accounts: [iron], all: false, sessions: [], nowMs: NOW, relative })).toBe(
-      'Offline · last played 3 h ago',
+      'Offline · last seen 3 h ago',
     );
+  });
+
+  it('is offline with an open session once the last sync is 75 minutes old', () => {
+    // Iron's session is open, but nothing has arrived since 09:00 (a killed client).
+    expect(
+      onlineLine({
+        accounts: [iron],
+        all: false,
+        sessions: [openOn(2, 420)],
+        nowMs: NOW,
+        relative,
+      }),
+    ).toBe('Offline · last seen 3 h ago');
   });
 
   it('shows one account online, with the world only when known', () => {
@@ -173,6 +192,8 @@ describe('the Latest filter', () => {
 
 describe('latestFeed', () => {
   const TZ = 'Europe/Oslo';
+  /** Account 1 shows as Online. */
+  const ONLINE_IDS: ReadonlySet<number> = new Set([1]);
   const id = (n: number) => `01933c40-0000-7aaa-bbbb-${String(n).padStart(12, '0')}`;
 
   function session(
@@ -305,10 +326,11 @@ describe('latestFeed', () => {
       entries,
       sessions: [live, hopped, older],
       liveId: live.id,
+      online: ONLINE_IDS,
       timeZone: TZ,
     });
     expect(pinned?.parts.map((part) => part.id)).toEqual([id(3), id(7)]);
-    expect(pinned?.live).toBe(true);
+    expect(pinned?.status).toBe('live');
     expect(days.flatMap((day) => day.rows.map((row) => row.key))).toEqual([
       `level:${id(3)}.SLAYER`,
       `session:${id(4)}`,
@@ -321,10 +343,26 @@ describe('latestFeed', () => {
       entries: [level(older, 'SLAYER')],
       sessions: [live, older],
       liveId: live.id,
+      online: ONLINE_IDS,
       timeZone: TZ,
     });
     expect(pinned?.newest.id).toBe(live.id);
     expect(days).toHaveLength(1);
+  });
+
+  it('does not pin an open session of an account that is not online: it is not synced yet', () => {
+    const open = session(7, '2026-11-10T20:01:00.000Z', null);
+    const { pinned, days } = latestFeed({
+      entries: [sessionEntry(open), sessionEntry(older)],
+      sessions: [open, older],
+      liveId: open.id,
+      online: new Set(),
+      timeZone: TZ,
+    });
+    expect(pinned).toBeUndefined();
+    const [row] = days[0]?.rows ?? [];
+    expect(row?.kind === 'session' && row.group.status).toBe('unsynced');
+    expect(row?.at).toBe(open.startedAt);
   });
 
   it('believes the copy that knows the session has ended, whichever fetch is behind', () => {
@@ -340,7 +378,7 @@ describe('latestFeed', () => {
     });
     expect(stale.pinned).toBeUndefined();
     const [row] = stale.days[0]?.rows ?? [];
-    expect(row?.kind === 'session' && row.group.live).toBe(false);
+    expect(row?.kind === 'session' && row.group.status).toBe('ended');
     expect(row?.kind === 'session' && row.group.xpGained).toBe(7000);
 
     // The feed has seen it, the list has not: not pinned as live, and shown once.
@@ -356,7 +394,7 @@ describe('latestFeed', () => {
       `session:${id(4)}`,
     ]);
     const [first] = ahead.days[0]?.rows ?? [];
-    expect(first?.kind === 'session' && first.group.live).toBe(false);
+    expect(first?.kind === 'session' && first.group.status).toBe('ended');
   });
 
   it('leaves out empty short sessions, but not short ones with something in them', () => {
@@ -410,7 +448,13 @@ describe('latestFeed', () => {
     expect(rowsOf(unpinned)).toBe(6);
     expect(unpinned.filled).toBe(true);
 
-    const pinned = latestFeed({ entries, sessions: [live], liveId: live.id, timeZone: TZ });
+    const pinned = latestFeed({
+      entries,
+      sessions: [live],
+      liveId: live.id,
+      online: ONLINE_IDS,
+      timeZone: TZ,
+    });
     expect(pinned.pinned?.newest.id).toBe(live.id);
     expect(rowsOf(pinned)).toBe(5);
 
@@ -419,6 +463,7 @@ describe('latestFeed', () => {
       entries,
       sessions: [live],
       liveId: live.id,
+      online: ONLINE_IDS,
       timeZone: TZ,
       pinnedShown: false,
     });

@@ -50,7 +50,7 @@ describe('routes and accounts', () => {
     mockApi();
     renderApp('/2');
     // One account: its own online line, no chips for the other accounts.
-    expect(await screen.findByText(/^Offline · last played/)).toBeTruthy();
+    expect(await screen.findByText(/^Offline · last seen/)).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Accounts' })).toBeNull();
     await waitFor(() => {
       expect(localStorage.getItem(LAST_ACCOUNT_KEY)).toBe('2');

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 type Status = 'loading' | 'loaded' | 'failed';
@@ -23,6 +23,7 @@ export function IconImage({
   placeholderClassName,
   imageClassName,
   className,
+  onStatus,
 }: {
   src: string;
   /** Initials or abbreviation, shown until the image has loaded. */
@@ -38,11 +39,18 @@ export function IconImage({
   /** Position and scaling of the image inside the box. */
   imageClassName: string;
   className?: string | undefined;
+  /** Told when the image has loaded or failed (the placeholder stays), once per `src`. */
+  onStatus?: ((status: 'loaded' | 'failed') => void) | undefined;
 }) {
   // Keyed by URL, so a row that changes item, skill or boss starts over at `loading`.
   const [state, setState] = useState<{ src: string; status: Status }>({ src, status: 'loading' });
   const status: Status = state.src === src ? state.status : 'loading';
   const loaded = status === 'loaded';
+
+  // Once per settled status of this `src` (callers pass a stable function).
+  useEffect(() => {
+    if (status !== 'loading') onStatus?.(status);
+  }, [status, src, onStatus]);
 
   // `complete` alone is also true for a broken image, so check its size too.
   // Right after `src` changes, a browser may still report the previous image

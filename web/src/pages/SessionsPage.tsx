@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatDuration, formatInt } from '@/format';
 import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { useFormat } from '@/hooks/useFormat';
+import { useOnlineAccountIds } from '@/hooks/useOnlineAccountIds';
 import { useHopChain } from '@/hooks/useHopChain';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useStickyTop } from '@/hooks/useStickyTop';
@@ -154,13 +155,15 @@ export function SessionsPage() {
   // An empty `?session=` is no selection.
   const raw = searchParams.get(SESSION_PARAM);
   const param = raw === null || raw === '' ? undefined : raw;
-  const sessions = useSessions(scope, { limit: SESSIONS_PAGE_SIZE }, { pollWhileOpen: true });
+  // Fetched again when a sync arrives (`useRefreshOnIngest` in the shell), not polled.
+  const sessions = useSessions(scope, { limit: SESSIONS_PAGE_SIZE });
   const accounts = useAccounts().data?.accounts;
+  const online = useOnlineAccountIds();
   const colors = useMemo(() => accountColors(accounts ?? []), [accounts]);
   const items = useMemo(() => sessions.data?.pages.flatMap((page) => page.items), [sessions.data]);
   const days = useMemo(
-    () => (items ? groupByDay(mergeHops(items), format.timeZone) : undefined),
-    [items, format.timeZone],
+    () => (items ? groupByDay(mergeHops(items, online), format.timeZone) : undefined),
+    [items, online, format.timeZone],
   );
   const list = useMemo(
     () =>

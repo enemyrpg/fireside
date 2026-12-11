@@ -3,7 +3,6 @@ import type { SessionDetailResponse, SessionsResponse } from '@fireside/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIVE_POLL_MS } from '@/api/query-client';
 import {
   mockApi,
   renderApp,
@@ -96,15 +95,56 @@ describe('Sessions page', () => {
     expect(within(sunday).getByText('24K XP')).toBeTruthy();
     expect(within(sunday).getByText(/Vorkath/).textContent).toBe('Vorkath +8');
 
-    // The open session: Live, "now", no world and no XP yet.
+    // The open session of an account that is not online (Alt logged out since):
+    // not synced yet, only its start, no Live, no world and no XP yet.
     const saturday = screen.getByRole('region', { name: 'Sat 7 Nov' });
-    expect(within(saturday).getByText('Live')).toBeTruthy();
-    expect(within(saturday).getByText('11:00–now')).toBeTruthy();
+    expect(within(saturday).queryByText('Live')).toBeNull();
+    expect(within(saturday).getByText('Not synced yet')).toBeTruthy();
+    expect(
+      within(saturday).getByRole('link', { name: 'Alt, Sat 7 Nov 11:00, not synced yet' }),
+    ).toBeTruthy();
     expect(within(saturday).getByText('World unknown')).toBeTruthy();
+    // No empty active/AFK bar before the sync.
+    expect(within(saturday).queryByRole('img', { name: /^Active / })).toBeNull();
 
     // 20 per page, as the design says.
     const url = fetchedUrls(fetchMock).find((u) => u.pathname === '/api/v1/accounts/all/sessions');
     expect(url?.searchParams.get('limit')).toBe('20');
+  });
+
+  it('shows the newest open session of an online account as Live, with its time so far', async () => {
+    // Started 25 minutes ago on a plugin without heartbeats: no duration from the server yet.
+    const live = session(30, '2026-11-10T11:35:00.000Z', '2026-11-10T11:35:00.000Z', {
+      endedAt: null,
+      endReason: null,
+      summary: null,
+    });
+    mockApi({
+      '/api/v1/accounts': {
+        body: {
+          accounts: [
+            {
+              id: 1,
+              displayName: 'Test Main',
+              accountType: 'IRONMAN',
+              firstSeenAt: '2026-11-01T18:00:00.000Z',
+              lastSeenAt: '2026-11-10T11:59:00.000Z',
+              totalLevel: 1850,
+              totalXp: 123456789,
+              latestSession: { endedAt: null, endReason: null, startReceived: true },
+              lastIngestAt: '2026-11-10T11:35:05.000Z',
+            },
+          ],
+        },
+      },
+      '/api/v1/accounts/1/sessions': () => json({ items: [live, OLD], nextCursor: null }),
+    });
+    renderApp('/1/activity/sessions');
+    const today = await screen.findByRole('region', { name: 'Tue 10 Nov' });
+    expect(await within(today).findByText('Live')).toBeTruthy();
+    expect(within(today).getByText('12:35–now')).toBeTruthy();
+    expect(within(today).getByText('25 min')).toBeTruthy();
+    expect(within(today).queryByText('Not synced yet')).toBeNull();
   });
 
   it('unfolds the parts of a hop group', async () => {
@@ -271,8 +311,11 @@ describe('Sessions page on PC: list and selected session', () => {
   it('shows the open session without a selection, and leaves the URL alone', async () => {
     mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
     const { router } = renderApp('/all/activity/sessions');
-    const region = await pane('Sat 7 Nov · 11:00–now');
-    expect(within(region).getByText('Live')).toBeTruthy();
+    const region = await pane('Sat 7 Nov · 11:00');
+    expect(within(region).getByText('Not synced yet')).toBeTruthy();
+    expect(
+      within(region).getByText('The rest of this session arrives with the plugin’s next sync.'),
+    ).toBeTruthy();
     expect(search(router)).toBe('');
     // Its row is marked.
     const row = screen.getByRole('link', { name: /Alt, Sat 7 Nov/ });
@@ -327,7 +370,7 @@ describe('Sessions page on PC: list and selected session', () => {
     mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
     renderApp('/all/activity/sessions?session=');
     // The open session, as without the parameter, not "Not found".
-    expect(await pane('Sat 7 Nov · 11:00–now')).toBeTruthy();
+    expect(await pane('Sat 7 Nov · 11:00')).toBeTruthy();
     expect(screen.queryByText(SESSION_NOT_FOUND)).toBeNull();
   });
 
@@ -345,7 +388,7 @@ describe('Sessions page on PC: list and selected session', () => {
     const user = userEvent.setup();
     mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
     const { router } = renderApp('/all/activity/sessions');
-    await pane('Sat 7 Nov · 11:00–now');
+    await pane('Sat 7 Nov · 11:00');
 
     const row = screen.getByRole('link', { name: /Test Main, Sun 8 Nov/ });
     await user.click(row);
@@ -357,7 +400,7 @@ describe('Sessions page on PC: list and selected session', () => {
 
     await act(() => router.navigate(-1));
     expect(search(router)).toBe('');
-    expect(await pane('Sat 7 Nov · 11:00–now')).toBeTruthy();
+    expect(await pane('Sat 7 Nov · 11:00')).toBeTruthy();
   });
 
   it('moves with Older/Newer in the URL, and keeps the hop row selected for every part', async () => {
@@ -440,7 +483,9 @@ describe('Sessions page on PC: list and selected session', () => {
       within(bar)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['19:00–19:30·World 302·30 min', '19:30–now·World 330·9 min']);
+      // The accounts fixture has nothing from account 1 since 8 Nov: offline, so
+      // the open part is not synced yet, as on the rest of the page.
+    ).toEqual(['19:00–19:30·World 302·30 min', '19:30·World 330·not synced yet']);
   });
 
   it('walks the neighbours when an older part may be on the next page', async () => {
@@ -502,35 +547,13 @@ describe('Sessions page on PC: list and selected session', () => {
     expect(screen.getByRole('region', { name: 'Sun 8 Nov' })).toBeTruthy();
   });
 
-  it('polls the open session in the pane every 30 s, not in the background', async () => {
+  it('never polls the list or the session in the pane: a sync refreshes them', async () => {
     mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
     const { queryClient } = renderApp('/all/activity/sessions');
-    await pane('Sat 7 Nov · 11:00–now');
-    const { query, options } = pollingOf(queryClient, OPEN.id);
-    expect(options.refetchInterval(query)).toBe(LIVE_POLL_MS);
-    expect(options.refetchIntervalInBackground).toBe(false);
-  });
-
-  it('polls the list while a session is live, also between the parts of a hop', async () => {
-    // Only a hop that ended a minute ago: the next part has not arrived yet.
-    const hop = session(21, '2026-11-10T11:00:00.000Z', '2026-11-10T11:59:00.000Z', {
-      endReason: 'hop',
-    });
-    const answer = { items: [hop, OLD], nextCursor: null };
-    mockApi({ '/api/v1/accounts/all/sessions': () => json(answer) });
-    const { queryClient } = renderApp('/all/activity/sessions');
-    await screen.findByRole('region', { name: 'Tue 10 Nov' });
-    expect(listInterval(queryClient)).toBe(LIVE_POLL_MS);
-    // 2 minutes after the hop without a next part: it stops.
-    vi.setSystemTime(new Date('2026-11-10T12:01:00.000Z'));
+    await pane('Sat 7 Nov · 11:00');
     expect(listInterval(queryClient)).toBe(false);
-  });
-
-  it('polls the list while a session is open, and not without one', async () => {
-    mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
-    const { queryClient } = renderApp('/all/activity/sessions');
-    await screen.findByRole('region', { name: 'Sat 7 Nov' });
-    expect(listInterval(queryClient)).toBe(LIVE_POLL_MS);
+    const query = queryClient.getQueryCache().find({ queryKey: ['session', OPEN.id] });
+    expect(query?.observers.some((item) => item.options.refetchInterval !== undefined)).toBe(false);
   });
 
   it('does not poll a list with only ended sessions', async () => {
@@ -592,7 +615,7 @@ describe('Sessions page on PC: list and selected session', () => {
     const layout = stubResizableLayout(true);
     mockApi({ '/api/v1/accounts/all/sessions': sessionsAnswer, ...detailAnswers() });
     const { router } = renderApp('/all/activity/sessions');
-    await pane('Sat 7 Nov · 11:00–now');
+    await pane('Sat 7 Nov · 11:00');
     act(() => {
       layout.setDesktop(false);
     });
@@ -679,15 +702,6 @@ interface PollingOptions {
 }
 
 /** The polling options of a session query (the hop chain walk does not poll). */
-function pollingOf(queryClient: QueryClient, sessionId: string) {
-  const query = queryClient.getQueryCache().find({ queryKey: ['session', sessionId] });
-  const observer = query?.observers.find(
-    (item) => typeof item.options.refetchInterval === 'function',
-  );
-  expect(observer).toBeDefined();
-  return { query, options: observer?.options as unknown as PollingOptions };
-}
-
 /** The polling interval of the sessions list right now (`false` = none). */
 function listInterval(queryClient: QueryClient): number | false {
   // Not exact: the key also holds the page size.

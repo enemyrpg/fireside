@@ -1,3 +1,4 @@
+import { reportItemIcon } from '@/lib/icon-hint';
 import { itemIconUrl, itemInitials } from '@/lib/icons';
 import { IconImage } from './IconImage';
 
@@ -70,6 +71,8 @@ export function ItemIcon({
       placeholderClassName="border border-dashed border-text-3 bg-raised"
       imageClassName={`inset-0 object-contain ${image}`}
       className={className}
+      // Initials instead of icons: the one hint to turn on icon uploads (`IconHint`).
+      onStatus={reportItemIcon}
     />
   );
 }

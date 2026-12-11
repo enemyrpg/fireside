@@ -1,7 +1,7 @@
 import { BRANDING } from '@fireside/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import accountWithNames from '../../../../shared/fixtures/api/account-detail-response/valid/with-names.json';
 import clogBeforeNameLog from '../../../../shared/fixtures/api/collection-log-response/valid/profile-from-before-name.json';
 import clogNeverSyncedLog from '../../../../shared/fixtures/api/collection-log-response/valid/never-synced.json';
@@ -409,6 +409,50 @@ describe('OSRS accounts', () => {
       expect(within(alt).queryByLabelText('Loading')).toBeNull();
     });
     expect(alt.textContent).toContain('Name historyNo earlier names');
+  });
+
+  it('shows when each account last synced, and Online by the 75-minute rule', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-11T12:00:00.000Z'));
+    try {
+      const account = (id: number, name: string, lastIngestAt: string | undefined) => ({
+        id,
+        displayName: name,
+        accountType: 'NORMAL' as const,
+        firstSeenAt: '2026-11-01T18:00:00.000Z',
+        lastSeenAt: '2026-11-11T09:00:00.000Z',
+        totalLevel: null,
+        totalXp: null,
+        latestSession: { endedAt: null, endReason: null, startReceived: true },
+        ...(lastIngestAt === undefined ? {} : { lastIngestAt }),
+      });
+      mockApi({
+        '/api/v1/accounts': {
+          body: {
+            accounts: [
+              // Synced 20 minutes ago: online, though its last game event is older.
+              account(1, 'Synced', '2026-11-11T11:40:00.000Z'),
+              // Its session is open, but nothing has arrived for 3 hours.
+              account(2, 'Quiet', '2026-11-11T09:00:00.000Z'),
+              // A server before contract 1.44.0: no last sync.
+              account(3, 'Older', undefined),
+            ],
+          },
+        },
+      });
+      renderApp('/settings/accounts');
+      const list = await screen.findByRole('list', { name: 'OSRS accounts' });
+      const [synced, quiet, older] = within(list).getAllByRole('listitem');
+      if (!synced || !quiet || !older) throw new Error('Expected three accounts');
+      expect(within(synced).getByText('Online')).toBeTruthy();
+      expect(synced.textContent).toContain('Last synced20 min ago');
+      expect(within(quiet).queryByText('Online')).toBeNull();
+      expect(within(quiet).getByText('Last seen 3 h ago')).toBeTruthy();
+      expect(quiet.textContent).toContain('Last synced3 h ago');
+      expect(older.textContent).not.toContain('Last synced');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows accounts without a name as "Unknown account" without a type', async () => {

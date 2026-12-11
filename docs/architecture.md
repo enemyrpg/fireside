@@ -369,10 +369,9 @@ How the session row is built, per `sessionId`, from its events sorted by
   received any event for the account, by its own clock). An account is
   online while that session is open, its start has arrived, and
   `lastIngestAt` is less than 75 minutes ago (`ONLINE_LIMIT_MS` and
-  `isOnline` in `shared/src/sessions.ts`). The dashboard does not use this
-  rule yet: it keeps the heartbeat rule in [design.md](design.md#online)
-  (seen in the last 3 minutes), so until it switches, an account on a plugin
-  without heartbeats shows as offline between syncs.
+  `isOnline` in `shared/src/sessions.ts`). The dashboard applies it, with
+  a grace for world hops ([design.md](design.md#online)), and polls only
+  `GET /accounts`, refreshing a page when `lastIngestAt` moves.
 - A world hop ends one session and starts another. The dashboard shows hops
   less than 2 minutes apart as one row.
 - Gains in a session (XP, kill counts, loot) are never negative.

@@ -55,20 +55,23 @@ import {
   useQueries,
   useQuery,
   useQueryClient,
-  type InfiniteData,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { apiGet, apiSend } from './client';
 import { isImportingIcons } from '@/lib/icons';
-import { hasLiveSession } from '@/lib/overview';
+import {
+  accountsPollInterval,
+  ingestAdvanced,
+  ingestMarks,
+  isAccountDataQuery,
+  type IngestMarks,
+} from '@/lib/live-refresh';
 import { withSnapshot } from '@/lib/quests';
-import { shouldPollSession } from '@/lib/session-stats';
 import {
   KEEP_PREVIOUS,
   keepPreviousOfSameScope,
   keepPreviousOfSameScopeKind,
   LIVE_POLL_MS,
-  livePolling,
 } from './query-client';
 import { useServerStatus } from './server-status';
 
@@ -80,18 +83,6 @@ import { useServerStatus } from './server-status';
 export interface TimeRange {
   from?: string;
   to?: string;
-}
-
-/**
- * Home polls while a session is open. `live: true` fetches again every 30 s,
- * paused in a hidden tab. Off by default.
- */
-export interface LiveOption {
-  live?: boolean;
-}
-
-function liveOptions(live: boolean | undefined) {
-  return live ? livePolling(true) : {};
 }
 
 function accountPath(scope: AccountScope, rest = ''): string {
@@ -117,25 +108,50 @@ export function useHealth() {
 // --- Accounts and XP ----------------------------------------------------------
 
 /**
- * `GET /accounts`. `live` is a flag or, as in the shell, a test of the list
- * itself (`anyOnline`), checked again after every fetch, so "Online" turns
- * into offline within one poll after a logout. Observers share the query, so
- * several of them still fetch once per interval.
+ * `GET /accounts`. With `poll` (only the shell, `useRefreshOnIngest`) it is
+ * fetched again every minute while an account shows as Online, else every 5
+ * minutes (`accountsPollInterval`), paused while the tab is hidden. Observers
+ * share the query, so every page sees the same list.
  */
 export function useAccounts({
-  live,
+  poll = false,
   fresh = false,
-}: {
-  live?: boolean | ((data: AccountsResponse | undefined) => boolean);
-  fresh?: boolean;
-} = {}) {
+}: { poll?: boolean; fresh?: boolean } = {}) {
   return useQuery({
     queryKey: ['accounts'],
-    ...(live === undefined || live === false ? {} : livePolling<AccountsResponse>(live)),
+    ...(poll
+      ? {
+          refetchInterval: (query: { state: { data: AccountsResponse | undefined } }) =>
+            accountsPollInterval(query.state.data),
+          refetchIntervalInBackground: false,
+        }
+      : {}),
     // `fresh` asks again on mount, for a decision that must not rest on the cache.
     ...(fresh ? { refetchOnMount: 'always' as const } : {}),
     queryFn: ({ signal }) => apiGet<AccountsResponse>('accounts-response', '/accounts', { signal }),
   });
+}
+
+/**
+ * Keeps the dashboard up to date without pages polling: polls the accounts
+ * list (`useAccounts({ poll: true })`), and when an account's `lastIngestAt`
+ * moves (a sync from the plugin arrived), marks every account's data stale so
+ * the page on screen fetches again, once per sync. Used once, in the shell.
+ */
+export function useRefreshOnIngest(): void {
+  const queryClient = useQueryClient();
+  const accounts = useAccounts({ poll: true }).data?.accounts;
+  const previous = useRef<IngestMarks | undefined>(undefined);
+  useEffect(() => {
+    if (accounts === undefined) return;
+    const next = ingestMarks(accounts);
+    if (ingestAdvanced(previous.current, next)) {
+      void queryClient.invalidateQueries({
+        predicate: (query) => isAccountDataQuery(query.queryKey),
+      });
+    }
+    previous.current = next;
+  }, [accounts, queryClient]);
 }
 
 export function useAccount(accountId: number) {
@@ -152,10 +168,9 @@ export interface GainsParams extends TimeRange {
   period?: GainsPeriod;
 }
 
-export function useGains(scope: AccountScope, params: GainsParams = {}, { live }: LiveOption = {}) {
+export function useGains(scope: AccountScope, params: GainsParams = {}) {
   return useQuery({
     queryKey: ['gains', scope, params],
-    ...liveOptions(live),
     // Has levels, which are summed for `all`.
     ...keepPreviousOfSameScopeKind(scope),
     queryFn: ({ signal }) =>
@@ -210,10 +225,9 @@ export interface DropsParams extends TimeRange {
 }
 
 /** Valuable drops, newest first, one page per `fetchNextPage`. */
-export function useDrops(scope: AccountScope, params: DropsParams = {}, { live }: LiveOption = {}) {
+export function useDrops(scope: AccountScope, params: DropsParams = {}) {
   return useInfiniteQuery({
     queryKey: ['drops', scope, params],
-    ...liveOptions(live),
     // Rows from every account (named only for `all`) must not show under one account.
     ...keepPreviousOfSameScopeKind(scope),
     queryFn: ({ signal, pageParam }) =>
@@ -355,24 +369,10 @@ export interface SessionsParams extends TimeRange {
   limit?: number;
 }
 
-/**
- * Sessions, newest first, one page per `fetchNextPage`. With `pollWhileOpen`
- * (Home, Sessions), fetched again every 30 s while the list has a live
- * session (`isSessionLive`): open, or ended by a hop under 2 minutes ago, so a
- * poll that lands between the two parts of a hop keeps polling.
- */
-export function useSessions(
-  scope: AccountScope,
-  params: SessionsParams = {},
-  { pollWhileOpen = false }: { pollWhileOpen?: boolean } = {},
-) {
+/** Sessions, newest first, one page per `fetchNextPage`. */
+export function useSessions(scope: AccountScope, params: SessionsParams = {}) {
   return useInfiniteQuery({
     queryKey: ['sessions', scope, params],
-    ...(pollWhileOpen
-      ? livePolling<InfiniteData<SessionsResponse>>((data) =>
-          hasLiveSession((data?.pages ?? []).flatMap((page) => page.items)),
-        )
-      : {}),
     // No previous data: the only change is the account, and another account's
     // rows (clickable, with its colours) must not show under this one.
     queryFn: ({ signal, pageParam }) =>
@@ -386,15 +386,13 @@ export function useSessions(
 }
 
 /**
- * One session in detail. While it is open it is fetched again every 30 s,
- * paused while the tab is hidden, and for up to 2 minutes after a world hop
- * until the next part shows up (`shouldPollSession`).
+ * One session in detail. Like every page it refreshes when new data arrives
+ * (`useRefreshOnIngest`), so an open session ends when its sync comes in.
  */
 export function useSession(sessionId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     ...sessionQuery(sessionId),
     enabled,
-    ...livePolling<SessionDetailResponse>((data) => shouldPollSession(data)),
   });
 }
 
@@ -439,16 +437,13 @@ export interface FeedParams {
 /**
  * What happened lately, newest first, one page per `fetchNextPage`. Home shows
  * six rows and normally has one page; it asks for the next only when a page
- * gives fewer rows than that. With `live` (while a session is open) the loaded
- * pages are fetched again every 30 s, each with the cursor of the fresh page
- * before it.
+ * gives fewer rows than that.
  */
-export function useFeed(scope: AccountScope, params: FeedParams = {}, { live }: LiveOption = {}) {
+export function useFeed(scope: AccountScope, params: FeedParams = {}) {
   const { types, ...rest } = params;
   const query = { ...rest, ...(types === undefined ? {} : { types: types.join(',') }) };
   return useInfiniteQuery({
     queryKey: ['feed', scope, query],
-    ...liveOptions(live),
     // No previous data: another account's or filter's rows must not show under this one.
     queryFn: ({ signal, pageParam }) =>
       apiGet<FeedResponse>('feed-response', accountPath(scope, '/feed'), {
@@ -462,14 +457,9 @@ export function useFeed(scope: AccountScope, params: FeedParams = {}, { live }: 
 
 export type CalendarParams = { year?: number } | Required<TimeRange>;
 
-export function useCalendar(
-  scope: AccountScope,
-  params: CalendarParams = {},
-  { live }: LiveOption = {},
-) {
+export function useCalendar(scope: AccountScope, params: CalendarParams = {}) {
   return useQuery({
     queryKey: ['calendar', scope, params],
-    ...liveOptions(live),
     ...KEEP_PREVIOUS,
     queryFn: ({ signal }) =>
       apiGet<CalendarResponse>('calendar-response', accountPath(scope, '/calendar'), {
@@ -489,12 +479,11 @@ export interface ScreentimeParams extends TimeRange {
 export function useScreentime(
   scope: AccountScope,
   params: ScreentimeParams = {},
-  { enabled = true, live }: LiveOption & { enabled?: boolean } = {},
+  { enabled = true }: { enabled?: boolean } = {},
 ) {
   return useQuery({
     queryKey: ['screentime', scope, params],
     enabled,
-    ...liveOptions(live),
     ...KEEP_PREVIOUS,
     queryFn: ({ signal }) =>
       apiGet<ScreentimeResponse>('screentime-response', accountPath(scope, '/screentime'), {
@@ -536,10 +525,9 @@ export function useScreentimeHeatmap(scope: AccountScope, params: TimeRange = {}
  * Without `week`: the current week. Sums for `all` and drops named by account
  * must not stand in for one account, so only data of the same kind is kept.
  */
-export function useWeekly(scope: AccountScope, week?: string, { live }: LiveOption = {}) {
+export function useWeekly(scope: AccountScope, week?: string) {
   return useQuery({
     queryKey: ['weekly', scope, { week }],
-    ...liveOptions(live),
     ...keepPreviousOfSameScopeKind(scope),
     queryFn: ({ signal }) =>
       apiGet<WeeklyResponse>('weekly-response', accountPath(scope, '/weekly'), {
@@ -551,8 +539,8 @@ export function useWeekly(scope: AccountScope, week?: string, { live }: LiveOpti
 
 // --- Bank ---------------------------------------------------------------
 
-// The bank changes only when it is closed in the game, so the Bank page never
-// polls. Home passes `live` like its other cards.
+// The bank arrives at logout and at most hourly on a world hop. Like every
+// page, these refresh when new data arrives (`useRefreshOnIngest`).
 
 /** `GET …/bank`: the latest bank per account, in container order. */
 export function useBank(scope: AccountScope) {
@@ -582,13 +570,9 @@ export function usePotionStorage(scope: AccountScope) {
  * account in scope has a snapshot. For `all` it also tells whether the Bank
  * page and its menu item exist yet (`useHasBankData`, `PageGate`).
  */
-export function useBankSummary(
-  scope: AccountScope,
-  { live, fresh = false }: LiveOption & { fresh?: boolean } = {},
-) {
+export function useBankSummary(scope: AccountScope, { fresh = false }: { fresh?: boolean } = {}) {
   return useQuery({
     queryKey: ['bank-summary', scope],
-    ...liveOptions(live),
     // No previous data: one account's net worth must never show under another.
     // `fresh` asks again on mount, for a decision that must not rest on the cache.
     ...(fresh ? { refetchOnMount: 'always' as const } : {}),
@@ -662,12 +646,11 @@ export function useRefreshStalePrices(scope: AccountScope, prices: BankPrices | 
 export function useBankHistory(
   scope: AccountScope,
   params: TimeRange = {},
-  { live, enabled = true }: LiveOption & { enabled?: boolean } = {},
+  { enabled = true }: { enabled?: boolean } = {},
 ) {
   return useQuery({
     queryKey: ['bank-history', scope, params],
     enabled,
-    ...liveOptions(live),
     // Kept while a new period loads, but never from another account.
     ...keepPreviousOfSameScope(scope),
     queryFn: ({ signal }) =>

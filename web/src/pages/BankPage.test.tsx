@@ -564,11 +564,13 @@ describe('Bank', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('never polls', async () => {
+  it('never polls: a sync refreshes it', async () => {
     mockBank('1');
     const { queryClient } = renderApp('/1/bank');
     await screen.findByText('44.46M');
     for (const query of queryClient.getQueryCache().findAll()) {
+      // The shell's poll of the accounts list (`useRefreshOnIngest`) is the only one.
+      if (query.queryKey[0] === 'accounts') continue;
       for (const observer of query.observers) {
         const { refetchInterval } = observer.options;
         const interval =
