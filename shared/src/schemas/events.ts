@@ -117,8 +117,13 @@ export const sessionEndPayloadSchema = z.strictObject({
   reason: z.enum(SESSION_END_REASONS),
 });
 
-/** Why a session closed, as stored on the server. `timeout` is set by the server, never sent. */
-export const SESSION_CLOSE_REASONS = [...SESSION_END_REASONS, 'timeout'] as const;
+/**
+ * Why a session closed, as stored on the server. Set by the server, never
+ * sent: `timeout` (no heartbeat for 10 minutes, or a session without
+ * heartbeats that has had no end for 24 hours), and `ended` (since 1.44.0: a
+ * `session.summary` arrived without a `session.end`).
+ */
+export const SESSION_CLOSE_REASONS = [...SESSION_END_REASONS, 'timeout', 'ended'] as const;
 
 export const XP_SNAPSHOT_REASONS = ['login', 'logout', 'interval'] as const;
 

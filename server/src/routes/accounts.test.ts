@@ -140,6 +140,7 @@ describe('GET /accounts and /accounts/:accountId', () => {
         totalXp: 150_000,
         // XP snapshots only: no session.* event, so no session.
         latestSession: null,
+        lastIngestAt: '2026-11-09T12:00:00.000Z',
       },
       {
         id: Number(ids.a),
@@ -150,8 +151,14 @@ describe('GET /accounts and /accounts/:accountId', () => {
         // s3: SLAYER 90 + 23 skills at level 1; 5,346,332 + 100 + 500.
         totalLevel: 113,
         totalXp: 5_346_932,
-        // No heartbeat or end: closed by the timeout at its start.
-        latestSession: { endedAt: '2026-11-01T09:59:00.000Z', endReason: 'timeout' },
+        // No heartbeat or end for 24 hours: closed provisionally at its
+        // last event (the second session.start).
+        latestSession: {
+          endedAt: '2026-11-05T17:00:00.000Z',
+          endReason: 'timeout',
+          startReceived: true,
+        },
+        lastIngestAt: '2026-11-09T12:00:00.000Z',
       },
       {
         id: Number(ids.c),
@@ -161,7 +168,12 @@ describe('GET /accounts and /accounts/:accountId', () => {
         lastSeenAt: '2026-11-02T12:00:00.000Z',
         totalLevel: null,
         totalXp: null,
-        latestSession: { endedAt: '2026-11-02T12:00:00.000Z', endReason: 'timeout' },
+        latestSession: {
+          endedAt: '2026-11-02T12:00:00.000Z',
+          endReason: 'timeout',
+          startReceived: true,
+        },
+        lastIngestAt: '2026-11-09T12:00:00.000Z',
       },
     ]);
   });
@@ -669,10 +681,51 @@ describe('latestSession in GET /accounts', () => {
   it('gives the newest session of each account by start time, or null without sessions', async () => {
     start(manySessions());
     expect(await latestByHash()).toEqual({
-      a: { endedAt: null, endReason: null },
+      a: { endedAt: null, endReason: null, startReceived: true },
       b: null,
-      c: { endedAt: '2026-11-09T08:30:00.000Z', endReason: 'client_closed' },
+      c: { endedAt: '2026-11-09T08:30:00.000Z', endReason: 'client_closed', startReceived: true },
     });
+  });
+
+  it('gives the facts for "online": whether the start arrived, and the last ingest', async () => {
+    const f = eventFactory();
+    // A's newest session has a summary but no session.start yet; C's is open with a start.
+    start([
+      f.sessionStart('2026-11-09T09:00:00.000Z', a(1)),
+      f.sessionEnd('2026-11-09T10:00:00.000Z', a(1)),
+      f.afk('2026-11-09T11:00:00.000Z', '2026-11-09T11:05:00.000Z', a(2)),
+      f.sessionStart('2026-11-09T11:00:00.000Z', {
+        accountHash: HASH_C,
+        sessionId: sessionIdOf(9),
+      }),
+      f.xpSnapshot('2026-11-09T09:00:00.000Z', { SLAYER: 100 }, { accountHash: HASH_B }),
+    ]);
+    // Received at different times: the latest per account counts, whatever the event.
+    run?.database.sqlite.exec(`
+      UPDATE events SET received_at = '2026-11-09T10:01:00.000Z' WHERE account_hash = '${HASH_A}';
+      UPDATE events SET received_at = '2026-11-09T11:30:00.000Z'
+        WHERE account_hash = '${HASH_A}' AND type = 'session.afk';
+      UPDATE events SET received_at = '2026-11-09T11:00:05.000Z' WHERE account_hash = '${HASH_C}';
+    `);
+    const ids = await idsByHash();
+    const { accounts: list } = await get('/api/v1/accounts', accountsResponseSchema);
+    const of = (id: string) => {
+      const account = list.find((item) => String(item.id) === id);
+      return { latestSession: account?.latestSession, lastIngestAt: account?.lastIngestAt };
+    };
+    expect(of(ids.a)).toEqual({
+      latestSession: { endedAt: null, endReason: null, startReceived: false },
+      lastIngestAt: '2026-11-09T11:30:00.000Z',
+    });
+    expect(of(ids.c)).toEqual({
+      latestSession: { endedAt: null, endReason: null, startReceived: true },
+      lastIngestAt: '2026-11-09T11:00:05.000Z',
+    });
+    expect(of(ids.b)).toEqual({ latestSession: null, lastIngestAt: '2026-11-09T12:00:00.000Z' });
+    // The detail endpoint gives the same.
+    expect(await get(`/api/v1/accounts/${ids.c}`, accountDetailResponseSchema)).toMatchObject(
+      of(ids.c),
+    );
   });
 
   it('follows the newest session as it ends, also when events arrive out of order', async () => {
@@ -680,13 +733,18 @@ describe('latestSession in GET /accounts', () => {
     const f = eventFactory();
     const events = manySessions(f);
     start([...events.slice(6), ...events.slice(0, 6)]);
-    expect((await latestByHash()).a).toEqual({ endedAt: null, endReason: null });
+    expect((await latestByHash()).a).toEqual({
+      endedAt: null,
+      endReason: null,
+      startReceived: true,
+    });
 
     await app?.close();
     start([...events, f.sessionEnd('2026-11-09T11:59:30.000Z', { reason: 'logout', ...a(3) })]);
     expect((await latestByHash()).a).toEqual({
       endedAt: '2026-11-09T11:59:30.000Z',
       endReason: 'logout',
+      startReceived: true,
     });
 
     await app?.close();
@@ -694,6 +752,7 @@ describe('latestSession in GET /accounts', () => {
     expect((await latestByHash()).a).toEqual({
       endedAt: '2026-11-09T11:59:30.000Z',
       endReason: 'hop',
+      startReceived: true,
     });
   });
 

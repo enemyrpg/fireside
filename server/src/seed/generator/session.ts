@@ -30,11 +30,20 @@ import type { Block } from './schedule.js';
 import { FREE_WORLDS, MEMBERS_WORLDS, type World } from './worlds.js';
 import { levelForXp, MAX_XP } from './xp-table.js';
 
-// Simulates sessions minute by minute, the way the plugin reports them:
-// heartbeat every 60 s, AFK periods per the AFK rule, XP snapshots at login,
-// logout and every 5 minutes if XP changed, loot and KC per kill.
+// Simulates sessions minute by minute, the way the plugin reports them: AFK
+// periods per the AFK rule, XP snapshots at login, logout and every 5 minutes
+// if XP changed, loot and KC per kill. Two plugin generations:
+//
+// - Before an account's `summaryFromMs`: a legacy plugin (0.1.0), with a
+//   heartbeat every 60 s and no `session.summary`.
+// - From it on: a plugin on contract 1.44.0 (0.2.0), with world types in
+//   `session.start`, no heartbeats, and a `session.summary` just before
+//   `session.end`. A crash is closed by a recovered summary and `crashed`
+//   when the plugin starts again.
 
 export const PLUGIN_VERSION = '0.1.0';
+/** The plugin version that sends summaries instead of heartbeats. */
+export const SUMMARY_PLUGIN_VERSION = '0.2.0';
 /** The plugin's AFK threshold: an AFK period is at least this long. */
 export const AFK_THRESHOLD_MS = 5 * MINUTE_MS;
 const SNAPSHOT_EVERY_MINUTES = 5;
@@ -61,11 +70,13 @@ export interface SessionRecord {
   key: string;
   account: number;
   startMs: number;
-  /** `session.end` time, or the last heartbeat if there is none. */
+  /** `session.end` time, or the last heartbeat (minute) if there is none. */
   endMs: number;
   end: SessionEnd;
   world: number;
   afkMs: number;
+  /** Sent by the summary plugin (no heartbeats). */
+  summary: boolean;
 }
 
 export interface AccountState {
@@ -79,6 +90,8 @@ export interface AccountState {
   /** Best time per normalized boss; for raids per `${mode}|${teamSize}`. */
   bestSeconds: Map<string, number>;
   sessions: number;
+  /** Sessions that start at or after this come from the summary plugin. */
+  summaryFromMs: number;
   nameAt: (ms: number) => string;
   typeAt: (ms: number) => AccountType;
   /** Bank, inventory, equipment and potion storage (own RNG). */
@@ -274,6 +287,7 @@ function simulateSession(
   };
   const questMinute = state.quests.planSession(minutes);
   const pvm = activity.kills !== undefined;
+  const summary = startMs >= state.summaryFromMs;
 
   send(startMs, {
     type: 'session.start',
@@ -281,7 +295,8 @@ function simulateSession(
       displayName: state.nameAt(startMs),
       accountType: state.typeAt(startMs),
       world: world.number,
-      pluginVersion: PLUGIN_VERSION,
+      ...(summary ? { worldTypes: [...world.types] } : {}),
+      pluginVersion: summary ? SUMMARY_PLUGIN_VERSION : PLUGIN_VERSION,
     },
   });
   send(startMs, {
@@ -402,19 +417,22 @@ function simulateSession(
       afk = null;
     }
 
+    // The same random draws with or without heartbeats.
     if (rng.chance(0.08)) region = rng.pick(activity.regions);
     const loaded = minute > unloadedMinutes;
-    send(hb, {
-      type: 'session.heartbeat',
-      payload: {
-        regionId: region,
-        world: world.number,
-        worldTypes: [...world.types],
-        worldLocation: loaded ? world.location : null,
-        worldActivity: loaded ? world.activity : null,
-        idle: afk !== null && afk.from <= hb,
-      },
-    });
+    if (!summary) {
+      send(hb, {
+        type: 'session.heartbeat',
+        payload: {
+          regionId: region,
+          world: world.number,
+          worldTypes: [...world.types],
+          worldLocation: loaded ? world.location : null,
+          worldActivity: loaded ? world.activity : null,
+          idle: afk !== null && afk.from <= hb,
+        },
+      });
+    }
 
     if (minute % SNAPSHOT_EVERY_MINUTES === 0 && totalXp(state.xp) !== snapshotTotal) {
       send(hb, {
@@ -448,10 +466,44 @@ function simulateSession(
         payload: { reason: 'logout', skills: skillsPayload(state.xp) },
       });
     }
+    if (summary) send(endMs, sessionSummary(startMs, endMs, afkMs, false));
     send(endMs, { type: 'session.end', payload: { reason: end } });
+  } else if (end === 'crash' && summary) {
+    // The checkpoint's last minute, sent when the plugin starts again.
+    const restartMs = previousHb + rng.int(2, 30) * MINUTE_MS;
+    send(restartMs, sessionSummary(startMs, previousHb, afkMs, true));
+    send(restartMs, { type: 'session.end', payload: { reason: 'crashed' } });
   }
-  out.sessions.push({ key, account: state.index, startMs, endMs, end, world: world.number, afkMs });
+  out.sessions.push({
+    key,
+    account: state.index,
+    startMs,
+    endMs,
+    end,
+    world: world.number,
+    afkMs,
+    summary,
+  });
   return endMs;
+}
+
+/**
+ * What the summary plugin sends for `[startMs, endMs]`: whole seconds (down,
+ * as the server counts AFK periods), active + AFK = span.
+ */
+function sessionSummary(startMs: number, endMs: number, afkMs: number, recovered: boolean) {
+  const totalSeconds = Math.floor((endMs - startMs) / 1000);
+  const afkSeconds = Math.min(totalSeconds, Math.floor(afkMs / 1000));
+  return {
+    type: 'session.summary' as const,
+    payload: {
+      startedAt: new Date(startMs).toISOString(),
+      endedAt: new Date(endMs).toISOString(),
+      activeSeconds: totalSeconds - afkSeconds,
+      afkSeconds,
+      recovered,
+    },
+  };
 }
 
 function afkPayload(afk: Interval) {

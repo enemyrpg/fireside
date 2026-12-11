@@ -74,6 +74,8 @@ export interface SeedSession {
   end: SessionEnd;
   world: number;
   afkSeconds: number;
+  /** From the plugin that sends a summary instead of heartbeats. */
+  summary: boolean;
 }
 
 export interface SeedRaidStats {
@@ -154,6 +156,19 @@ function startXp(profile: Profile, rng: Rng): Record<Skill, number> {
   ) as Record<Skill, number>;
 }
 
+/**
+ * When an account switches to the plugin that sends summaries instead of
+ * heartbeats: 70 % into the window for the first account, 5 % later for each
+ * next one, so the window has legacy sessions, summary sessions and a
+ * stretch with both. After the offline backlog (65 %, a legacy session that
+ * times out), before the main account's second crash (80 %, closed by a
+ * recovered summary). No random draw, so every event before it is the same
+ * as from a seed without summaries.
+ */
+export function summaryFrom(fromMs: number, untilMs: number, accountIndex: number): number {
+  return fromMs + Math.round((untilMs - fromMs) * (0.7 + 0.05 * accountIndex));
+}
+
 function compareDrafts(a: Draft, b: Draft): number {
   return a.ms - b.ms || a.account - b.account || a.seq - b.seq;
 }
@@ -191,6 +206,7 @@ export function generateSeed(options: SeedOptions): SeedData {
       kc: new Map(),
       bestSeconds: new Map(),
       sessions: 0,
+      summaryFromMs: summaryFrom(fromMs, untilMs, index),
       nameAt: (ms) => scenario.nameAt(index, ms),
       typeAt: (ms) => scenario.typeAt(index, ms),
       bank: new BankSim(profile, root.fork(`bank:${profile.key}`)),
@@ -316,6 +332,7 @@ function toSeedSession(
       end: record.end,
       world: record.world,
       afkSeconds: Math.floor(record.afkMs / 1000),
+      summary: record.summary,
     },
   ];
 }

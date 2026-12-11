@@ -33,6 +33,7 @@ const END_REASONS: Record<SessionCloseReason, string> = {
   plugin_stopped: 'plugin stopped',
   crashed: 'crashed',
   timeout: 'timed out',
+  ended: 'ended',
 };
 
 export interface SessionDetailProps {

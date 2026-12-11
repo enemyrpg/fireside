@@ -68,7 +68,7 @@ export const screentimeRoutes: FastifyPluginCallback<ScreentimeRoutesOptions> = 
       const query = parseRequest(screentimeRangeQuerySchema, request.query, 'query');
       const accountIds = scopeIds(request, accountId);
       const range = rangeOf(query, now().getTime());
-      return { ...range, ...screentimeWorlds(app.db, accountIds, range) };
+      return { ...range, ...screentimeWorlds(app.db, accountIds, range, timeZone) };
     },
   );
 

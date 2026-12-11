@@ -300,6 +300,7 @@ describe('in-memory database', () => {
     ]);
     expect(indexes(database, 'events')).toEqual([
       { name: 'events_account_occurred_idx', unique: false },
+      { name: 'events_account_received_idx', unique: false },
       { name: 'events_account_type_occurred_idx', unique: false },
       { name: 'events_occurred_at_idx', unique: false },
       { name: 'events_session_type_occurred_idx', unique: false },
@@ -360,7 +361,7 @@ describe('in-memory database', () => {
     ]);
   });
 
-  it('creates sessions, session_heartbeats and session_afk_periods as in 03 and 06', () => {
+  it('creates sessions, session_heartbeats and session_afk_periods as in 03, 06 and 30', () => {
     expect(columns(database, 'sessions')).toEqual([
       { name: 'id', type: 'TEXT', notnull: true, pk: true },
       { name: 'account_id', type: 'INTEGER', notnull: true, pk: false },
@@ -368,14 +369,20 @@ describe('in-memory database', () => {
       { name: 'ended_at', type: 'TEXT', notnull: false, pk: false },
       { name: 'end_reason', type: 'TEXT', notnull: false, pk: false },
       { name: 'world', type: 'INTEGER', notnull: false, pk: false },
+      { name: 'world_types', type: 'TEXT', notnull: false, pk: false },
       { name: 'last_heartbeat_at', type: 'TEXT', notnull: true, pk: false },
+      { name: 'last_event_at', type: 'TEXT', notnull: true, pk: false },
       { name: 'duration_seconds', type: 'INTEGER', notnull: true, pk: false },
       { name: 'afk_seconds', type: 'INTEGER', notnull: true, pk: false },
       { name: 'active_seconds', type: 'INTEGER', notnull: true, pk: false },
+      { name: 'start_received', type: 'INTEGER', notnull: true, pk: false },
+      { name: 'has_heartbeats', type: 'INTEGER', notnull: true, pk: false },
+      { name: 'has_summary', type: 'INTEGER', notnull: true, pk: false },
+      { name: 'recovered', type: 'INTEGER', notnull: true, pk: false },
     ]);
     expect(indexes(database, 'sessions')).toEqual([
       { name: 'sessions_account_started_idx', unique: false },
-      { name: 'sessions_open_heartbeat_idx', unique: false },
+      { name: 'sessions_open_last_event_idx', unique: false },
     ]);
     expect(columns(database, 'session_heartbeats').map((column) => column.name)).toEqual([
       'event_id',

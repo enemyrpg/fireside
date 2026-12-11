@@ -5,18 +5,23 @@ import {
   sessionsResponseSchema,
   type Session,
 } from '@fireside/shared';
-import { and, count, eq, gte, lt } from 'drizzle-orm';
+import { count } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { buildApp } from '../app.js';
 import type { Database } from '../db/index.js';
-import { sessionHeartbeats, sessions } from '../db/schema.js';
-import { loadSeedFixture, SEED_FIXTURE_HOOK_TIMEOUT_MS } from '../seed/testing.js';
+import { sessions } from '../db/schema.js';
+import {
+  expectedPlaytime,
+  loadSeedFixture,
+  SEED_FIXTURE_HOOK_TIMEOUT_MS,
+} from '../seed/testing.js';
 
 // Against a small seed run: every response matches the shared
 // schemas, paging finds every session once, session details agree with
-// their summaries, and the calendar counts every heartbeat once.
+// their summaries, and the calendar counts every heartbeat and every synced
+// session without heartbeats once.
 
 const OPTIONS = {
   seed: 7,
@@ -103,48 +108,43 @@ describe('sessions and calendar on seed data', () => {
     }
   }, 30_000);
 
-  it('counts every heartbeat once in the calendar, and all = sum of accounts', async () => {
-    const heartbeats = database.db.select({ n: count() }).from(sessionHeartbeats).get()?.n ?? 0;
-    expect(heartbeats).toBeGreaterThan(0);
+  it('counts all play time once in the calendar, and all = sum of accounts', async () => {
+    const expected = expectedPlaytime(database);
+    // Both kinds of session are in the seed.
+    expect(expected.heartbeatSeconds).toBeGreaterThan(0);
+    expect(expected.spanSeconds).toBeGreaterThan(0);
 
     const all = await get('/api/v1/accounts/all/calendar?year=2026', calendarResponseSchema);
     const played = all.days.reduce((sum, day) => sum + day.playedSeconds, 0);
-    expect(played).toBe(heartbeats * 60);
+    expect(played).toBe(expected.heartbeatSeconds + expected.spanSeconds);
     expect(all.days.some((day) => day.afkSeconds > 0)).toBe(true);
 
     let perAccount = 0;
     for (const id of accountIds) {
       const calendar = await get(`/api/v1/accounts/${String(id)}/calendar`, calendarResponseSchema);
       expect(calendar.year).toBe(2026);
-      const accountHeartbeats =
-        database.db
-          .select({ n: count() })
-          .from(sessionHeartbeats)
-          .innerJoin(sessions, eq(sessions.id, sessionHeartbeats.sessionId))
-          .where(eq(sessions.accountId, id))
-          .get()?.n ?? 0;
+      const account = expectedPlaytime(database, { accountId: id });
       const seconds = calendar.days.reduce((sum, day) => sum + day.playedSeconds, 0);
-      expect(seconds).toBe(accountHeartbeats * 60);
+      expect(seconds).toBe(account.heartbeatSeconds + account.spanSeconds);
       perAccount += seconds;
     }
     expect(perAccount).toBe(played);
   });
 
-  it('counts the heartbeats in [from, to) for a calendar range', async () => {
+  it('counts the play time in [from, to) for a calendar range', async () => {
+    // Not local midnights, and no session without heartbeats crosses them.
     const from = '2026-10-25T00:00:00.000Z';
-    const to = '2026-11-01T12:00:00.000Z';
-    const inRange =
-      database.db
-        .select({ n: count() })
-        .from(sessionHeartbeats)
-        .where(and(gte(sessionHeartbeats.at, from), lt(sessionHeartbeats.at, to)))
-        .get()?.n ?? 0;
-    expect(inRange).toBeGreaterThan(0);
+    const to = '2026-11-01T09:00:00.000Z';
+    const inRange = expectedPlaytime(database, { from, to });
+    expect(inRange.heartbeatSeconds).toBeGreaterThan(0);
+    expect(inRange.spanSeconds).toBeGreaterThan(0);
     const calendar = await get(
       `/api/v1/accounts/all/calendar?from=${from}&to=${to}`,
       calendarResponseSchema,
     );
     expect(calendar.year).toBeNull();
-    expect(calendar.days.reduce((sum, day) => sum + day.playedSeconds, 0)).toBe(inRange * 60);
+    expect(calendar.days.reduce((sum, day) => sum + day.playedSeconds, 0)).toBe(
+      inRange.heartbeatSeconds + inRange.spanSeconds,
+    );
   });
 });

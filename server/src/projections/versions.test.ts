@@ -64,7 +64,7 @@ describe('projection versions', () => {
     expect(outdatedProjections(run.database.sqlite)).toEqual([]);
     expect(versions(run)).toMatchObject({
       accounts: 1,
-      sessions: 2,
+      sessions: 3,
       kc: 2,
       'raid-special-loot': 2,
     });
@@ -93,7 +93,7 @@ describe('projection versions', () => {
       afk: 120,
     });
     expect(upgrade.pending(run.database.sqlite)).toBe(false);
-    expect(versions(run).sessions).toBe(2);
+    expect(versions(run).sessions).toBe(3);
   });
 
   it('does nothing when every version is current', () => {

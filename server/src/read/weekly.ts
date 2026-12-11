@@ -35,7 +35,7 @@ import { bankHistory, netWorthBefore } from './bank.js';
 import { kcWindowColumns, kcWindowGain, type KcWindowRow } from './kc.js';
 import { apiSource } from './loot.js';
 import { petOf, type AccountPetRow } from './pets.js';
-import { HEARTBEAT_SECONDS, heartbeatTimes, worldMinutes } from './playtime.js';
+import { playtimeOf as playtimeTotals, playtimeSlices } from './playtime.js';
 import { diaryCompletionRows, questCompletionDates } from './quests.js';
 import { snapshotPairs, sumGains } from './xp.js';
 
@@ -121,15 +121,23 @@ function record<T>(): Record<string, T> {
 
 // --- Computing one account's week -----------------------------------------------
 
-function playtimeOf(db: Queryable, accountId: number, range: Range): AccountWeek['playtime'] {
+/** Play time of the week (read/playtime.ts). A session whose world never arrived counts for no world. */
+function playtimeOf(
+  db: Queryable,
+  accountId: number,
+  range: Range,
+  timeZone: string,
+): AccountWeek['playtime'] {
   const filter = { accountIds: [accountId], from: iso(range.start), to: iso(range.end) };
   const byWorld = record<number>();
   let active = 0;
   let afk = 0;
-  for (const minute of worldMinutes(db, filter)) {
-    if (minute.afk) afk += HEARTBEAT_SECONDS;
-    else active += HEARTBEAT_SECONDS;
-    byWorld[minute.world] = (byWorld[minute.world] ?? 0) + HEARTBEAT_SECONDS;
+  for (const slice of playtimeSlices(db, filter, timeZone, { world: true })) {
+    active += slice.activeSeconds;
+    afk += slice.afkSeconds;
+    if (slice.world !== null) {
+      byWorld[slice.world] = (byWorld[slice.world] ?? 0) + slice.activeSeconds + slice.afkSeconds;
+    }
   }
   return { activeSeconds: active, afkSeconds: afk, previousWeekPlayedSeconds: 0, byWorld };
 }
@@ -422,15 +430,17 @@ export function computeAccountWeek(
   timeZone: string,
   nowMs: number,
 ): AccountWeek {
-  const playtime = playtimeOf(db, accountId, range);
+  const playtime = playtimeOf(db, accountId, range, timeZone);
   // The previous local week, so a DST change in it is handled.
   const previous = { start: periodAt(range.start - 1, 'week', timeZone).start, end: range.start };
-  playtime.previousWeekPlayedSeconds =
-    heartbeatTimes(db, {
-      accountIds: [accountId],
-      from: iso(previous.start),
-      to: iso(previous.end),
-    }).length * HEARTBEAT_SECONDS;
+  playtime.previousWeekPlayedSeconds = playtimeTotals(
+    playtimeSlices(
+      db,
+      { accountIds: [accountId], from: iso(previous.start), to: iso(previous.end) },
+      timeZone,
+      { afk: false },
+    ),
+  ).playedSeconds;
   return {
     v: WEEKLY_DATA_VERSION,
     playtime,

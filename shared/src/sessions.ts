@@ -8,6 +8,23 @@
  */
 export const ONLINE_LIMIT_MS = 75 * 60_000;
 
+/**
+ * Whether an account is online at `nowMs` by the rule above. Takes the facts
+ * of `GET /accounts`: `latestSession` and `lastIngestAt`. A server older than
+ * contract 1.44.0 sends neither `startReceived` nor `lastIngestAt`, so the
+ * account counts as offline there.
+ */
+export function isOnline(
+  latestSession: { endedAt: string | null; startReceived?: boolean | undefined } | null,
+  lastIngestAt: string | undefined,
+  nowMs: number,
+): boolean {
+  // No session (`null`), or the newest one has ended.
+  if (latestSession?.endedAt !== null) return false;
+  if (latestSession.startReceived !== true || lastIngestAt === undefined) return false;
+  return nowMs - Date.parse(lastIngestAt) < ONLINE_LIMIT_MS;
+}
+
 /** A hop is merged with the next session when that starts less than this after the hop. */
 export const HOP_MERGE_MS = 2 * 60_000;
 

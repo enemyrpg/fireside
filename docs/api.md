@@ -52,8 +52,17 @@ accounts). The Zod file has the request and response schemas of each group.
 Each account in `GET /accounts` and `GET /accounts/:accountId` has
 `latestSession`: the `endedAt` and `endReason` of its newest session by start
 time (both `null` while it is open), or `null` without sessions (since 1.42.0).
-These are facts; the dashboard decides "Online" from them with its own clock
-(see [Online](design.md#online)).
+Since 1.44.0 `latestSession` also has `startReceived` (whether that session's
+`session.start` has arrived), and the account has `lastIngestAt`: when the
+server last received an event for it, by the server's clock (left out by
+older servers). These are facts for the plugin without heartbeats, which
+syncs about once an hour: with them, an account is online while its newest
+session is open, its start has arrived, and `lastIngestAt` is less than 75
+minutes ago (`isOnline` in
+[`shared/src/sessions.ts`](../shared/src/sessions.ts)). The dashboard does
+not use them yet: it still decides "Online" from `lastSeenAt` and
+`latestSession` with its own clock (see [Online](design.md#online)), so until
+it switches, an account on such a plugin shows as offline between syncs.
 
 In `…/bank/price-movers`, each period's `baselineAt` is the end of the window
 of trades compared with (since 1.42.1; before, the time of an earlier fetch).
@@ -76,7 +85,11 @@ Sessions without heartbeats (since 1.44.0): a new event `session.summary`
 just before `session.end`. `session.start` has an optional `worldTypes`, and
 its `world` is optional. `session.end` has the reasons `plugin_stopped` and
 `crashed`, so `endReason` in `GET /accounts`, `GET /accounts/:accountId` and
-the sessions endpoints can take these values too. `inventory` and
+the sessions endpoints can take these values too. It can also be `ended`, set
+by the server for a session whose summary arrived without a `session.end`.
+A session without heartbeats is open until its summary or `session.end`
+arrives (or 24 hours have passed), and its play time counts only from then:
+[architecture.md](architecture.md#sessions). `inventory` and
 `equipment` in `bank.snapshot` are optional: left out means "not sent", not
 empty. `session.heartbeat` is deprecated (`"deprecated": true` in its JSON
 Schema), but still accepted at ingest and on rebuild. What is sent:

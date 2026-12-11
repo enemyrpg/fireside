@@ -46,10 +46,16 @@ interface SnapshotSession {
   endedAt: string | null;
   endReason: string | null;
   world: number | null;
+  worldTypes: string | null;
   lastHeartbeatAt: string;
+  lastEventAt: string;
   durationSeconds: number;
   afkSeconds: number;
   activeSeconds: number;
+  startReceived: boolean;
+  hasHeartbeats: boolean;
+  hasSummary: boolean;
+  recovered: boolean;
 }
 
 function sessionsOf(snapshot: Record<string, unknown>): SnapshotSession[] {
@@ -90,13 +96,17 @@ describe('afkSecondsWithin', () => {
 describe('deriveSession', () => {
   const facts: SessionFacts = {
     startedAt: timeOf('19:00'),
-    world: 420,
+    hasStart: true,
+    hasHeartbeats: true,
     lastHeartbeatAt: timeOf('20:00'),
+    lastEventAt: timeOf('20:00'),
     afkPeriods: [{ startedAt: timeOf('19:30'), endedAt: timeOf('19:45') }],
   };
 
   it('stays open until the timeout, counting up to the last heartbeat', () => {
     expect(deriveSession(facts, plus('20:00', SESSION_TIMEOUT_MS - 1))).toEqual({
+      startedAt: timeOf('19:00'),
+      recovered: false,
       endedAt: null,
       endReason: null,
       durationSeconds: 3600,
@@ -116,6 +126,8 @@ describe('deriveSession', () => {
   it('uses a real end even if the session would have timed out', () => {
     const end = { at: timeOf('20:05'), reason: 'client_closed' } as const;
     expect(deriveSession({ ...facts, end }, plus('23:00', 0))).toEqual({
+      startedAt: timeOf('19:00'),
+      recovered: false,
       endedAt: timeOf('20:05'),
       endReason: 'client_closed',
       durationSeconds: 3900,
@@ -162,10 +174,16 @@ describe('sessions projection', () => {
         endedAt: timeOf('20:00'),
         endReason: 'logout',
         world: 420,
+        worldTypes: '["MEMBERS"]',
         lastHeartbeatAt: timeOf('19:02'),
+        lastEventAt: timeOf('20:00'),
         durationSeconds: 3600,
         afkSeconds: 20 * 60,
         activeSeconds: 40 * 60,
+        startReceived: true,
+        hasHeartbeats: true,
+        hasSummary: false,
+        recovered: false,
       },
     ]);
     expect(snapshot.heartbeats).toEqual([
@@ -297,13 +315,15 @@ describe('sessions projection', () => {
     const afk = f.afk('18:59', '19:03');
     const end = f.sessionEnd('19:10');
 
-    // Before the start arrives: the AFK period's start and the heartbeat's world.
+    // Before the start arrives: the AFK period's start and the heartbeat's
+    // world. Without heartbeats the session stays open for 24 hours.
     const run = emptyRun();
     ingestBatch(run, [afk]);
     expect(sessionRow(run)).toMatchObject({
       startedAt: timeOf('18:59'),
       world: null,
-      endReason: 'timeout',
+      endReason: null,
+      startReceived: false,
     });
     ingestBatch(run, [heartbeat, end]);
     expect(sessionRow(run)).toMatchObject({

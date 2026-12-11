@@ -14,6 +14,11 @@ export const latestSessionSchema = z
     /** `null` while the session is open. */
     endedAt: utcTimestamp.nullable(),
     endReason: z.enum(SESSION_CLOSE_REASONS).nullable(),
+    /**
+     * Whether its `session.start` has arrived (since 1.44.0). A session can
+     * exist without it, from a summary or an AFK period sent first.
+     */
+    startReceived: z.boolean().optional(),
   })
   .superRefine((session, ctx) => {
     if ((session.endedAt === null) !== (session.endReason === null)) {
@@ -38,6 +43,12 @@ export const accountSummarySchema = z.strictObject({
   totalXp: nonNegativeInt.nullable(),
   /** The newest session's state. `null` without sessions (since 1.42.0). */
   latestSession: latestSessionSchema.nullable(),
+  /**
+   * When the server last received an event for the account (server clock,
+   * since 1.44.0). With `latestSession` it decides "online": see
+   * `ONLINE_LIMIT_MS` and `isOnline` in `shared/src/sessions.ts`.
+   */
+  lastIngestAt: utcTimestamp.optional(),
 });
 
 export const accountsResponseSchema = z.strictObject({
