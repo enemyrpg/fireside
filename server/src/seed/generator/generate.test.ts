@@ -305,8 +305,14 @@ describe.each([
     const hasArchive = events.some(
       (e) => e.type === 'kc' && normalizeBossName(e.payload.boss) === ARCHIVE,
     );
+    // The seed sends sessions with heartbeats only; `session.summary` follows
+    // once the sessions projection uses it.
     expect(new Set(events.map((e) => e.type))).toEqual(
-      new Set(EVENT_TYPES.filter((type) => hasArchive || type !== 'pb.records')),
+      new Set(
+        EVENT_TYPES.filter(
+          (type) => (hasArchive || type !== 'pb.records') && type !== 'session.summary',
+        ),
+      ),
     );
     expect(stats.sessionsByEnd.logout).toBeGreaterThan(0);
     expect(stats.sessionsByEnd.client_closed).toBeGreaterThan(0);

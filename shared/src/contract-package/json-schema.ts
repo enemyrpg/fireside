@@ -15,6 +15,7 @@ import {
   sessionEndEventSchema,
   sessionHeartbeatEventSchema,
   sessionStartEventSchema,
+  sessionSummaryEventSchema,
   xpSnapshotEventSchema,
   type EventType,
 } from '../schemas/events.js';
@@ -27,6 +28,7 @@ export const EVENT_SCHEMAS_BY_TYPE = {
   'session.start': sessionStartEventSchema,
   'session.heartbeat': sessionHeartbeatEventSchema,
   'session.afk': sessionAfkEventSchema,
+  'session.summary': sessionSummaryEventSchema,
   'session.end': sessionEndEventSchema,
   'xp.snapshot': xpSnapshotEventSchema,
   loot: lootEventSchema,

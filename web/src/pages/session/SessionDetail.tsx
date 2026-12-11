@@ -30,6 +30,8 @@ const END_REASONS: Record<SessionCloseReason, string> = {
   logout: 'ended by logout',
   client_closed: 'client closed',
   hop: 'world hop',
+  plugin_stopped: 'plugin stopped',
+  crashed: 'crashed',
   timeout: 'timed out',
 };
 

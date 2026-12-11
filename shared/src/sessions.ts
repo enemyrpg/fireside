@@ -1,5 +1,13 @@
 // Rules about sessions that the server and the dashboard share.
 
+/**
+ * An account is online while its newest session is open, its `session.start`
+ * has arrived, and the server received something from it less than this
+ * long ago. The plugin syncs at login, at logout and at least every hour, so
+ * the limit is an hour plus a margin.
+ */
+export const ONLINE_LIMIT_MS = 75 * 60_000;
+
 /** A hop is merged with the next session when that starts less than this after the hop. */
 export const HOP_MERGE_MS = 2 * 60_000;
 

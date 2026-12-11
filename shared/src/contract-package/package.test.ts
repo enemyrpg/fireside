@@ -44,6 +44,23 @@ describe('contract package', () => {
     }
   });
 
+  it('marks only session.heartbeat as deprecated, in its own schema and in event.json', () => {
+    const schemaOf = (path: string) =>
+      JSON.parse(entries.find((entry) => entry.path === path)?.data.toString() ?? '{}') as {
+        deprecated?: boolean;
+        oneOf?: { deprecated?: boolean; properties?: { type?: { const?: string } } }[];
+      };
+    for (const type of EVENT_TYPES) {
+      expect(schemaOf(`schema/events/${type}.json`).deprecated === true).toBe(
+        type === 'session.heartbeat',
+      );
+    }
+    const deprecated = (schemaOf('schema/event.json').oneOf ?? [])
+      .filter((branch) => branch.deprecated === true)
+      .map((branch) => branch.properties?.type?.const);
+    expect(deprecated).toEqual(['session.heartbeat']);
+  });
+
   it('includes the fixtures and the license, nothing else', () => {
     expect(paths).toContain('LICENSE');
     expect(paths).toContain('fixtures/events/invalid/loot-player-with-name.json');

@@ -325,6 +325,24 @@ describe('sessions projection', () => {
     expectOrderIndependent([start, heartbeat, afk, end]);
   });
 
+  // `session.start.world` is optional since contract 1.44.0.
+  it('takes the world from the first heartbeat when session.start has none', () => {
+    const f = eventFactory();
+    const start = f.fromFixture('session-start-without-world.json', '19:00');
+    const end = f.sessionEnd('19:10');
+
+    const run = emptyRun();
+    ingestBatch(run, [start, end]);
+    expect(run.failed).toEqual([]);
+    expect(sessionRow(run)).toMatchObject({ startedAt: timeOf('19:00'), world: null });
+
+    const heartbeat = f.heartbeat('19:05', { payload: { world: 301 } });
+    ingestBatch(run, [heartbeat]);
+    expect(sessionRow(run)).toMatchObject({ startedAt: timeOf('19:00'), world: 301 });
+
+    expectOrderIndependent([start, heartbeat, end]);
+  });
+
   it('counts AFK time before the first heartbeat when session.start is missing', () => {
     const f = eventFactory();
     const [row] = sessionsOf(

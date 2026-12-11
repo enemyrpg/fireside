@@ -67,12 +67,18 @@ than what is listed here.
 
 ### Always (sessions)
 
-| Event               | Payload                                                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `session.start`     | Your own display name, account type (normal, ironman, group ironman …), world, plugin version                                                                                              |
-| `session.heartbeat` | Every minute: region ID, world, world types, the world's location and activity from the world list, and whether you are idle (used to count ongoing AFK time before `session.afk` arrives) |
-| `session.afk`       | Start and end of a period you were AFK (no input for the AFK threshold, 5 minutes by default)                                                                                              |
-| `session.end`       | Why it ended: logout, client closed or world hop                                                                                                                                           |
+| Event               | Payload                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session.start`     | Your own display name, account type (normal, ironman, group ironman …), world, plugin version                                                                                                                                                                                        |
+| `session.start` ¹   | Also the world types (members, PvP …), sent once per session. The world may be left out                                                                                                                                                                                              |
+| `session.heartbeat` | Every minute: region ID, world, world types, the world's location and activity from the world list, and whether you are idle (used to count ongoing AFK time before `session.afk` arrives). Deprecated since contract 1.44.0: still sent by plugins before 0.2.0, and still accepted |
+| `session.afk`       | Start and end of a period you were AFK (no input for the AFK threshold, 5 minutes by default)                                                                                                                                                                                        |
+| `session.summary` ¹ | Sent just before `session.end`: when the session started and ended, active and AFK seconds, and whether it was recovered after a crash. No world or location                                                                                                                         |
+| `session.end`       | Why it ended: logout, client closed or world hop                                                                                                                                                                                                                                     |
+| `session.end` ¹     | Also: plugin stopped, or crashed (sent after a restart, for a session that never ended)                                                                                                                                                                                              |
+
+Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
+the plugin from 0.2.0. Plugins before 0.2.0 don't send them.
 
 ### XP
 
@@ -107,7 +113,11 @@ This setting also covers the kill count attached to `loot` and
 | Event                     | Payload                                                                                                                               |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `bank.snapshot`           | Your bank as the game has it (tab sizes, items in order with placeholders, quantity, GE and high alch price), inventory and equipment |
+| `bank.snapshot` ¹         | Inventory and equipment may be left out. Left out means "not sent", which is not the same as empty                                    |
 | `potion_storage.snapshot` | The potions in potion storage, with doses and prices                                                                                  |
+
+Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
+the plugin from 0.2.0. Plugins before 0.2.0 don't send them.
 
 Sent when you close the bank, only if something changed, and at most once
 every 15 minutes per account. The plugin only reads the game's own item

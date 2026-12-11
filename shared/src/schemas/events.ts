@@ -40,10 +40,24 @@ export const sessionStartPayloadSchema = z.strictObject({
   /** The player's own display name. Never used to identify the account. */
   displayName: z.string().min(1),
   accountType: accountTypeName,
-  world: positiveInt,
+  /**
+   * Optional since 1.44.0, so a start without it stays valid. The plugin
+   * still sends it at login and after a hop.
+   */
+  world: positiveInt.optional(),
+  /**
+   * RuneLite `WorldType` names, as in `session.heartbeat` (since 1.44.0).
+   * Empty for a plain F2P world. Left out by older plugins.
+   */
+  worldTypes: z.array(upperName).optional(),
   pluginVersion: semver,
 });
 
+/**
+ * Deprecated since 1.44.0: newer plugins send `session.summary` instead.
+ * It is still accepted at ingest and parsed on rebuild, so stored heartbeats
+ * and older plugins keep working; it is never removed from the parser.
+ */
 export const sessionHeartbeatPayloadSchema = z.strictObject({
   regionId: nonNegativeInt,
   world: positiveInt,
@@ -67,7 +81,37 @@ export const sessionAfkPayloadSchema = z
     path: ['endedAt'],
   });
 
-export const SESSION_END_REASONS = ['logout', 'client_closed', 'hop'] as const;
+/**
+ * A session's totals, sent just before `session.end`. `activeSeconds` plus
+ * `afkSeconds` is the session's length. `recovered` is true when the plugin
+ * rebuilt it after a crash from its local checkpoint. No world or location:
+ * the world is in `session.start`.
+ */
+export const sessionSummaryPayloadSchema = z
+  .strictObject({
+    startedAt: utcTimestamp,
+    endedAt: utcTimestamp,
+    activeSeconds: nonNegativeInt,
+    afkSeconds: nonNegativeInt,
+    recovered: z.boolean(),
+  })
+  .refine((summary) => summary.endedAt >= summary.startedAt, {
+    // Same format and time zone, so string comparison is chronological.
+    error: 'endedAt must not be before startedAt',
+    path: ['endedAt'],
+  });
+
+/**
+ * `plugin_stopped` (the plugin was turned off) and `crashed` (sent after a
+ * restart for a session the client never ended) since 1.44.0.
+ */
+export const SESSION_END_REASONS = [
+  'logout',
+  'client_closed',
+  'hop',
+  'plugin_stopped',
+  'crashed',
+] as const;
 
 export const sessionEndPayloadSchema = z.strictObject({
   reason: z.enum(SESSION_END_REASONS),
@@ -301,13 +345,16 @@ export const equipmentItemSchema = z.strictObject({
  * bank closes and the content changed. `tabSizes` are tabs 1–9; the items
  * after them are the main tab. Tab sizes may not sum to more than the
  * number of items, and each equipment slot appears once.
+ *
+ * `inventory` and `equipment` are optional since 1.44.0. Left out means
+ * "not sent", which is not the same as `[]` (sent, and empty).
  */
 export const bankSnapshotPayloadSchema = z
   .strictObject({
     tabSizes: z.array(nonNegativeInt).length(BANK_TAB_COUNT),
     items: z.array(bankItemSchema).max(MAX_BANK_ITEMS),
-    inventory: z.array(inventoryItemSchema).max(MAX_INVENTORY_ITEMS),
-    equipment: z.array(equipmentItemSchema).max(MAX_EQUIPMENT_ITEMS),
+    inventory: z.array(inventoryItemSchema).max(MAX_INVENTORY_ITEMS).optional(),
+    equipment: z.array(equipmentItemSchema).max(MAX_EQUIPMENT_ITEMS).optional(),
     contentHash,
   })
   .check((ctx) => {
@@ -322,7 +369,7 @@ export const bankSnapshotPayloadSchema = z
       });
     }
     const slots = new Set<string>();
-    equipment.forEach((item, index) => {
+    equipment?.forEach((item, index) => {
       if (slots.has(item.slot)) {
         ctx.issues.push({
           code: 'custom',
@@ -493,11 +540,13 @@ function eventOf<const T extends string, P extends z.ZodType>(type: T, payload: 
 }
 
 export const sessionStartEventSchema = eventOf('session.start', sessionStartPayloadSchema);
+/** Deprecated since 1.44.0 (see `sessionHeartbeatPayloadSchema`), still accepted. */
 export const sessionHeartbeatEventSchema = eventOf(
   'session.heartbeat',
   sessionHeartbeatPayloadSchema,
-);
+).meta({ deprecated: true });
 export const sessionAfkEventSchema = eventOf('session.afk', sessionAfkPayloadSchema);
+export const sessionSummaryEventSchema = eventOf('session.summary', sessionSummaryPayloadSchema);
 export const sessionEndEventSchema = eventOf('session.end', sessionEndPayloadSchema);
 export const xpSnapshotEventSchema = eventOf('xp.snapshot', xpSnapshotPayloadSchema);
 export const lootEventSchema = eventOf('loot', lootPayloadSchema);
@@ -521,6 +570,7 @@ export const eventSchema = z.discriminatedUnion('type', [
   sessionStartEventSchema,
   sessionHeartbeatEventSchema,
   sessionAfkEventSchema,
+  sessionSummaryEventSchema,
   sessionEndEventSchema,
   xpSnapshotEventSchema,
   lootEventSchema,
@@ -538,6 +588,7 @@ export const EVENT_TYPES = [
   'session.start',
   'session.heartbeat',
   'session.afk',
+  'session.summary',
   'session.end',
   'xp.snapshot',
   'loot',
@@ -565,6 +616,7 @@ export type EventOfType<T extends EventType> = Extract<Event, { type: T }>;
 export type SessionStartEvent = z.infer<typeof sessionStartEventSchema>;
 export type SessionHeartbeatEvent = z.infer<typeof sessionHeartbeatEventSchema>;
 export type SessionAfkEvent = z.infer<typeof sessionAfkEventSchema>;
+export type SessionSummaryEvent = z.infer<typeof sessionSummaryEventSchema>;
 export type SessionEndEvent = z.infer<typeof sessionEndEventSchema>;
 export type XpSnapshotEvent = z.infer<typeof xpSnapshotEventSchema>;
 export type LootEvent = z.infer<typeof lootEventSchema>;
@@ -580,6 +632,7 @@ export type PetDropEvent = z.infer<typeof petDropEventSchema>;
 export type SessionStartPayload = z.infer<typeof sessionStartPayloadSchema>;
 export type SessionHeartbeatPayload = z.infer<typeof sessionHeartbeatPayloadSchema>;
 export type SessionAfkPayload = z.infer<typeof sessionAfkPayloadSchema>;
+export type SessionSummaryPayload = z.infer<typeof sessionSummaryPayloadSchema>;
 export type SessionEndPayload = z.infer<typeof sessionEndPayloadSchema>;
 export type SessionEndReason = SessionEndPayload['reason'];
 export type XpSnapshotPayload = z.infer<typeof xpSnapshotPayloadSchema>;

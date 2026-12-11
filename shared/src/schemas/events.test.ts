@@ -78,6 +78,7 @@ describe('envelope', () => {
         'session.end',
         'session.heartbeat',
         'session.start',
+        'session.summary',
         'xp.snapshot',
       ].sort(),
     );
@@ -167,8 +168,28 @@ describe('session.start', () => {
     );
   });
 
-  it('rejects a missing field', () => {
-    rejects(event('session.start', without(valid, 'world')));
+  it.each(['displayName', 'accountType', 'pluginVersion'])('rejects a missing %s', (field) => {
+    rejects(event('session.start', without(valid, field)));
+  });
+
+  // Optional since 1.44.0, so stored starts and future plugins both validate.
+  it('accepts a start without world', () => {
+    accepts(event('session.start', without(valid, 'world')));
+  });
+
+  it('accepts world types, also empty and unknown ones', () => {
+    for (const worldTypes of [['MEMBERS'], [], ['MEMBERS', 'FUTURE_MODE']]) {
+      accepts(event('session.start', { ...valid, worldTypes }));
+    }
+  });
+
+  it.each([
+    [['members'], 'payload.worldTypes.0'],
+    [[''], 'payload.worldTypes.0'],
+    ['MEMBERS', 'payload.worldTypes'],
+    [null, 'payload.worldTypes'],
+  ])('rejects worldTypes = %j', (worldTypes, path) => {
+    expect(issuePaths(event('session.start', { ...valid, worldTypes }))).toContain(path);
   });
 });
 
@@ -253,13 +274,106 @@ describe('session.afk', () => {
   });
 });
 
-describe('session.end', () => {
-  it.each(['logout', 'client_closed', 'hop'])('accepts reason %s', (reason) => {
-    accepts(event('session.end', { reason }));
+describe('session.summary', () => {
+  const valid = {
+    startedAt: '2026-11-08T19:42:13.512Z',
+    endedAt: '2026-11-08T21:05:40.000Z',
+    activeSeconds: 4136,
+    afkSeconds: 870,
+    recovered: false,
+  };
+
+  it('accepts the documented example, also recovered', () => {
+    accepts(event('session.summary', valid));
+    accepts(event('session.summary', { ...valid, recovered: true }));
   });
+
+  it('accepts a zero-length session with zero seconds', () => {
+    const at = '2026-11-08T19:42:13.512Z';
+    accepts(
+      event('session.summary', {
+        ...valid,
+        startedAt: at,
+        endedAt: at,
+        activeSeconds: 0,
+        afkSeconds: 0,
+      }),
+    );
+  });
+
+  it('rejects a summary that ends before it starts', () => {
+    expect(
+      issuePaths(
+        event('session.summary', {
+          ...valid,
+          startedAt: valid.endedAt,
+          endedAt: valid.startedAt,
+        }),
+      ),
+    ).toContain('payload.endedAt');
+  });
+
+  it.each([
+    ['activeSeconds', -1],
+    ['activeSeconds', 1.5],
+    ['afkSeconds', -1],
+    ['afkSeconds', '870'],
+    ['recovered', 'false'],
+    ['startedAt', '2026-11-08T19:42:13Z'],
+  ])('rejects %s = %j', (field, value) => {
+    expect(issuePaths(event('session.summary', { ...valid, [field]: value }))).toContain(
+      `payload.${field}`,
+    );
+  });
+
+  it.each(Object.keys(valid))('rejects a missing %s', (field) => {
+    rejects(event('session.summary', without(valid, field)));
+  });
+
+  it.each([
+    ['world', 420],
+    ['regionId', 12342],
+  ])('rejects an extra %s', (field, value) => {
+    rejects(event('session.summary', { ...valid, [field]: value }));
+  });
+});
+
+describe('session.end', () => {
+  it.each(['logout', 'client_closed', 'hop', 'plugin_stopped', 'crashed'])(
+    'accepts reason %s',
+    (reason) => {
+      accepts(event('session.end', { reason }));
+    },
+  );
 
   it.each(['timeout', 'LOGOUT', ''])('rejects reason %j', (reason) => {
     rejects(event('session.end', { reason }));
+  });
+});
+
+describe('bank.snapshot carried items', () => {
+  const valid = {
+    tabSizes: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    items: coins.map((item) => ({ ...item, placeholder: false })),
+    inventory: coins,
+    equipment: [
+      { slot: 'WEAPON', itemId: 4151, name: 'Abyssal whip', quantity: 1, gePrice: 1, haPrice: 0 },
+    ],
+    contentHash: `sha256:${'3f'.repeat(32)}`,
+  };
+
+  it('accepts both, either or neither', () => {
+    accepts(event('bank.snapshot', valid));
+    accepts(event('bank.snapshot', without(valid, 'inventory')));
+    accepts(event('bank.snapshot', without(valid, 'equipment')));
+    accepts(event('bank.snapshot', without(without(valid, 'inventory'), 'equipment')));
+  });
+
+  it('still rejects a duplicate equipment slot when equipment is sent', () => {
+    const twice = [...valid.equipment, ...valid.equipment];
+    expect(issuePaths(event('bank.snapshot', { ...valid, equipment: twice }))).toContain(
+      'payload.equipment.1.slot',
+    );
   });
 });
 
