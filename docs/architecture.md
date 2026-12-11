@@ -29,6 +29,7 @@ reasons behind the larger choices are in [decisions/](decisions/README.md).
 ```
 RuneLite plugin (Java, fireside-plugin repo)
    │  HTTP to 127.0.0.1, or HTTPS through a Cloudflare Tunnel
+   │  (from plugin 0.2.0, plain HTTP only to this computer)
    │  Authorization: Bearer <API key>
    ▼
 Server (Node.js, TypeScript, Fastify) ── SQLite file (DATA_DIR/fireside.db)
@@ -113,11 +114,16 @@ admin can't see other users' game data in the dashboard.
 
 ## From the plugin to the database
 
-1. The plugin builds events (session start and end, heartbeats, AFK periods,
+1. The plugin builds events (session start, summary and end, AFK periods,
    XP snapshots, loot, kill counts, raid purples, bank, quests and diaries,
-   pets). Each has a UUIDv7 `eventId` that is strictly increasing, also within
-   one millisecond. The plugin writes events to a queue on disk and sends them
-   in batches. What it sends, field by field: [data-collected.md](data-collected.md).
+   pets; plugins before 0.2.0 also heartbeats). Each has a UUIDv7 `eventId`
+   that is strictly increasing, also within one millisecond. The plugin writes
+   events to a queue on disk and sends them in batches. From 0.2.0 it syncs
+   only at login, at logout, on **Sync now**, at the end of a raid with a
+   purple, and otherwise at most every hour
+   ([ADR 0022](decisions/0022-batched-sending-without-heartbeats.md)), so
+   events can arrive up to an hour after they happened. What it sends, field
+   by field, and when: [data-collected.md](data-collected.md#how-often).
 2. `POST /api/v1/ingest` checks the API key (`server/src/auth/ingest-auth.ts`),
    the body size (1 MB) and the batch size (500 events), and the per-key rate
    limit (120 requests a minute).
@@ -275,7 +281,8 @@ A session is what the plugin calls one login: `session.start` to
 
 - **Legacy sessions**, from plugins before 0.2.0: a `session.heartbeat` every
   60 seconds, and no `session.summary`.
-- **Summary sessions**, from plugins on contract 1.44.0: no heartbeats. World
+- **Summary sessions**, from plugins on contract 1.44.0: no heartbeats
+  ([ADR 0022](decisions/0022-batched-sending-without-heartbeats.md)). World
   and world types come once, in `session.start`. Just before `session.end`
   the plugin sends a `session.summary` with the session's start, end, active
   and AFK seconds. After a crash it sends a recovered summary

@@ -448,7 +448,8 @@ database, uploaded by their plugin
   the real icon from `GET /api/v1/items/:itemId/icon` on top once it has
   loaded. The placeholder stays on `404` or an error. The box always has a
   fixed size, so nothing jumps.
-- **The icon hint:** icon uploads are off in the plugin by default. When an
+- **The icon hint:** icon uploads are off in the plugin by default (from
+  plugin 0.2.0). When an
   item icon falls back to its initials and no item icon has loaded since the
   dashboard opened (checked after the icons have had a moment to settle, and
   taken back should one load later), one toast says "Turn on Upload item icons in the plugin to

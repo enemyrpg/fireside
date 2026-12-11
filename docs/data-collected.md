@@ -13,14 +13,15 @@ It is checked against the API contract (the Zod schemas in
 **Contents**
 
 1. [When the plugin sends anything](#when-the-plugin-sends-anything)
-2. [What every request carries](#what-every-request-carries)
-3. [Events, by setting](#events-by-setting)
-4. [Icons](#icons)
-5. [What is never sent](#what-is-never-sent)
-6. [On your own computer](#on-your-own-computer)
-7. [What the server stores, and for how long](#what-the-server-stores-and-for-how-long)
-8. [External services](#external-services)
-9. [Deleting data](#deleting-data)
+2. [How often](#how-often)
+3. [What every request carries](#what-every-request-carries)
+4. [Events, by setting](#events-by-setting)
+5. [Icons](#icons)
+6. [What is never sent](#what-is-never-sent)
+7. [On your own computer](#on-your-own-computer)
+8. [What the server stores, and for how long](#what-the-server-stores-and-for-how-long)
+9. [External services](#external-services)
+10. [Deleting data](#deleting-data)
 
 ## When the plugin sends anything
 
@@ -35,10 +36,46 @@ addresses only, never follows redirects (so the key can't be sent to another
 host), and makes no request to any other host. "Open dashboard" opens the
 same URL in your browser.
 
+**https for a server on another machine.** From plugin 0.2.0, plain `http`
+only works for a server on the same computer (`localhost`, `127.0.0.1` or
+`::1`). For any other address the plugin sends nothing and asks for `https`.
+Older plugins only warn.
+
 Each kind of data below can be turned off under **Data** in the plugin's
 settings, except sessions, which are always sent while sending is on. Bank,
 quests and diaries, and pets are only read on normal worlds (not Leagues,
 Deadman or beta worlds).
+
+## How often
+
+From plugin 0.2.0, the plugin collects events in its queue and sends them
+together, in a **sync**:
+
+- at login (once the connection is checked),
+- at logout,
+- when you press **Sync now** in the plugin's panel,
+- at the end of a raid where a purple dropped (the whole queue), and
+- otherwise at most once every **60 minutes**, counted from the last
+  successful sync.
+
+Nothing else sends: not the size of the queue, and not a change of settings.
+A long backlog is sent in several batches in one sync, and a failed sync is
+retried later with a growing wait. There is no heartbeat and no live
+position: what the dashboard shows is as of the last sync. Why:
+[ADR 0022](decisions/0022-batched-sending-without-heartbeats.md).
+
+| Data                                              | Created                                                | Sent                                          |
+| ------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
+| Session start (with world and world types)        | Login and world hop                                    | At login, else with the next sync             |
+| Session summary and end, AFK periods              | Logout, hop, client closed, plugin stopped; AFK end    | With the next sync (logout always syncs)      |
+| XP and levels                                     | Login, logout, and every 5 minutes if XP changed       | With the next sync                            |
+| Loot, kill counts, PBs, pets, quests and diaries  | When they happen in the game                           | With the next sync                            |
+| Raid purples                                      | End of the raid                                        | At once, with the whole queue                 |
+| Bank, potion storage, inventory and equipment     | Logout, and world hop at most once an hour per account | With the next sync; only if something changed |
+| Item icons (only with **Upload item icons**, off) | New items                                              | Right after a sync                            |
+
+Plugins before 0.2.0 send every 30 seconds or at 50 events, send a heartbeat
+every minute, and send the bank when you close it (at most every 15 minutes).
 
 ## What every request carries
 
@@ -67,15 +104,15 @@ than what is listed here.
 
 ### Always (sessions)
 
-| Event               | Payload                                                                                                                                                                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `session.start`     | Your own display name, account type (normal, ironman, group ironman …), world, plugin version                                                                                                                                                                                        |
-| `session.start` ¹   | Also the world types (members, PvP …), sent once per session. The world may be left out                                                                                                                                                                                              |
-| `session.heartbeat` | Every minute: region ID, world, world types, the world's location and activity from the world list, and whether you are idle (used to count ongoing AFK time before `session.afk` arrives). Deprecated since contract 1.44.0: still sent by plugins before 0.2.0, and still accepted |
-| `session.afk`       | Start and end of a period you were AFK (no input for the AFK threshold, 5 minutes by default)                                                                                                                                                                                        |
-| `session.summary` ¹ | Sent just before `session.end`: when the session started and ended, active and AFK seconds, and whether it was recovered after a crash. No world or location                                                                                                                         |
-| `session.end`       | Why it ended: logout, client closed or world hop                                                                                                                                                                                                                                     |
-| `session.end` ¹     | Also: plugin stopped, or crashed (sent after a restart, for a session that never ended)                                                                                                                                                                                              |
+| Event               | Payload                                                                                                                                                                                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session.start`     | Your own display name, account type (normal, ironman, group ironman …), world, plugin version                                                                                                                                                                                                                   |
+| `session.start` ¹   | Also the world types (members, PvP …), sent once per session. The world may be left out                                                                                                                                                                                                                         |
+| `session.heartbeat` | Only plugins before 0.2.0, every minute: region ID, world, world types, the world's location and activity from the world list, and whether you are idle (used to count ongoing AFK time before `session.afk` arrives). Deprecated since contract 1.44.0: still sent by plugins before 0.2.0, and still accepted |
+| `session.afk`       | Start and end of a period you were AFK (no input for the AFK threshold, 5 minutes by default)                                                                                                                                                                                                                   |
+| `session.summary` ¹ | Sent just before `session.end`: when the session started and ended, active and AFK seconds, and whether it was recovered after a crash. No world or location                                                                                                                                                    |
+| `session.end`       | Why it ended: logout, client closed or world hop                                                                                                                                                                                                                                                                |
+| `session.end` ¹     | Also: plugin stopped, or crashed (sent after a restart, for a session that never ended)                                                                                                                                                                                                                         |
 
 Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
 the plugin from 0.2.0. Plugins before 0.2.0 don't send them.
@@ -119,9 +156,13 @@ This setting also covers the kill count attached to `loot` and
 Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
 the plugin from 0.2.0. Plugins before 0.2.0 don't send them.
 
-Sent when you close the bank, only if something changed, and at most once
-every 15 minutes per account. The plugin only reads the game's own item
-containers and bank tab settings, never the layout of other plugins.
+From plugin 0.2.0: created at logout (also when the client closes or the
+plugin stops), and on a world hop at most once an hour per account (the time
+is remembered across restarts). Only the latest one waits in the queue, and
+only if something changed. Older plugins send it when you close the bank,
+only if something changed, and at most once every 15 minutes per account.
+The plugin only reads the game's own item containers and bank tab settings,
+never the layout of other plugins.
 
 ### Quests and diaries
 
@@ -140,12 +181,17 @@ The text of the message is never sent.
 
 ## Icons
 
-With **Upload item icons** on (the default), the plugin uploads small PNG
+With **Upload item icons** on, the plugin uploads small PNG
 images (at most 64×64) taken from your own RuneLite client, so the dashboard
 can show them: item icons the server doesn't have yet, skill and boss icons,
 and once, about 1,800 collection log icons. They are stored only on your
 server. Fireside's source code, Docker image and seed data contain no game
 images. See [legal.md](legal.md).
+
+From plugin 0.2.0 the setting is **off** by default (also for those who had
+it on), and icons are only uploaded right after a sync. Older plugins have it
+on by default. Without icons the dashboard shows the item's initials, and a
+hint once.
 
 The plugin also calls `GET /api/v1/ingest/verify` to check the connection.
 It sends nothing but the key, and gets back the key's name and the server's
@@ -157,6 +203,9 @@ version and time.
   without a name. A raid purple is only `SELF` or `TEAMMATE`: the name in the
   game's message is only compared with yours and then dropped. The server
   rejects these events if they carry any other field.
+- **Your location in the game** (map region or coordinates). Plugins before
+  0.2.0 send the region in the heartbeat; from 0.2.0 it is never sent. The
+  world is only sent at login and on a hop, in `session.start`.
 - **Chat messages.** The plugin reads a few game messages (kill counts,
   drops, pets) and only sends the values in them, never the text.
 - **Your Jagex password or login.** Fireside never asks for them. A Fireside
@@ -180,21 +229,21 @@ version and time.
 A server you run stores this. On a server someone else runs, its admin
 describes it on `/about` (linked from the login page and the footer).
 
-| Where                                                   | What                                                                                                                                                                                                            | How long                                                                                                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Users                                                   | Username, password hash (argon2id), 2FA secret encrypted with `fireside.key`, hashed recovery codes, when the user was created, last logged in or was disabled, chosen number format                            | Until the user is deleted                                                                                              |
-| Sessions                                                | A hash of the session token, times, the browser's user agent (200 characters). No IP                                                                                                                            | 30 days after last use, at most 90 days. Also deleted on logout, password change and deletion                          |
-| Remembered browsers                                     | A hash of the device token and times. No IP or user agent                                                                                                                                                       | Up to 365 days, at most 20 per user                                                                                    |
-| API keys                                                | The name you gave it, a hash, a short prefix, when it was last used                                                                                                                                             | Revoked keys are kept until the user is deleted                                                                        |
-| Invites                                                 | The admin's label, who created it and who used it                                                                                                                                                               | Kept. When a user is deleted, the invite they came from loses its label and its link to them                           |
-| Audit log                                               | Time, the acting user's ID, the action (logins, password and 2FA changes, invites, reset links, key changes, admin actions) and its target ID. No IP, names or secrets                                          | Kept. When a user is deleted, their own entries about themselves and their keys go; other entries keep only the old ID |
-| Game data (raw events and everything derived from them) | Per OSRS account: account hash, account type, display names and their history, sessions and play time (world, region, AFK), XP, loot, kill counts, PBs, bank and storage, quests, diaries, collection log, pets | Until the user is deleted                                                                                              |
-| Raid split tracker                                      | Nicknames and notes you type yourself for raid drops. Never sent by the plugin                                                                                                                                  | Until you delete them, their drop is gone after a rebuild, or the user is deleted                                      |
-| RuneProfile data                                        | The raw RuneProfile response, only for accounts you turned it on for                                                                                                                                            | Until the user is deleted                                                                                              |
-| Memory (login limits)                                   | IP addresses (IPv6 per /64), usernames typed in failed logins, user IDs                                                                                                                                         | An hour after the last failure, or until restart                                                                       |
-| Memory (2FA step)                                       | User ID and password hash between the password and the code                                                                                                                                                     | 5 minutes, or until restart                                                                                            |
-| Server log                                              | IP addresses only for security events: failed logins (never the username), wrong codes, invalid links, too many attempts, an IP blocked for requests without a valid key                                        | Depends on how the server is run. Docker rotates it (10 MB × 5 files); with systemd the journal's settings decide      |
-| Backups                                                 | Full copies of the database                                                                                                                                                                                     | 7 daily, 4 weekly and 6 monthly by default, and no file older than the longest level (6 months)                        |
+| Where                                                   | What                                                                                                                                                                                                                                          | How long                                                                                                               |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Users                                                   | Username, password hash (argon2id), 2FA secret encrypted with `fireside.key`, hashed recovery codes, when the user was created, last logged in or was disabled, chosen number format                                                          | Until the user is deleted                                                                                              |
+| Sessions                                                | A hash of the session token, times, the browser's user agent (200 characters). No IP                                                                                                                                                          | 30 days after last use, at most 90 days. Also deleted on logout, password change and deletion                          |
+| Remembered browsers                                     | A hash of the device token and times. No IP or user agent                                                                                                                                                                                     | Up to 365 days, at most 20 per user                                                                                    |
+| API keys                                                | The name you gave it, a hash, a short prefix, when it was last used                                                                                                                                                                           | Revoked keys are kept until the user is deleted                                                                        |
+| Invites                                                 | The admin's label, who created it and who used it                                                                                                                                                                                             | Kept. When a user is deleted, the invite they came from loses its label and its link to them                           |
+| Audit log                                               | Time, the acting user's ID, the action (logins, password and 2FA changes, invites, reset links, key changes, admin actions) and its target ID. No IP, names or secrets                                                                        | Kept. When a user is deleted, their own entries about themselves and their keys go; other entries keep only the old ID |
+| Game data (raw events and everything derived from them) | Per OSRS account: account hash, account type, display names and their history, sessions and play time (world, AFK, and region from plugins before 0.2.0), XP, loot, kill counts, PBs, bank and storage, quests, diaries, collection log, pets | Until the user is deleted                                                                                              |
+| Raid split tracker                                      | Nicknames and notes you type yourself for raid drops. Never sent by the plugin                                                                                                                                                                | Until you delete them, their drop is gone after a rebuild, or the user is deleted                                      |
+| RuneProfile data                                        | The raw RuneProfile response, only for accounts you turned it on for                                                                                                                                                                          | Until the user is deleted                                                                                              |
+| Memory (login limits)                                   | IP addresses (IPv6 per /64), usernames typed in failed logins, user IDs                                                                                                                                                                       | An hour after the last failure, or until restart                                                                       |
+| Memory (2FA step)                                       | User ID and password hash between the password and the code                                                                                                                                                                                   | 5 minutes, or until restart                                                                                            |
+| Server log                                              | IP addresses only for security events: failed logins (never the username), wrong codes, invalid links, too many attempts, an IP blocked for requests without a valid key                                                                      | Depends on how the server is run. Docker rotates it (10 MB × 5 files); with systemd the journal's settings decide      |
+| Backups                                                 | Full copies of the database                                                                                                                                                                                                                   | 7 daily, 4 weekly and 6 monthly by default, and no file older than the longest level (6 months)                        |
 
 The database has no column for IP addresses. Item icons, prices and server
 settings hold no personal data. Users are separate: nobody sees another

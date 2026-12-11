@@ -442,8 +442,9 @@ app ([Installing on a phone](self-hosting.md#installing-on-a-phone)).
 Each person's data is separate: they see only their own accounts, and you see
 only yours.
 
-**Always `https://`.** The plugin warns when the URL is plain `http://` to
-another machine, because the API key would travel unencrypted. Behind the
+**Always `https://`.** From plugin 0.2.0, the plugin sends nothing when the
+URL is plain `http://` to another machine, because the API key and your data
+would travel unencrypted (older plugins only warn). Behind the
 tunnel it wouldn't work anyway: Cloudflare redirects http to https (Always
 Use HTTPS), and the plugin doesn't follow redirects, so its key is never sent
 anywhere else.

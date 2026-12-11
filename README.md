@@ -83,7 +83,8 @@ Docker, every setting, backups and upgrades are in
    [fireside-plugin](https://github.com/enemyrpg/fireside-plugin).
 2. In the plugin's settings, set **Server URL** to the server's address
    without `/api/v1`: `http://127.0.0.1:3100` for a server on the same
-   computer, or the address you were given.
+   computer, or the `https://` address you were given. From plugin 0.2.0,
+   plain `http` to another computer is refused.
 3. Paste your **API key** and turn on **Send data**. Nothing is sent before
    that.
 4. The plugin's side panel shows the connection: **Connected**, retrying, or
