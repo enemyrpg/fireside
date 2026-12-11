@@ -413,7 +413,21 @@ export function moversForTab(
 
 // --- Net worth ----------------------------------------------------------------
 
-export interface NetWorth {
+/** How old the carried items in a value are, as the API gives it. */
+export interface CarriedState {
+  /** When the oldest inventory or equipment counted was sent; `null` when none are. */
+  carriedAt: string | null;
+  /** Some inventory or equipment was never sent: left out, not counted as 0. */
+  carriedUnknown: boolean;
+  /**
+   * Some inventory or equipment counted is older than its own account's bank.
+   * Per account: comparing `carriedAt` with a newer bank or potion storage of
+   * another account (or the scope's `updatedAt`) would be wrong.
+   */
+  carriedForward: boolean;
+}
+
+export interface NetWorth extends CarriedState {
   /** Bank + potion storage + carried. */
   total: number;
   bank: number;
@@ -426,13 +440,56 @@ export interface NetWorth {
 
 const sumOf = (...values: number[]) => values.reduce(addCapped, 0);
 
+/** Oldest of two times, `null` counting as none. */
+const oldest = (a: string | null, b: string | null) =>
+  a === null ? b : b === null ? a : a < b ? a : b;
+
+/** Inventory and equipment of one bank (each may come from an older snapshot, or be unknown). */
+function carriedOf(bank: Pick<AccountBank, 'takenAt' | 'inventory' | 'equipment'>): CarriedState {
+  const times = [bank.inventory.takenAt, bank.equipment.takenAt];
+  return {
+    carriedAt: times.reduce<string | null>(oldest, null),
+    carriedUnknown: times.includes(null),
+    carriedForward: times.some((at) => at !== null && at < bank.takenAt),
+  };
+}
+
+/**
+ * What to show for carried items: `notSent` when none are counted because
+ * none were ever sent (show "Not sent", never 0), `asOf` when some are older
+ * than their account's bank (carried forward), and `partly` when some are
+ * counted but others were never sent.
+ */
+export function carriedStatus({ carriedAt, carriedUnknown, carriedForward }: CarriedState): {
+  notSent: boolean;
+  asOf: string | null;
+  partly: boolean;
+} {
+  return {
+    notSent: carriedUnknown && carriedAt === null,
+    asOf: carriedForward ? carriedAt : null,
+    partly: carriedUnknown && carriedAt !== null,
+  };
+}
+
+/** The carried state of `bank/summary` or a `bank/history` day. */
+export const carriedStateOf = (value: {
+  carriedItemsAt: string | null;
+  carriedItemsUnknown: boolean;
+  carriedItemsCarriedForward: boolean;
+}): CarriedState => ({
+  carriedAt: value.carriedItemsAt,
+  carriedUnknown: value.carriedItemsUnknown,
+  carriedForward: value.carriedItemsCarriedForward,
+});
+
 /**
  * Net worth of one account from its latest bank and potion storage. Either
  * may be missing. The bank is the value of its slots without fillers
  * (`slotsValue`), so it always equals the sum of the tabs on the page.
  */
 export function netWorth(
-  bank: Pick<AccountBank, 'items' | 'inventory' | 'equipment'> | undefined,
+  bank: Pick<AccountBank, 'takenAt' | 'items' | 'inventory' | 'equipment'> | undefined,
   potions: Pick<AccountPotionStorage, 'totals'> | undefined,
   mode: ValueMode,
 ): NetWorth {
@@ -448,11 +505,13 @@ export function netWorth(
     inventory,
     equipment,
     carried,
+    ...(bank ? carriedOf(bank) : { carriedAt: null, carriedUnknown: false, carriedForward: false }),
   };
 }
 
 /** Sum of several accounts' net worth. */
 export function sumNetWorth(parts: readonly NetWorth[]): NetWorth {
+  const values = ['total', 'bank', 'potionStorage', 'inventory', 'equipment', 'carried'] as const;
   const zero: NetWorth = {
     total: 0,
     bank: 0,
@@ -460,16 +519,20 @@ export function sumNetWorth(parts: readonly NetWorth[]): NetWorth {
     inventory: 0,
     equipment: 0,
     carried: 0,
+    carriedAt: null,
+    carriedUnknown: false,
+    carriedForward: false,
   };
   return parts.reduce<NetWorth>((sum, part) => {
-    for (const key of Object.keys(zero) as (keyof NetWorth)[]) {
-      sum[key] = addCapped(sum[key], part[key]);
-    }
+    for (const key of values) sum[key] = addCapped(sum[key], part[key]);
+    sum.carriedAt = oldest(sum.carriedAt, part.carriedAt);
+    sum.carriedUnknown ||= part.carriedUnknown;
+    sum.carriedForward ||= part.carriedForward;
     return sum;
   }, zero);
 }
 
-export interface HistoryPoint {
+export interface HistoryPoint extends CarriedState {
   /** Local date (`2026-11-09`). */
   date: string;
   /** Net worth: bank + potion storage + carried. */
@@ -496,6 +559,7 @@ export function historyPoints(days: readonly BankHistoryDay[], mode: ValueMode):
       potionStorage,
       carried,
       cash: day.cashValue,
+      ...carriedStateOf(day),
     };
   });
 }

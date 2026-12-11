@@ -4,13 +4,14 @@ import { Link } from 'react-router';
 import { useBankHistory, useBankSummary, useHasBankData, useRefreshStalePrices } from '@/api/hooks';
 import { Card, CardHeader } from '@/components/Card';
 import { LazySparkline, SparklineSkeleton } from '@/components/LazySparkline';
+import { NotSent } from '@/components/NotSent';
 import { ErrorState, TextSkeleton } from '@/components/states';
 import { TooltipRow } from '@/components/TooltipRow';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatAxisDate, formatCompact, formatGp, formatGpExact } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import { useLocalToday } from '@/hooks/useLocalToday';
-import { bankHref, historyPoints } from '@/lib/bank';
+import { bankHref, carriedStateOf, carriedStatus, historyPoints } from '@/lib/bank';
 import { lastDaysRange } from '@/lib/time';
 
 /** Days in the sparkline. */
@@ -58,6 +59,11 @@ export function NetWorthCard({ scope, live }: { scope: AccountScope; live: boole
   }
   const updatedAt = data.updatedAt;
   if (updatedAt === null) return null;
+  // Inventory and equipment are optional in a bank snapshot: the last ones sent
+  // count, and ones never sent are unknown ("Not sent", never 0).
+  // "As of" only when an account's lists are older than its own bank, as the
+  // server works out per account (`updatedAt` may be another account's).
+  const carried = carriedStatus(carriedStateOf(data));
   const points = historyPoints(history.data?.days ?? [], 'ge');
   const first = points[0];
   const last = points.at(-1);
@@ -84,8 +90,24 @@ export function NetWorthCard({ scope, live }: { scope: AccountScope; live: boole
               label="Potion storage"
               value={formatGpExact(data.potionStorageGeValue)}
             />
-            <TooltipRow strong label="Inventory" value={formatGpExact(data.inventoryGeValue)} />
-            <TooltipRow strong label="Equipment" value={formatGpExact(data.equipmentGeValue)} />
+            <TooltipRow
+              strong
+              label="Inventory"
+              value={carried.notSent ? <NotSent /> : formatGpExact(data.inventoryGeValue)}
+            />
+            <TooltipRow
+              strong
+              label="Equipment"
+              value={carried.notSent ? <NotSent /> : formatGpExact(data.equipmentGeValue)}
+            />
+            {carried.asOf !== null && (
+              <div className="text-text-3">
+                Inventory and equipment as of {format.date(carried.asOf)}
+              </div>
+            )}
+            {carried.partly && (
+              <div className="text-text-3">Some inventory or equipment was not sent</div>
+            )}
             {data.prices.fetchedAt !== null && (
               <div className="text-text-3">
                 Current GE prices · fetched {format.relative(data.prices.fetchedAt)}

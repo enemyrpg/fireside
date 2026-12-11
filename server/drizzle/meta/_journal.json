@@ -218,6 +218,13 @@
       "when": 1797005733025,
       "tag": "0030_session_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1797009822086,
+      "tag": "0031_bank_optional_carried",
+      "breakpoints": true
     }
   ]
 }

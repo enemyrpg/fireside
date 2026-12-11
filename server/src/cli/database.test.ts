@@ -174,7 +174,7 @@ describe('CLI and the instance lock', () => {
       expect.arrayContaining([
         expect.stringMatching(/^Backup before migrating: /),
         expect.stringMatching(
-          /^Recomputed sessions, kc, raid-special-loot after a rule change in \d+ ms\.$/,
+          /^Recomputed sessions, kc, bank, raid-special-loot after a rule change in \d+ ms\.$/,
         ),
       ]),
     );

@@ -110,11 +110,11 @@ This setting also covers the kill count attached to `loot` and
 
 ### Bank
 
-| Event                     | Payload                                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `bank.snapshot`           | Your bank as the game has it (tab sizes, items in order with placeholders, quantity, GE and high alch price), inventory and equipment |
-| `bank.snapshot` ¹         | Inventory and equipment may be left out. Left out means "not sent", which is not the same as empty                                    |
-| `potion_storage.snapshot` | The potions in potion storage, with doses and prices                                                                                  |
+| Event                     | Payload                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bank.snapshot`           | Your bank as the game has it (tab sizes, items in order with placeholders, quantity, GE and high alch price), inventory and equipment                                 |
+| `bank.snapshot` ¹         | Inventory and equipment may be left out. Left out means "not sent", which is not the same as empty. The server then keeps showing the last ones sent, with their date |
+| `potion_storage.snapshot` | The potions in potion storage, with doses and prices                                                                                                                  |
 
 Rows marked ¹ are accepted by the server from contract 1.44.0 and sent by
 the plugin from 0.2.0. Plugins before 0.2.0 don't send them.

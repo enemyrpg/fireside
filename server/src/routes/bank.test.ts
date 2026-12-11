@@ -225,6 +225,9 @@ describe('GET …/bank/summary', () => {
       equipmentGeValue: 1_549_500,
       geValue: 41_691_210 + 984_876 + 235_400 + 1_549_500,
       cashValue: 16_825_000,
+      carriedItemsAt: '2026-11-08T19:00:00.000Z',
+      carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: '2026-11-08T19:05:00.000Z',
       prices: { source: 'SNAPSHOT', fetchedAt: null },
     });
@@ -250,6 +253,128 @@ describe('GET …/bank/summary', () => {
     expect(summary.cashValue).toBe(3250);
   });
 
+  it('carries the last inventory and equipment sent forward, with their time', async () => {
+    const f = eventFactory();
+    const inventory = [{ itemId: 995, name: 'Coins', quantity: 250, gePrice: 1, haPrice: 1 }];
+    const equipment = [
+      { slot: 'WEAPON', itemId: 4151, name: 'Whip', quantity: 1, gePrice: 1000, haPrice: 7 },
+    ];
+    start([
+      f.bankSnapshot('17:00', { payload: { items: [coins(5)], inventory, equipment } }),
+      f.bankSnapshot('19:00', {
+        payload: { items: [coins(100)], inventory: undefined, equipment: undefined },
+      }),
+    ]);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      bankGeValue: 100,
+      inventoryGeValue: 250,
+      equipmentGeValue: 1000,
+      geValue: 1350,
+      // The bank's coins now and the inventory's last sent.
+      cashValue: 350,
+      carriedItemsAt: '2026-11-08T17:00:00.000Z',
+      carriedItemsUnknown: false,
+      carriedItemsCarriedForward: true,
+      updatedAt: '2026-11-08T19:00:00.000Z',
+    });
+    const bank = await get(api('all', 'bank'), bankResponseSchema);
+    expect(bank.banks[0]?.totals.cashValue).toBe(350);
+    expect(bank.banks[0]?.inventory).toMatchObject({
+      takenAt: '2026-11-08T17:00:00.000Z',
+      geValue: 250,
+    });
+  });
+
+  it('is not carried forward when potion storage is saved after the bank', async () => {
+    const f = eventFactory();
+    start([f.bankSnapshot('18:00', { payload: { items: [coins(5)] } }), f.potionStorage('19:00')]);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-08T18:00:00.000Z',
+      carriedItemsCarriedForward: false,
+      updatedAt: '2026-11-08T19:00:00.000Z',
+    });
+  });
+
+  it('is carried forward per account, not by comparing accounts that bank on different days', async () => {
+    const f = eventFactory();
+    const banks = [
+      f.bankSnapshot('2026-11-05T12:00:00.000Z', { payload: { items: [coins(5)] } }),
+      f.bankSnapshot('2026-11-08T12:00:00.000Z', {
+        accountHash: HASH_B,
+        payload: { items: [coins(10)] },
+      }),
+    ];
+    start(banks);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-05T12:00:00.000Z',
+      carriedItemsCarriedForward: false,
+      updatedAt: '2026-11-08T12:00:00.000Z',
+    });
+    const forward = async () =>
+      (
+        await get(
+          `${api('all', 'bank/history')}?from=2026-11-04T23:00:00.000Z&to=2026-11-08T23:00:00.000Z`,
+          bankHistoryResponseSchema,
+        )
+      ).days.map((day) => day.carriedItemsCarriedForward);
+    const days = await forward();
+    expect(days).toEqual([false, false, false, false]);
+
+    // B's next bank leaves them out: now B's are carried forward.
+    await app?.close();
+    start([
+      ...banks,
+      f.bankSnapshot('2026-11-08T13:00:00.000Z', {
+        accountHash: HASH_B,
+        payload: { items: [coins(20)], inventory: undefined, equipment: undefined },
+      }),
+    ]);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-05T12:00:00.000Z',
+      carriedItemsCarriedForward: true,
+    });
+    expect(
+      await get(api(idOf(TEST_ACCOUNT_HASH), 'bank/summary'), bankSummaryResponseSchema),
+    ).toMatchObject({ carriedItemsCarriedForward: false });
+    expect(await forward()).toEqual([false, false, false, true]);
+  });
+
+  it('leaves inventory and equipment never sent out, as unknown', async () => {
+    const f = eventFactory();
+    const equipment = [
+      { slot: 'WEAPON', itemId: 4151, name: 'Whip', quantity: 1, gePrice: 1000, haPrice: 7 },
+    ];
+    start([
+      // Equipment only, so the inventory is unknown.
+      f.bankSnapshot('18:00', { payload: { items: [coins(5)], inventory: undefined, equipment } }),
+      f.bankSnapshot('19:00', {
+        accountHash: HASH_B,
+        payload: { items: [coins(10)], inventory: [], equipment: [] },
+      }),
+    ]);
+    expect(
+      await get(api(idOf(TEST_ACCOUNT_HASH), 'bank/summary'), bankSummaryResponseSchema),
+    ).toMatchObject({
+      inventoryGeValue: 0,
+      equipmentGeValue: 1000,
+      geValue: 1005,
+      cashValue: 5,
+      carriedItemsAt: '2026-11-08T18:00:00.000Z',
+      carriedItemsUnknown: true,
+    });
+    expect(await get(api(idOf(HASH_B), 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-08T19:00:00.000Z',
+      carriedItemsUnknown: false,
+    });
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      geValue: 1015,
+      carriedItemsAt: '2026-11-08T18:00:00.000Z',
+      carriedItemsUnknown: true,
+    });
+    const bank = await get(api(idOf(TEST_ACCOUNT_HASH), 'bank'), bankResponseSchema);
+    expect(bank.banks[0]?.inventory).toEqual({ takenAt: null, geValue: 0, haValue: 0, items: [] });
+  });
+
   it('is zero with updatedAt null without data', async () => {
     const f = eventFactory();
     start([f.sessionStart('19:00')]);
@@ -260,6 +385,9 @@ describe('GET …/bank/summary', () => {
       inventoryGeValue: 0,
       equipmentGeValue: 0,
       cashValue: 0,
+      carriedItemsAt: null,
+      carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: null,
       prices: { source: 'SNAPSHOT', fetchedAt: null },
     });
@@ -308,6 +436,54 @@ describe('GET …/bank/history', () => {
       ['2026-03-30', '2026-03-29T22:00:00.000Z', 2],
       ['2026-03-31', '2026-03-30T22:00:00.000Z', 2],
     ]);
+  });
+
+  it('carries inventory and equipment forward over banks without them, in a mix over time', async () => {
+    const f = eventFactory();
+    const inventory = (quantity: number) => [
+      { itemId: 995, name: 'Coins', quantity, gePrice: 1, haPrice: 1 },
+    ];
+    const equipment = [
+      { slot: 'HEAD', itemId: 1, name: 'Hat', quantity: 1, gePrice: 50, haPrice: 20 },
+    ];
+    const notSent = { inventory: undefined, equipment: undefined };
+    start([
+      // 2 Nov: never sent yet, so unknown.
+      f.bankSnapshot('2026-11-02T12:00:00.000Z', { payload: { items: [coins(1)], ...notSent } }),
+      // 3 Nov: sent.
+      f.bankSnapshot('2026-11-03T12:00:00.000Z', {
+        payload: { items: [coins(2)], inventory: inventory(10), equipment },
+      }),
+      // 4 Nov: left out again, so 3 Nov's are carried forward.
+      f.bankSnapshot('2026-11-04T12:00:00.000Z', { payload: { items: [coins(3)], ...notSent } }),
+      // 5 Nov: sent again, the equipment now empty.
+      f.bankSnapshot('2026-11-05T12:00:00.000Z', {
+        payload: { items: [coins(4)], inventory: inventory(20), equipment: [] },
+      }),
+    ]);
+    const body = await history('all', '2026-11-01T23:00:00.000Z', '2026-11-05T23:00:00.000Z');
+    expect(
+      body.days.map((day) => [
+        day.date,
+        day.bankGeValue,
+        day.inventoryGeValue,
+        day.equipmentGeValue,
+        day.equipmentHaValue,
+        day.cashValue,
+        day.geValue,
+        day.carriedItemsAt,
+        day.carriedItemsUnknown,
+        day.carriedItemsCarriedForward,
+      ]),
+    ).toEqual([
+      ['2026-11-02', 1, 0, 0, 0, 1, 1, null, true, false],
+      ['2026-11-03', 2, 10, 50, 20, 12, 62, '2026-11-03T12:00:00.000Z', false, false],
+      ['2026-11-04', 3, 10, 50, 20, 13, 63, '2026-11-03T12:00:00.000Z', false, true],
+      ['2026-11-05', 4, 20, 0, 0, 24, 24, '2026-11-05T12:00:00.000Z', false, false],
+    ]);
+    // A range that starts after the last snapshot that sent them still has them.
+    const later = await history('all', '2026-11-03T23:00:00.000Z', '2026-11-04T23:00:00.000Z');
+    expect(later.days).toEqual([body.days[2]]);
   });
 
   it('sums each account carried forward for all, and potion storage separately', async () => {
@@ -447,21 +623,26 @@ describe('current GE prices', () => {
     hours(END, 24, trades);
   }
 
-  const events = () => {
+  /**
+   * With `thenNotSent`, a later bank (19:10) with the same items leaves
+   * inventory and equipment out: the 19:00 ones are carried forward.
+   */
+  const events = ({ thenNotSent = false } = {}) => {
     const f = eventFactory();
+    // 4151: both sides. 11832: only a low. 4152: no row (as a noted or
+    // untradeable item). 995/13204: cash, never repriced.
+    const items = [
+      item(4151, 2, 1_000_000, 72_000),
+      item(11832, 1, 30_000_000, 100),
+      item(4152, 5, 400, 3),
+      coins(500),
+      platinum(2),
+      item(1755, 0, 50),
+    ];
     return [
       f.bankSnapshot('19:00', {
         payload: {
-          // 4151: both sides. 11832: only a low. 4152: no row (as a noted or
-          // untradeable item). 995/13204: cash, never repriced.
-          items: [
-            item(4151, 2, 1_000_000, 72_000),
-            item(11832, 1, 30_000_000, 100),
-            item(4152, 5, 400, 3),
-            coins(500),
-            platinum(2),
-            item(1755, 0, 50),
-          ],
+          items,
           inventory: [
             { itemId: 4151, name: 'Item 4151', quantity: 1, gePrice: 1_000_000, haPrice: 72_000 },
             { itemId: 995, name: 'Coins', quantity: 250, gePrice: 1, haPrice: 1 },
@@ -479,6 +660,13 @@ describe('current GE prices', () => {
         },
       }),
       f.fromFixture('potion-storage-snapshot.json', '19:05'),
+      ...(thenNotSent
+        ? [
+            f.bankSnapshot('19:10', {
+              payload: { items, inventory: undefined, equipment: undefined },
+            }),
+          ]
+        : []),
     ];
   };
 
@@ -548,9 +736,40 @@ describe('current GE prices', () => {
       equipmentGeValue: 28_000_000,
       geValue: bank.totals.geValue + potions.totals.geValue + 1_150_250 + 28_000_000,
       cashValue: 2_750,
+      carriedItemsAt: '2026-11-08T19:00:00.000Z',
+      carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: '2026-11-08T19:05:00.000Z',
       prices: CURRENT,
     });
+  });
+
+  it('carries inventory and equipment forward at current prices, in bank, summary and movers', async () => {
+    start(events(), NOW, PRICES_ON);
+    history();
+    const sent = {
+      bank: await get(api('all', 'bank'), bankResponseSchema),
+      summary: await get(api('all', 'bank/summary'), bankSummaryResponseSchema),
+      movers: await get(api('all', 'bank/price-movers'), priceMoversResponseSchema),
+    };
+    await app?.close();
+    start(events({ thenNotSent: true }), NOW, PRICES_ON);
+    history();
+    const bank = await get(api('all', 'bank'), bankResponseSchema);
+    const [account] = bank.banks;
+    expect(account?.takenAt).toBe('2026-11-08T19:10:00.000Z');
+    expect(account?.inventory).toEqual(sent.bank.banks[0]?.inventory);
+    expect(account?.equipment).toEqual(sent.bank.banks[0]?.equipment);
+    expect(account?.inventory.takenAt).toBe('2026-11-08T19:00:00.000Z');
+    expect(bank.totals).toEqual(sent.bank.totals);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toEqual({
+      ...sent.summary,
+      carriedItemsCarriedForward: true,
+      updatedAt: '2026-11-08T19:10:00.000Z',
+    });
+    expect(await get(api('all', 'bank/price-movers'), priceMoversResponseSchema)).toEqual(
+      sent.movers,
+    );
   });
 
   it('keeps snapshot prices in the history', async () => {

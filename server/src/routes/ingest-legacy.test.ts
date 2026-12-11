@@ -6,7 +6,7 @@ import { buildApp } from '../app.js';
 import { createApiKey } from '../auth/api-keys.js';
 import { EXIT_OK, runCli } from '../cli/run.js';
 import type { Database } from '../db/index.js';
-import { events as eventsTable, sessions } from '../db/schema.js';
+import { bankSnapshots, events as eventsTable, sessions } from '../db/schema.js';
 import { failedEvents } from '../projections/index.js';
 import {
   emptyRun,
@@ -24,7 +24,6 @@ import { testConfig, testDatabase, UNUSED_BACKUPS, TEST_OWNER } from '../test-ut
 
 const S1 = sessionIdOf(1);
 const S2 = sessionIdOf(2);
-const NOT_SENT = 'carried items not sent: not projected by this server version';
 
 let open: FastifyInstance[] = [];
 afterEach(async () => {
@@ -171,7 +170,7 @@ describe('events new in contract 1.44.0', () => {
     }
   });
 
-  it('keeps a bank snapshot without carried items raw, and fails its projection until supported', async () => {
+  it('projects a bank snapshot without carried items, leaving them unknown', async () => {
     const f = eventFactory();
     const bank = f.fromFixture('bank-snapshot-without-carried-items.json', '19:08');
     const h = setup();
@@ -186,18 +185,43 @@ describe('events new in contract 1.44.0', () => {
     expect(payload).not.toHaveProperty('inventory');
     expect(payload).not.toHaveProperty('equipment');
 
-    const expectFailedBank = () => {
-      const failed = failedEvents(h.database.db);
-      expect(failed.map(({ eventId, type }) => ({ eventId, type }))).toEqual([
-        { eventId: bank.eventId, type: 'bank.snapshot' },
-      ]);
-      expect(failed[0]?.error).toContain(NOT_SENT);
+    const expectProjected = () => {
+      expect(failedEvents(h.database.db)).toEqual([]);
+      expect(
+        h.database.db
+          .select({
+            inventoryGe: bankSnapshots.inventoryGe,
+            equipmentGe: bankSnapshots.equipmentGe,
+            inventoryCash: bankSnapshots.inventoryCash,
+          })
+          .from(bankSnapshots)
+          .all(),
+      ).toEqual([{ inventoryGe: null, equipmentGe: null, inventoryCash: null }]);
     };
-    expectFailedBank();
-    // Still failing, so `reprocess` reports it and exits with an error.
+    expectProjected();
+    const rebuilt = await cli(h.database, 'rebuild');
+    expect(rebuilt.code).toBe(EXIT_OK);
+    expectProjected();
+  });
+
+  it('projects a bank snapshot without carried items that an older server failed', async () => {
+    const f = eventFactory();
+    const bank = f.fromFixture('bank-snapshot-without-carried-items.json', '19:08');
+    const run = emptyRun();
+    storeOnly(run, [bank]);
+    // As left by a server that could not store "not sent" yet.
+    run.database.db
+      .update(eventsTable)
+      .set({
+        projectionError: 'bank: carried items not sent: not projected by this server version',
+      })
+      .where(eq(eventsTable.eventId, bank.eventId))
+      .run();
+    const h = setup(run.database);
+    expect(failedEvents(h.database.db)).toHaveLength(1);
     const retried = await cli(h.database, 'reprocess');
-    expect(retried.code).not.toBe(EXIT_OK);
-    expect(retried.out).toContain(NOT_SENT);
-    expectFailedBank();
+    expect(retried.code).toBe(EXIT_OK);
+    expect(failedEvents(h.database.db)).toEqual([]);
+    expect(h.database.db.select().from(bankSnapshots).all()).toHaveLength(1);
   });
 });

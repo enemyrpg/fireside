@@ -1,0 +1,16 @@
+{
+  "geValue": 1483077100,
+  "bankGeValue": 1480550000,
+  "potionStorageGeValue": 977600,
+  "inventoryGeValue": 0,
+  "equipmentGeValue": 1549500,
+  "cashValue": 16825000,
+  "carriedItemsAt": "2026-11-01T18:03:44.120Z",
+  "carriedItemsUnknown": true,
+  "carriedItemsCarriedForward": true,
+  "updatedAt": "2026-11-08T19:42:13.512Z",
+  "prices": {
+    "source": "SNAPSHOT",
+    "fetchedAt": null
+  }
+}

@@ -5,6 +5,9 @@
   "inventoryGeValue": 235400,
   "equipmentGeValue": 1549500,
   "cashValue": 16825000,
+  "carriedItemsAt": null,
+  "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false,
   "updatedAt": null,
   "prices": {
     "source": "SNAPSHOT",

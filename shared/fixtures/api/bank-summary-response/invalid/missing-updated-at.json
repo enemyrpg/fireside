@@ -8,5 +8,8 @@
   "prices": {
     "source": "SNAPSHOT",
     "fetchedAt": null
-  }
+  },
+  "carriedItemsAt": null,
+  "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false
 }

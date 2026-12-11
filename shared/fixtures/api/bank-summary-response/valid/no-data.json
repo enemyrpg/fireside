@@ -5,6 +5,9 @@
   "inventoryGeValue": 0,
   "equipmentGeValue": 0,
   "cashValue": 0,
+  "carriedItemsAt": null,
+  "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false,
   "updatedAt": null,
   "prices": {
     "source": "SNAPSHOT",
