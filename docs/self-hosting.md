@@ -752,6 +752,12 @@ catch-up, and 7 d and 30 d after 7 and 30 days, as on a new instance.
 By default the dashboard and the plugin only work on the machine the server
 runs on.
 
+**The plugin needs https for a server on another machine.** From plugin
+0.2.0 it sends nothing over plain `http` except to `localhost`, `127.0.0.1`
+or `::1`, so a RuneLite on another computer must reach the server at an
+`https://` address. Older plugins only warn. The way to get one is the
+tunnel below.
+
 **Cloudflare Tunnel** is the supported way to reach the dashboard from
 outside: from your phone, or for friends whose plugins send data to your
 server. `cloudflared` on the same machine connects out to Cloudflare, so no
@@ -766,9 +772,17 @@ with its own `Host` and `X-Forwarded-*` and `Tailscale-*` headers, which the
 dashboard refuses (`403`). The plugin's ingest isn't behind that check, so a
 plugin can send data through `tailscale serve`, but every request then comes
 from `127.0.0.1` as far as the server knows, so the limit for requests
-without a valid key is shared by all of them. Don't set `HOST` to a Tailscale
-address either: that makes the server listen beyond loopback, which the
-dashboard refuses anyway.
+without a valid key is shared by all of them. From plugin 0.2.0 that only
+works with `tailscale serve` over https (a `*.ts.net` address): the plugin
+refuses `http://100.x.x.x` like any other plain http to another machine.
+Don't set `HOST` to a Tailscale address either: that makes the server listen
+beyond loopback, which the dashboard refuses anyway.
+
+**A reverse proxy such as Caddy is not supported.** It needs open ports on
+the machine or router, which
+[ADR 0012](decisions/0012-remote-access-through-cloudflare-tunnel.md) rules
+out, and the server trusts no proxy but the tunnel (`TRUSTED_PROXY` only
+takes `cloudflare`), so client IPs in the limits and logs would be wrong.
 
 ## Installing on a phone
 
