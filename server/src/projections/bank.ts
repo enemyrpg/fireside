@@ -79,6 +79,13 @@ function replacedIfLatest(tx: Queryable, table: SnapshotTable, accountId: number
 function applyBank(tx: Queryable, event: Stored<BankSnapshotEvent>): void {
   const accountId = accountIdOf(tx, event);
   const { tabSizes, items, inventory, equipment, contentHash } = event.payload;
+  // Carried items may be left out ("not sent", since contract 1.44.0). Counting
+  // them as empty would store a wrong net worth, so the event fails here and
+  // stays in `events`: `pnpm cli reprocess` projects it once the bank tables
+  // can store "not sent".
+  if (inventory === undefined || equipment === undefined) {
+    throw new Error('carried items not sent: not projected by this server version');
+  }
   const bank = totals(items);
   const inv = totals(inventory);
   const worn = totals(equipment);

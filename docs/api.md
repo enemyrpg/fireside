@@ -71,6 +71,17 @@ is a `400` on `body.numberLocale`. A stored value that a later version no
 longer supports is read as `null`. It changes how numbers are shown, never
 dates, days or weeks.
 
+Sessions without heartbeats (since 1.44.0): a new event `session.summary`
+(`startedAt`, `endedAt`, `activeSeconds`, `afkSeconds`, `recovered`) is sent
+just before `session.end`. `session.start` has an optional `worldTypes`, and
+its `world` is optional. `session.end` has the reasons `plugin_stopped` and
+`crashed`, so `endReason` in `GET /accounts`, `GET /accounts/:accountId` and
+the sessions endpoints can take these values too. `inventory` and
+`equipment` in `bank.snapshot` are optional: left out means "not sent", not
+empty. `session.heartbeat` is deprecated (`"deprecated": true` in its JSON
+Schema), but still accepted at ingest and on rebuild. What is sent:
+[data-collected.md](data-collected.md).
+
 The routes live in [`server/src/routes/`](../server/src/routes/), one file per
 group. The shared error and pagination parts are in
 [`common.ts`](../shared/src/schemas/api/common.ts).

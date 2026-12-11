@@ -256,6 +256,13 @@ A session is what the plugin calls one login: `session.start` to
 `session.end`, with a heartbeat every 60 seconds. The server's rules
 (`server/src/projections/sessions.ts`):
 
+- Since contract 1.44.0 the server also accepts `session.summary` and stores
+  it, but the rules below don't use it yet. A `session.start` without `world`
+  takes the world from the session's first heartbeat, as a session without a
+  start does. A `bank.snapshot` without inventory or equipment is stored but
+  not projected (it fails with a clear error, and `pnpm cli reprocess` retries
+  it).
+
 - The session row is recomputed from the session's processed events every time
   one of its `session.*` events is projected, so it is the same in any arrival
   order. XP, loot and KC events never create a session row.

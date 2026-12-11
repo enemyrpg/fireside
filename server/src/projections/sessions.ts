@@ -305,9 +305,11 @@ export function refreshSession(
       if (period.startedAt < startedAt) startedAt = period.startedAt;
     }
   }
-  const world = start
-    ? (JSON.parse(start.payload) as SessionStartEvent['payload']).world
-    : (firstHeartbeat?.world ?? null);
+  // `session.start.world` is optional since contract 1.44.0.
+  const world =
+    (start && (JSON.parse(start.payload) as SessionStartEvent['payload']).world) ??
+    firstHeartbeat?.world ??
+    null;
   const lastHeartbeatAt =
     lastHeartbeat && lastHeartbeat.occurredAt > startedAt ? lastHeartbeat.occurredAt : startedAt;
   const estimates = syncAfkEstimates(tx, sessionId, afkPeriods);
