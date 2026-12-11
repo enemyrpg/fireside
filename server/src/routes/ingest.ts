@@ -27,10 +27,13 @@ import { PROJECTIONS, projectEvents, type Projection } from '../projections/inde
 import { SERVER_VERSION } from '../version.js';
 
 /**
- * Requests per key per window, shared by all ingest routes. The plugin sends
- * every 30 s or at 50 events (2–4 requests/min per client), so this leaves
- * room for several clients on one key and for flushing a large backlog. See
- * docs/api.md#rate-limits.
+ * Requests per key per window, shared by all ingest routes. From 0.2.0 the
+ * plugin syncs only at login, logout, "Sync now", a raid purple and at most
+ * hourly, a few requests each; older plugins send every 30 s or at 50 events
+ * (2–4 requests/min per client). The limit stays this high for a backlog sent
+ * in batches of 500 after a long time offline, for several clients on one
+ * key, and for those older plugins. See docs/api.md#rate-limits and
+ * docs/decisions/0022-batched-sending-without-heartbeats.md.
  */
 export const INGEST_RATE_LIMIT = { max: 120, timeWindowMs: 60_000 };
 
@@ -63,7 +66,7 @@ export const ingestRoutes: FastifyPluginCallback<IngestRoutesOptions> = (app, op
   }
 
   // Only JSON is accepted. Anything else is a bad batch (400, as in the status
-  // table in 03), not Fastify's 415. The body is never read.
+  // codes in docs/api.md#errors), not Fastify's 415. The body is never read.
   app.removeContentTypeParser('text/plain');
   app.addContentTypeParser('*', (_request, _payload, parse) => {
     parse(new ApiError(400, 'BAD_REQUEST', 'Content-Type must be application/json'));

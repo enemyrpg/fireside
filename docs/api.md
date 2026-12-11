@@ -59,10 +59,8 @@ older servers). These are facts for the plugin without heartbeats, which
 syncs about once an hour: with them, an account is online while its newest
 session is open, its start has arrived, and `lastIngestAt` is less than 75
 minutes ago (`isOnline` in
-[`shared/src/sessions.ts`](../shared/src/sessions.ts)). The dashboard does
-not use them yet: it still decides "Online" from `lastSeenAt` and
-`latestSession` with its own clock (see [Online](design.md#online)), so until
-it switches, an account on such a plugin shows as offline between syncs.
+[`shared/src/sessions.ts`](../shared/src/sessions.ts)). The dashboard
+applies that rule with its own clock (see [Online](design.md#online)).
 
 In `…/bank/price-movers`, each period's `baselineAt` is the end of the window
 of trades compared with (since 1.42.1; before, the time of an earlier fetch).
@@ -201,7 +199,12 @@ A limited request gets `429 RATE_LIMITED` with `Retry-After` in seconds.
 
 - **Ingest:** 120 requests a minute per API key. Requests without a valid key
   are limited per client IP. A request with a valid key is never limited by its
-  IP.
+  IP. From 0.2.0 the plugin syncs only at login, logout, Sync now, a raid
+  purple and at most every hour
+  ([ADR 0022](decisions/0022-batched-sending-without-heartbeats.md)), so a
+  sync is a few requests. The limit leaves room for a backlog sent in batches
+  of 500 after a long time offline, for several clients on one key, and for
+  older plugins, which send every 30 seconds.
 - **Login, two-factor codes, password checks and invite links** have their own
   limits per client IP, per username and per user, with waits that double up
   to 15 minutes (`server/src/auth/login-limiter.ts`). A browser that has logged
