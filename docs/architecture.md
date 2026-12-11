@@ -299,10 +299,10 @@ How the session row is built, per `sessionId`, from its events sorted by
     the last one. This close is provisional: the plugin sends nothing for up
     to an hour while it runs, and a crashed client sends its recovered
     summary at the next start.
-  A real `session.end` or summary that comes later replaces the timeout. This
-  compares the plugin's `occurredAt` with the server's clock, so both
-  machines need a synchronized clock; `GET /ingest/verify` returns
-  `serverTime`, and the plugin warns about more than a minute of skew.
+    A real `session.end` or summary that comes later replaces the timeout. This
+    compares the plugin's `occurredAt` with the server's clock, so both
+    machines need a synchronized clock; `GET /ingest/verify` returns
+    `serverTime`, and the plugin warns about more than a minute of skew.
 - AFK periods are counted once even when they overlap, and active time is the
   duration minus AFK.
 - The plugin sends `session.afk` only when an AFK period ends. Until then, AFK
@@ -348,12 +348,16 @@ How the session row is built, per `sessionId`, from its events sorted by
   heartbeat or first AFK period start, before or after the change. Closing a
   session without heartbeats by the timeout invalidates its weeks too, since
   it then gets play time (`server/src/projections/weekly-summaries.ts`).
-- **Online** is decided by the dashboard from two facts in `GET /accounts`:
-  `latestSession.startReceived` (the newest session's `session.start` has
-  arrived) and `lastIngestAt` (when the server last received any event for
-  the account, by its own clock). An account is online while that session
-  is open, its start has arrived, and `lastIngestAt` is less than 75 minutes
-  ago (`ONLINE_LIMIT_MS` and `isOnline` in `shared/src/sessions.ts`).
+- **Online** for sessions without heartbeats comes from two facts in
+  `GET /accounts`: `latestSession.startReceived` (the newest session's
+  `session.start` has arrived) and `lastIngestAt` (when the server last
+  received any event for the account, by its own clock). An account is
+  online while that session is open, its start has arrived, and
+  `lastIngestAt` is less than 75 minutes ago (`ONLINE_LIMIT_MS` and
+  `isOnline` in `shared/src/sessions.ts`). The dashboard does not use this
+  rule yet: it keeps the heartbeat rule in [design.md](design.md#online)
+  (seen in the last 3 minutes), so until it switches, an account on a plugin
+  without heartbeats shows as offline between syncs.
 - A world hop ends one session and starts another. The dashboard shows hops
   less than 2 minutes apart as one row.
 - Gains in a session (XP, kill counts, loot) are never negative.
