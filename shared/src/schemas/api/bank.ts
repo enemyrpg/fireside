@@ -406,6 +406,13 @@ const carriedFields = {
   carriedItemsAt: utcTimestamp.nullable(),
   /** An account in scope with a bank never sent its inventory or equipment, so they are left out. */
   carriedItemsUnknown: z.boolean(),
+  /**
+   * Some account's inventory or equipment counted is older than that
+   * account's bank (carried forward). Compare per account, never
+   * `carriedItemsAt` with `updatedAt`: other accounts and potion storage
+   * move `updatedAt`.
+   */
+  carriedItemsCarriedForward: z.boolean(),
 };
 
 type NetWorth = Record<keyof typeof netWorthFields, number>;
@@ -444,7 +451,8 @@ export const bankSummaryResponseSchema = z
       summary.updatedAt !== null ||
       ((Object.keys(netWorthFields) as (keyof NetWorth)[]).every((key) => summary[key] === 0) &&
         summary.carriedItemsAt === null &&
-        !summary.carriedItemsUnknown),
+        !summary.carriedItemsUnknown &&
+        !summary.carriedItemsCarriedForward),
     { error: 'Values must be 0 without data (updatedAt null)', path: ['updatedAt'] },
   );
 

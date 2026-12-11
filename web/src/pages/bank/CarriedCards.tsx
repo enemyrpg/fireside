@@ -139,7 +139,7 @@ export function CarriedCard({
   const format = useFormat();
   const worth = netWorth(bank, undefined, mode);
   const { inventory, equipment } = bank;
-  const status = carriedStatus(worth, bank.takenAt);
+  const status = carriedStatus(worth);
   return (
     <Card className={GRID_CARD}>
       <CardHeader
@@ -147,17 +147,20 @@ export function CarriedCard({
           <>
             Carried{' '}
             {/* On PC the row at the top says "when the bank was last closed"; on
-                mobile this card stands alone. An older date shows everywhere. */}
-            <span
-              className={cn(
-                'ml-1 text-xs font-normal text-text-3',
-                status.asOf === null && 'desk:hidden',
-              )}
-            >
-              {status.asOf === null
-                ? 'When the bank was last closed'
-                : `As of ${format.date(status.asOf)}`}
-            </span>
+                mobile this card stands alone. An older date shows everywhere.
+                Nothing sent has no time to name. */}
+            {!status.notSent && (
+              <span
+                className={cn(
+                  'ml-1 text-xs font-normal text-text-3',
+                  status.asOf === null && 'desk:hidden',
+                )}
+              >
+                {status.asOf === null
+                  ? 'When the bank was last closed'
+                  : `As of ${format.date(status.asOf)}`}
+              </span>
+            )}
           </>
         }
         action={status.notSent ? <NotSent /> : <Total value={worth.carried} />}

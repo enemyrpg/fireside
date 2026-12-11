@@ -7,6 +7,7 @@
   "cashValue": -1,
   "carriedItemsAt": "2026-11-08T19:42:13.512Z",
   "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false,
   "updatedAt": "2026-11-08T19:42:13.512Z",
   "prices": {
     "source": "SNAPSHOT",

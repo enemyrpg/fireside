@@ -227,6 +227,7 @@ describe('GET …/bank/summary', () => {
       cashValue: 16_825_000,
       carriedItemsAt: '2026-11-08T19:00:00.000Z',
       carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: '2026-11-08T19:05:00.000Z',
       prices: { source: 'SNAPSHOT', fetchedAt: null },
     });
@@ -273,6 +274,7 @@ describe('GET …/bank/summary', () => {
       cashValue: 350,
       carriedItemsAt: '2026-11-08T17:00:00.000Z',
       carriedItemsUnknown: false,
+      carriedItemsCarriedForward: true,
       updatedAt: '2026-11-08T19:00:00.000Z',
     });
     const bank = await get(api('all', 'bank'), bankResponseSchema);
@@ -281,6 +283,60 @@ describe('GET …/bank/summary', () => {
       takenAt: '2026-11-08T17:00:00.000Z',
       geValue: 250,
     });
+  });
+
+  it('is not carried forward when potion storage is saved after the bank', async () => {
+    const f = eventFactory();
+    start([f.bankSnapshot('18:00', { payload: { items: [coins(5)] } }), f.potionStorage('19:00')]);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-08T18:00:00.000Z',
+      carriedItemsCarriedForward: false,
+      updatedAt: '2026-11-08T19:00:00.000Z',
+    });
+  });
+
+  it('is carried forward per account, not by comparing accounts that bank on different days', async () => {
+    const f = eventFactory();
+    const banks = [
+      f.bankSnapshot('2026-11-05T12:00:00.000Z', { payload: { items: [coins(5)] } }),
+      f.bankSnapshot('2026-11-08T12:00:00.000Z', {
+        accountHash: HASH_B,
+        payload: { items: [coins(10)] },
+      }),
+    ];
+    start(banks);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-05T12:00:00.000Z',
+      carriedItemsCarriedForward: false,
+      updatedAt: '2026-11-08T12:00:00.000Z',
+    });
+    const forward = async () =>
+      (
+        await get(
+          `${api('all', 'bank/history')}?from=2026-11-04T23:00:00.000Z&to=2026-11-08T23:00:00.000Z`,
+          bankHistoryResponseSchema,
+        )
+      ).days.map((day) => day.carriedItemsCarriedForward);
+    const days = await forward();
+    expect(days).toEqual([false, false, false, false]);
+
+    // B's next bank leaves them out: now B's are carried forward.
+    await app?.close();
+    start([
+      ...banks,
+      f.bankSnapshot('2026-11-08T13:00:00.000Z', {
+        accountHash: HASH_B,
+        payload: { items: [coins(20)], inventory: undefined, equipment: undefined },
+      }),
+    ]);
+    expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toMatchObject({
+      carriedItemsAt: '2026-11-05T12:00:00.000Z',
+      carriedItemsCarriedForward: true,
+    });
+    expect(
+      await get(api(idOf(TEST_ACCOUNT_HASH), 'bank/summary'), bankSummaryResponseSchema),
+    ).toMatchObject({ carriedItemsCarriedForward: false });
+    expect(await forward()).toEqual([false, false, false, true]);
   });
 
   it('leaves inventory and equipment never sent out, as unknown', async () => {
@@ -331,6 +387,7 @@ describe('GET …/bank/summary', () => {
       cashValue: 0,
       carriedItemsAt: null,
       carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: null,
       prices: { source: 'SNAPSHOT', fetchedAt: null },
     });
@@ -416,12 +473,13 @@ describe('GET …/bank/history', () => {
         day.geValue,
         day.carriedItemsAt,
         day.carriedItemsUnknown,
+        day.carriedItemsCarriedForward,
       ]),
     ).toEqual([
-      ['2026-11-02', 1, 0, 0, 0, 1, 1, null, true],
-      ['2026-11-03', 2, 10, 50, 20, 12, 62, '2026-11-03T12:00:00.000Z', false],
-      ['2026-11-04', 3, 10, 50, 20, 13, 63, '2026-11-03T12:00:00.000Z', false],
-      ['2026-11-05', 4, 20, 0, 0, 24, 24, '2026-11-05T12:00:00.000Z', false],
+      ['2026-11-02', 1, 0, 0, 0, 1, 1, null, true, false],
+      ['2026-11-03', 2, 10, 50, 20, 12, 62, '2026-11-03T12:00:00.000Z', false, false],
+      ['2026-11-04', 3, 10, 50, 20, 13, 63, '2026-11-03T12:00:00.000Z', false, true],
+      ['2026-11-05', 4, 20, 0, 0, 24, 24, '2026-11-05T12:00:00.000Z', false, false],
     ]);
     // A range that starts after the last snapshot that sent them still has them.
     const later = await history('all', '2026-11-03T23:00:00.000Z', '2026-11-04T23:00:00.000Z');
@@ -680,6 +738,7 @@ describe('current GE prices', () => {
       cashValue: 2_750,
       carriedItemsAt: '2026-11-08T19:00:00.000Z',
       carriedItemsUnknown: false,
+      carriedItemsCarriedForward: false,
       updatedAt: '2026-11-08T19:05:00.000Z',
       prices: CURRENT,
     });
@@ -705,6 +764,7 @@ describe('current GE prices', () => {
     expect(bank.totals).toEqual(sent.bank.totals);
     expect(await get(api('all', 'bank/summary'), bankSummaryResponseSchema)).toEqual({
       ...sent.summary,
+      carriedItemsCarriedForward: true,
       updatedAt: '2026-11-08T19:10:00.000Z',
     });
     expect(await get(api('all', 'bank/price-movers'), priceMoversResponseSchema)).toEqual(

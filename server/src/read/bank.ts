@@ -336,24 +336,38 @@ function carriedWorth(row: BankRow, kind: ContainerKind): Partial<Worth> {
 
 const CONTAINER_KINDS: readonly ContainerKind[] = ['INVENTORY', 'EQUIPMENT'];
 
-/** How old the carried items in a sum are (`carriedItemsAt`, `carriedItemsUnknown`). */
+/** How old the carried items in a sum are (`carriedItemsAt`, …). */
 interface CarriedState {
   carriedItemsAt: string | null;
   carriedItemsUnknown: boolean;
+  carriedItemsCarriedForward: boolean;
 }
 
-const noCarried = (): CarriedState => ({ carriedItemsAt: null, carriedItemsUnknown: false });
+const noCarried = (): CarriedState => ({
+  carriedItemsAt: null,
+  carriedItemsUnknown: false,
+  carriedItemsCarriedForward: false,
+});
 
 /**
- * Adds one account's carried items to `state`: the time a counted list was
- * sent (the oldest wins), or unknown for a list never sent by an account
- * with a bank.
+ * Adds one list of one account to `state`: `sent` is the row it was last sent
+ * in (`undefined`: never, so unknown), `bankId` the row of the bank it is
+ * counted with. The oldest time sent wins, and it is carried forward when it
+ * is another row than the bank's.
  */
-function noteCarried(state: CarriedState, sentAt: string | undefined): void {
-  if (sentAt === undefined) state.carriedItemsUnknown = true;
-  else if (state.carriedItemsAt === null || sentAt < state.carriedItemsAt) {
-    state.carriedItemsAt = sentAt;
+function noteCarried(
+  state: CarriedState,
+  sent: { id: number; takenAt: string } | undefined,
+  bankId: number,
+): void {
+  if (sent === undefined) {
+    state.carriedItemsUnknown = true;
+    return;
   }
+  if (state.carriedItemsAt === null || sent.takenAt < state.carriedItemsAt) {
+    state.carriedItemsAt = sent.takenAt;
+  }
+  if (sent.id !== bankId) state.carriedItemsCarriedForward = true;
 }
 
 const potionWorth = (row: PotionRow): Partial<Worth> => ({
@@ -391,7 +405,7 @@ export function bankSummary(
     if (bankRow) {
       for (const kind of CONTAINER_KINDS) {
         const sent = latestSentRow(db, accountId, kind);
-        noteCarried(carried, sent?.takenAt);
+        noteCarried(carried, sent, bankRow.id);
         if (sent && !current) addWorth(sum, carriedWorth(sent, kind));
       }
     }
@@ -541,22 +555,23 @@ export function bankHistory(
   };
 
   for (const accountId of accountIds) {
-    // Days on which this account has a bank: its carried items count (or are unknown).
-    const withBank = new Set<number>();
+    // The bank row of each day on which this account has one: its carried
+    // items count with it (or are unknown).
+    const bankIds = new Map<number, number>();
     carryForward(rowsFor(db, bankSnapshots, accountId, range), ends, (index, row) => {
-      withBank.add(index);
+      bankIds.set(index, row.id);
       add(index, bankWorth(row));
     });
     for (const kind of CONTAINER_KINDS) {
-      const sentAt = new Map<number, string>();
+      const sent = new Map<number, BankRow>();
       const rows = rowsFor(db, bankSnapshots, accountId, range, SENT[kind]);
       carryForward(rows, ends, (index, row) => {
-        sentAt.set(index, row.takenAt);
+        sent.set(index, row);
         add(index, carriedWorth(row, kind));
       });
-      for (const index of withBank) {
+      for (const [index, bankId] of bankIds) {
         const day = days[index];
-        if (day) noteCarried(day.carried, sentAt.get(index));
+        if (day) noteCarried(day.carried, sent.get(index), bankId);
       }
     }
     carryForward(rowsFor(db, potionStorageSnapshots, accountId, range), ends, (index, row) => {

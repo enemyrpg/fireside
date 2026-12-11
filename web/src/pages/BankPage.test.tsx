@@ -483,6 +483,7 @@ describe('Bank', () => {
     const carried = await card('Carried');
     expect(carried.getByText("The plugin didn't send inventory and equipment.")).toBeTruthy();
     expect(carried.getAllByText('Not sent')).toHaveLength(1);
+    expect(carried.queryByText('When the bank was last closed')).toBeNull();
     expect(carried.queryByRole('img', { name: /^Inventory/ })).toBeNull();
   });
 

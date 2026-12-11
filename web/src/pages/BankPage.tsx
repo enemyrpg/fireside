@@ -138,7 +138,7 @@ function WorthParts({ worth }: { worth: NetWorth }) {
       <Row
         strong
         label="Carried"
-        value={carriedStatus(worth, null).notSent ? <NotSent /> : formatGpExact(worth.carried)}
+        value={carriedStatus(worth).notSent ? <NotSent /> : formatGpExact(worth.carried)}
       />
     </>
   );
@@ -270,7 +270,7 @@ function HeroParts({ data, mode }: { data: AccountData; mode: ValueMode }) {
   const format = useFormat();
   const worth = netWorth(data.bank, data.potions, mode);
   const cash = cashOf([data]);
-  const status = carriedStatus(worth, data.bank?.takenAt ?? null);
+  const status = carriedStatus(worth);
   // A list never sent is unknown: "Not sent", not 0.
   const part = (kind: 'inventory' | 'equipment') =>
     (data.bank?.[kind].takenAt ?? null) === null ? <NotSent /> : formatGpExact(worth[kind]);

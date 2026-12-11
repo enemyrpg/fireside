@@ -716,6 +716,32 @@ describe('Home', () => {
     expect(pollInterval(queryClient, ['bank-history', 1])).toBe(false);
   });
 
+  // false: potion storage (or another account) is newer than the bank, but
+  // nothing was carried forward, so no "as of".
+  it.each([false, true])(
+    'says "as of" in the net worth tooltip only for carried items forward (%s)',
+    async (carriedForward) => {
+      mockOverview('1', {
+        answers: {
+          '/api/v1/accounts/1/bank/summary': {
+            body: {
+              ...summaryFixture,
+              carriedItemsAt: '2026-11-01T18:00:00.000Z',
+              carriedItemsCarriedForward: carriedForward,
+            },
+          },
+          '/api/v1/accounts/1/bank/history': { body: historyFixture },
+        },
+      });
+      renderApp('/1');
+      const worth = await card('Net worth');
+      await userEvent.hover(worth.getByText('1.48B'));
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip.textContent).toContain('Inventory');
+      expect(tooltip.textContent.includes('Inventory and equipment as of ')).toBe(carriedForward);
+    },
+  );
+
   it('polls the net worth only while a session is open', async () => {
     mockOverview('all', {
       sessions: SESSIONS,

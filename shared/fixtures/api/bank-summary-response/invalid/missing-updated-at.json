@@ -10,5 +10,6 @@
     "fetchedAt": null
   },
   "carriedItemsAt": null,
-  "carriedItemsUnknown": false
+  "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false
 }

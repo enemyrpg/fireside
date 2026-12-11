@@ -7,6 +7,7 @@
   "cashValue": 0,
   "carriedItemsAt": null,
   "carriedItemsUnknown": false,
+  "carriedItemsCarriedForward": false,
   "updatedAt": null,
   "prices": {
     "source": "SNAPSHOT",

@@ -320,6 +320,50 @@ async function samplePriceMovers(page: Page, accountId: number): Promise<() => P
 }
 
 /**
+ * Inventory and equipment never sent (optional in a bank snapshot since
+ * contract 1.44.0). The seed always sends them for this account, so the
+ * browser answers `…/bank` and `…/bank/summary` as the API does for an account
+ * that never sent them: no items, `takenAt` null, left out of the net worth.
+ * Returns a function that removes the answers again.
+ */
+async function carriedNotSent(page: Page, accountId: number): Promise<() => Promise<void>> {
+  const notSent = { takenAt: null, geValue: 0, haValue: 0, items: [] };
+  interface Summary {
+    geValue: number;
+    inventoryGeValue: number;
+    equipmentGeValue: number;
+  }
+  const bankUrl = `**/api/v1/accounts/${String(accountId)}/bank`;
+  const summaryUrl = `**/api/v1/accounts/${String(accountId)}/bank/summary`;
+  await page.route(bankUrl, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { banks: Record<string, unknown>[] };
+    const banks = body.banks.map((bank) => ({ ...bank, inventory: notSent, equipment: notSent }));
+    await route.fulfill({ response, json: { ...body, banks } });
+  });
+  await page.route(summaryUrl, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Summary;
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        geValue: body.geValue - body.inventoryGeValue - body.equipmentGeValue,
+        inventoryGeValue: 0,
+        equipmentGeValue: 0,
+        carriedItemsAt: null,
+        carriedItemsUnknown: true,
+        carriedItemsCarriedForward: false,
+      },
+    });
+  });
+  return async () => {
+    await page.unroute(bankUrl);
+    await page.unroute(summaryUrl);
+  };
+}
+
+/**
  * A session with 14 new collection log items: the seed's sessions have two at
  * most, so the browser answers `sessions/:id` with the session's own detail
  * plus 14 sample items (real collection log names and item IDs; the seed has no
@@ -983,6 +1027,15 @@ async function main(): Promise<void> {
     if (!account) throw new Error('Seed made no accounts');
     log(`single-account shots use account ${String(account.id)}`);
 
+    // An account whose inventory and equipment are older than its bank (the
+    // seed's second account stops sending them): the Carried card says "As of".
+    const { banks } = await api<{
+      banks: { accountId: number; takenAt: string; inventory: { takenAt: string | null } }[];
+    }>(base, cookie, '/accounts/all/bank');
+    const carriedForward = banks.find(
+      (bank) => bank.inventory.takenAt !== null && bank.inventory.takenAt < bank.takenAt,
+    )?.accountId;
+
     // An account with a special-loot drop, for the drop dialogs.
     let raidAccount: number | undefined;
     for (const candidate of sorted) {
@@ -1169,6 +1222,33 @@ async function main(): Promise<void> {
               `bank-account-movers-valuable-${theme}`,
             );
           }
+          await restore();
+        }
+        // Carried: as of an older bank, and never sent (answered in the browser).
+        {
+          const carriedPath = (id: number) =>
+            viewport.mobile ? `/${String(id)}/bank?section=carried` : `/${String(id)}/bank`;
+          if (carriedForward === undefined) {
+            skipped.push(
+              `${viewport.name}/bank-carried-as-of: no account with carried items forward`,
+            );
+          } else {
+            await shootPath(
+              page,
+              base,
+              viewport,
+              carriedPath(carriedForward),
+              `bank-carried-as-of-${theme}`,
+            );
+          }
+          const restore = await carriedNotSent(page, account.id);
+          await shootPath(
+            page,
+            base,
+            viewport,
+            carriedPath(account.id),
+            `bank-carried-not-sent-${theme}`,
+          );
           await restore();
         }
         if (limitedTheme(theme)) {

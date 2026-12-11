@@ -136,9 +136,7 @@ export function ValueOverTimeCard({
                   <TooltipRow label="Potion storage" value={formatGp(point.potionStorage)} />
                   <TooltipRow
                     label="Carried"
-                    value={
-                      carriedStatus(point, null).notSent ? <NotSent /> : formatGp(point.carried)
-                    }
+                    value={carriedStatus(point).notSent ? <NotSent /> : formatGp(point.carried)}
                   />
                   <TooltipRow label="Cash" value={formatGp(point.cash)} />
                 </>

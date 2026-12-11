@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatAxisDate, formatCompact, formatGp, formatGpExact } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import { useLocalToday } from '@/hooks/useLocalToday';
-import { bankHref, carriedStatus, historyPoints } from '@/lib/bank';
+import { bankHref, carriedStateOf, carriedStatus, historyPoints } from '@/lib/bank';
 import { lastDaysRange } from '@/lib/time';
 
 /** Days in the sparkline. */
@@ -61,10 +61,9 @@ export function NetWorthCard({ scope, live }: { scope: AccountScope; live: boole
   if (updatedAt === null) return null;
   // Inventory and equipment are optional in a bank snapshot: the last ones sent
   // count, and ones never sent are unknown ("Not sent", never 0).
-  const carried = carriedStatus(
-    { carriedAt: data.carriedItemsAt, carriedUnknown: data.carriedItemsUnknown },
-    updatedAt,
-  );
+  // "As of" only when an account's lists are older than its own bank, as the
+  // server works out per account (`updatedAt` may be another account's).
+  const carried = carriedStatus(carriedStateOf(data));
   const points = historyPoints(history.data?.days ?? [], 'ge');
   const first = points[0];
   const last = points.at(-1);

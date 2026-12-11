@@ -100,6 +100,7 @@ describe('bank on seed data', () => {
     expect(summary).toMatchObject({
       carriedItemsAt: stale[0]?.inventory.takenAt,
       carriedItemsUnknown: false,
+      carriedItemsCarriedForward: true,
     });
   });
 

@@ -157,7 +157,9 @@ be rebuilt from them.
   (`server/src/projections/bank.ts`). Net worth (`bank/summary`,
   `bank/history`, the weekly summary) and `bank` carry the last list sent
   forward until a snapshot sends it again, and mark how old it is
-  (`carriedItemsAt`, and `takenAt` on each list). A list an account never
+  (`carriedItemsAt`, and `takenAt` on each list) and whether it is older than
+  its own account's bank (`carriedItemsCarriedForward`, worked out per
+  account). A list an account never
   sent is left out of the value and marked (`carriedItemsUnknown`), never
   counted as 0. The dashboard shows "Not sent" for it and "As of <date>" for
   lists older than the bank.
@@ -222,8 +224,11 @@ At startup, after migrations and in the same transaction,
 stored version up to date. It uses the projection's `recompute` if it has one
 (sessions: refresh every session, then empty the `weekly_summaries` cache;
 kc: delete every observation that is not its kill's, recompute the KC gains of
-the sessions that saw an affected boss, then empty the weekly cache), and
-otherwise a full rebuild. Then it stores the current versions. The copy before
+the sessions that saw an affected boss, then empty the weekly cache; bank:
+rebuild the bank tables from its events), and otherwise a full rebuild. Then
+it stores the current versions. A recompute only replays events that
+projected: events whose projection failed keep their error, and
+`pnpm cli reprocess` replays them. The copy before
 migrating is taken first, and the server listens only afterwards, so ingest
 waits. `check-migration` allows the recomputed tables to differ and compares
 them with a rebuild instead.
