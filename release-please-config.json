@@ -3,6 +3,7 @@
   "include-component-in-tag": false,
   "include-v-in-tag": true,
   "bump-minor-pre-major": true,
+  "last-release-sha": "d2fc3ee85ac15c56814349db032871bbf9881cbb",
   "packages": {
     ".": {
       "release-type": "node",
