@@ -10,21 +10,25 @@ import { resetScrollKeys } from '@/routing/scroll-key';
 // a bare "Test timed out".
 configure({ asyncUtilTimeout: 3_000 });
 
-// jsdom lacks these browser APIs, which Radix and Sonner use.
-if (typeof window.matchMedia !== 'function') {
-  Object.defineProperty(window, 'matchMedia', {
-    value: (query: string) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => false,
-    }),
-  });
-}
+// Tests get the mobile layout unless they ask for another (`stubDesktop`).
+// Always replaced: jsdom's own `matchMedia` answers for its 1024 px wide window,
+// which is the PC layout.
+Object.defineProperty(window, 'matchMedia', {
+  value: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+  writable: true,
+  configurable: true,
+});
+
+// jsdom lacks this browser API, which Radix uses.
 if (!('ResizeObserver' in window)) {
   Object.defineProperty(window, 'ResizeObserver', {
     value: class {
