@@ -15,6 +15,8 @@ import {
 } from './scratch-server.ts';
 
 const DIR = '/tmp/scratch-test/db';
+// A made-up Discord ID, in a constant so the secret scanner doesn't flag it.
+const GUILD_ID = '123456789012345678';
 
 describe('scratchEnv', () => {
   it('takes nothing of the server configuration from the caller', () => {
@@ -32,6 +34,9 @@ describe('scratchEnv', () => {
         PORT: '3100',
         PUBLIC_URL: 'https://example.com',
         SOMETHING_ELSE: 'x',
+        DISCORD_ENABLED: 'true',
+        DISCORD_TOKEN_FILE: '/secrets/discord-token',
+        DISCORD_GUILD_ID: GUILD_ID,
       },
     );
     expect(env.PATH).toBe('/usr/bin');
@@ -44,6 +49,9 @@ describe('scratchEnv', () => {
     expect(env.PORT).toBe('4010');
     expect(env.HOST).toBe('127.0.0.1');
     expect(env.SOMETHING_ELSE).toBeUndefined();
+    expect(env.DISCORD_ENABLED).toBe('false');
+    expect(env.DISCORD_TOKEN_FILE).toBe('');
+    expect(env.DISCORD_GUILD_ID).toBe('');
   });
 
   it('logs at info, where external requests are logged', () => {
@@ -67,6 +75,7 @@ describe('assertScratchEnv', () => {
   it.each([
     ['PRICES_ENABLED', 'true'],
     ['RUNEPROFILE_ENABLED', 'true'],
+    ['DISCORD_ENABLED', 'true'],
     ['USER_AGENT_CONTACT', 'someone@example.com'],
     ['RUNEPROFILE_API_KEY', 'secret'],
     ['PUBLIC_URL', 'https://example.com'],
@@ -79,15 +88,18 @@ describe('assertScratchEnv', () => {
     }).toThrow(/nothing was started/);
   });
 
-  it.each(['PRICES_ENABLED', 'RUNEPROFILE_ENABLED', 'USER_AGENT_CONTACT', 'DATA_DIR'])(
-    'refuses a missing %s (the server default or .env would decide)',
-    (name) => {
-      const env = Object.fromEntries(Object.entries(good()).filter(([key]) => key !== name));
-      expect(() => {
-        assertScratchEnv(env);
-      }).toThrow(/nothing was started/);
-    },
-  );
+  it.each([
+    'PRICES_ENABLED',
+    'RUNEPROFILE_ENABLED',
+    'DISCORD_ENABLED',
+    'USER_AGENT_CONTACT',
+    'DATA_DIR',
+  ])('refuses a missing %s (the server default or .env would decide)', (name) => {
+    const env = Object.fromEntries(Object.entries(good()).filter(([key]) => key !== name));
+    expect(() => {
+      assertScratchEnv(env);
+    }).toThrow(/nothing was started/);
+  });
 
   it.each(['data', 'data-dev', 'data-seed', 'data/sub'])('refuses the real folder %s', (dir) => {
     expect(() => {
@@ -146,6 +158,16 @@ describe('externalRequestLines', () => {
       '{"level":40,"source":"RUNEPROFILE","msg":"External request failed"}',
     ]);
     expect(externalRequestLines('{"msg":"Server listening"}\n')).toEqual([]);
+  });
+
+  it('finds the Discord bot', () => {
+    const log = [
+      '{"level":30,"servers":1,"msg":"Discord bot connected"}',
+      '{"level":30,"msg":"Server listening","note":"no Discord"}',
+    ].join('\n');
+    expect(externalRequestLines(log)).toEqual([
+      '{"level":30,"servers":1,"msg":"Discord bot connected"}',
+    ]);
   });
 });
 

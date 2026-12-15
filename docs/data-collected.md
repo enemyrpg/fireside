@@ -282,6 +282,15 @@ can reach whoever runs the instance. The plugin never calls these services.
 The server log never contains the display name sent to RuneProfile. No other
 service is called.
 
+### Discord
+
+The optional Discord bot (`DISCORD_ENABLED`, off by default; see
+[discord.md](discord.md)) keeps one connection to Discord, with the admin's own
+bot. Discord sees the server's IP address and the bot's token. Today the bot
+only answers `/fireside status` with the server's version, in a reply only the
+person who asked can see. Fireside stores nothing from Discord, and its log has
+no Discord user IDs, tokens or command content.
+
 ## Deleting data
 
 - **Your user and everything in it:** **Settings → Profile → Delete my

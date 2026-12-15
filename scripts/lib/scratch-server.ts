@@ -85,6 +85,10 @@ export function scratchEnv(
     PUBLIC_URL: '',
     TRUSTED_PROXY: '',
     MAX_USERS: '',
+    DISCORD_ENABLED: 'false',
+    DISCORD_TOKEN_FILE: '',
+    DISCORD_GUILD_ID: '',
+    DISCORD_APPLICATION_ID: '',
   };
 }
 
@@ -94,7 +98,7 @@ export function scratchEnv(
  */
 export function assertScratchEnv(env: NodeJS.ProcessEnv, root: string = REPO_ROOT): void {
   const problems: string[] = [];
-  for (const name of ['PRICES_ENABLED', 'RUNEPROFILE_ENABLED']) {
+  for (const name of ['PRICES_ENABLED', 'RUNEPROFILE_ENABLED', 'DISCORD_ENABLED']) {
     if (env[name] !== 'false') problems.push(`${name} must be "false" (is ${String(env[name])})`);
   }
   for (const name of ['USER_AGENT_CONTACT', 'RUNEPROFILE_API_KEY', 'PUBLIC_URL']) {
@@ -191,9 +195,15 @@ export async function assertNoActiveSources(base: string): Promise<void> {
   }
 }
 
-/** Lines of a server log that record an external request (server/src/external/client.ts). */
+/**
+ * Lines of a server log that record an external request
+ * (server/src/external/client.ts) or the Discord bot (server/src/discord/bot.ts,
+ * whose messages all start with "Discord").
+ */
 export function externalRequestLines(log: string): string[] {
-  return log.split('\n').filter((line) => line.includes('External request'));
+  return log
+    .split('\n')
+    .filter((line) => line.includes('External request') || line.includes('"msg":"Discord'));
 }
 
 /**

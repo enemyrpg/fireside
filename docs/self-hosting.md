@@ -316,18 +316,30 @@ All off by default. Nothing is called until both the feature and
 | `RUNEPROFILE_ENABLED` | `false` | `true`, `false`                       | Fetch the collection log from RuneProfile for the accounts each owner turns it on for                                                                        |
 | `RUNEPROFILE_API_KEY` | unset   | printable ASCII, up to 200 characters | Optional RuneProfile API key (ask in the RuneProfile Discord). Not needed. Keep it secret                                                                    |
 
+### Discord bot
+
+Off by default. Set up as in [docs/discord.md](discord.md).
+
+| Variable                 | Default                   | Values                      | Meaning                                                                                                                        |
+| ------------------------ | ------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DISCORD_ENABLED`        | `false`                   | `true`, `false`             | Run your own Discord bot in one Discord server                                                                                 |
+| `DISCORD_TOKEN_FILE`     | `./secrets/discord-token` | a path                      | File with the bot token, mode `600`. Relative to the repo root. Docker: set by `docker-compose.discord.yml`, ignored in `.env` |
+| `DISCORD_GUILD_ID`       | unset                     | a Discord ID (17–20 digits) | The Discord server the bot answers in. Required when the bot is on                                                             |
+| `DISCORD_APPLICATION_ID` | unset                     | a Discord ID (17–20 digits) | Optional: read from Discord with the token when unset                                                                          |
+
 ### Docker settings
 
 Read by Docker Compose from `.env` or your shell, not by the server.
 
-| Variable               | Default          | Values                                        | Meaning                                                                                                                                                          |
-| ---------------------- | ---------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FIRESIDE_DATA_PATH`   | `./data`         | a path                                        | Host folder with the database, mounted at `/data`. Relative to `docker-compose.yml`. An existing database is used as is                                          |
-| `FIRESIDE_PORT`        | `3100`           | 1–65535                                       | Port on `127.0.0.1` for the dashboard and the plugin. The only port variable Compose reads: in Docker, change this, not `PORT`                                   |
-| `FIRESIDE_UID`         | `1000`           | a user ID                                     | User the server and `cloudflared` run as. Must own `FIRESIDE_DATA_PATH` and the token file                                                                       |
-| `FIRESIDE_GID`         | `1000`           | a group ID                                    | Group the server and `cloudflared` run as                                                                                                                        |
-| `COMPOSE_FILE`         | unset            | `docker-compose.yml:docker-compose.build.yml` | Read by Compose: build the image from the checkout instead of pulling the release ([Building the image yourself](#building-the-image-yourself))                  |
-| `FIRESIDE_LOCAL_IMAGE` | `fireside:local` | an image tag                                  | Tag for the image built with `docker-compose.build.yml`. Give a second clone its own ([A second instance in another clone](#a-second-instance-in-another-clone)) |
+| Variable                      | Default                   | Values                                        | Meaning                                                                                                                                                          |
+| ----------------------------- | ------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIRESIDE_DATA_PATH`          | `./data`                  | a path                                        | Host folder with the database, mounted at `/data`. Relative to `docker-compose.yml`. An existing database is used as is                                          |
+| `FIRESIDE_PORT`               | `3100`                    | 1–65535                                       | Port on `127.0.0.1` for the dashboard and the plugin. The only port variable Compose reads: in Docker, change this, not `PORT`                                   |
+| `FIRESIDE_UID`                | `1000`                    | a user ID                                     | User the server and `cloudflared` run as. Must own `FIRESIDE_DATA_PATH` and the token file                                                                       |
+| `FIRESIDE_GID`                | `1000`                    | a group ID                                    | Group the server and `cloudflared` run as                                                                                                                        |
+| `COMPOSE_FILE`                | unset                     | `docker-compose.yml:docker-compose.build.yml` | Read by Compose: build the image from the checkout instead of pulling the release ([Building the image yourself](#building-the-image-yourself))                  |
+| `FIRESIDE_LOCAL_IMAGE`        | `fireside:local`          | an image tag                                  | Tag for the image built with `docker-compose.build.yml`. Give a second clone its own ([A second instance in another clone](#a-second-instance-in-another-clone)) |
+| `FIRESIDE_DISCORD_TOKEN_FILE` | `./secrets/discord-token` | a path                                        | Discord bot token file, mounted by `docker-compose.discord.yml` ([docs/discord.md](discord.md)). Mode `600`, owned by `FIRESIDE_UID`                             |
 
 ## Local mode and login mode
 

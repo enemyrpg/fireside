@@ -99,6 +99,8 @@ one sends: [docs/data-collected.md](docs/data-collected.md).
   invites, API keys, two-factor authentication, backups, upgrades.
 - [Remote access with Cloudflare Tunnel](docs/tunnel.md): reach the dashboard
   from your phone, and let friends' plugins send to your server.
+- [Discord bot](docs/discord.md): your own bot in your Discord server, with
+  `/fireside` commands.
 - [What data Fireside collects](docs/data-collected.md): what the plugin
   sends, what the server stores, and how to delete it.
 - [Legal notes](docs/legal.md): Jagex's rules, the Plugin Hub, external

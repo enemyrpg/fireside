@@ -33,13 +33,35 @@ const networkModules = ['http', 'https', 'http2', 'tls', 'dgram'];
 // no-restricted-imports, so they are matched by name here. A dynamic import
 // can't be limited to some exports, so `net` is banned whole in that form.
 const networkModulePattern = String.raw`/^(node:)?(${[...networkModules, 'net', 'undici'].join('|')})(\/.*)?$/`;
+
+// The Discord bot keeps its own connections to Discord (a gateway WebSocket
+// and REST calls), so its libraries are network modules too. Only
+// server/src/discord/client.ts may import them, with an eslint-disable comment
+// (see docs/decisions/0023-discord-bot-through-one-gateway-module.md).
+// `discord-api-types` is only types and constants, and stays allowed.
+const discordMessage =
+  'Discord is reached only through server/src/discord/client.ts (see docs/decisions/0023-discord-bot-through-one-gateway-module.md).';
+const discordModuleRegex = String.raw`^(@discordjs/(core|rest|ws|util)|ws)(/.*)?$`;
+const discordModulePattern = `/${discordModuleRegex.replaceAll('/', String.raw`\/`)}/`;
+
+/** @param {string} pattern An esquery regex, e.g. `/^ws$/`. */
+const dynamicImportSelectors = (pattern) => [
+  `ImportExpression[source.value=${pattern}]`,
+  `ImportExpression[source.quasis.0.value.raw=${pattern}]`,
+  `CallExpression[callee.name='require'][arguments.0.value=${pattern}]`,
+  `CallExpression[callee.name='require'][arguments.0.quasis.0.value.raw=${pattern}]`,
+  `TSImportEqualsDeclaration[moduleReference.expression.value=${pattern}]`,
+];
 const networkSyntaxRules = [
-  `ImportExpression[source.value=${networkModulePattern}]`,
-  `ImportExpression[source.quasis.0.value.raw=${networkModulePattern}]`,
-  `CallExpression[callee.name='require'][arguments.0.value=${networkModulePattern}]`,
-  `CallExpression[callee.name='require'][arguments.0.quasis.0.value.raw=${networkModulePattern}]`,
-  `TSImportEqualsDeclaration[moduleReference.expression.value=${networkModulePattern}]`,
-].map((selector) => ({ selector, message: networkMessage }));
+  ...dynamicImportSelectors(networkModulePattern).map((selector) => ({
+    selector,
+    message: networkMessage,
+  })),
+  ...dynamicImportSelectors(discordModulePattern).map((selector) => ({
+    selector,
+    message: discordMessage,
+  })),
+];
 
 /** @type {import('eslint').Linter.RulesRecord} */
 const networkRules = {
@@ -70,6 +92,7 @@ const networkRules = {
           message: networkMessage,
         })),
       ],
+      patterns: [{ regex: discordModuleRegex, message: discordMessage }],
     },
   ],
 };

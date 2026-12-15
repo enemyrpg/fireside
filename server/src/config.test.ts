@@ -7,6 +7,11 @@ import { REPO_ROOT } from './paths.js';
 
 const N = BRANDING.shortName;
 
+// Made-up Discord IDs, in constants so the secret scanner doesn't take them
+// for real ones next to the variable names.
+const GUILD_ID = '123456789012345678';
+const APPLICATION_ID = '12345678901234567890';
+
 describe('loadConfig', () => {
   it('uses defaults when nothing is set', () => {
     expect(loadConfig({})).toEqual({
@@ -27,6 +32,12 @@ describe('loadConfig', () => {
       maxUsers: null,
       prices: { enabled: false },
       runeprofile: { enabled: false, apiKey: null },
+      discord: {
+        enabled: false,
+        tokenFile: resolve(REPO_ROOT, 'secrets', 'discord-token'),
+        guildId: null,
+        applicationId: null,
+      },
       numberLocale: 'en-GB',
       warnings: [],
     });
@@ -52,6 +63,10 @@ describe('loadConfig', () => {
         BACKUP_TIME: '',
         BACKUP_KEEP_DAILY: '',
         LOCALE: '',
+        DISCORD_ENABLED: '',
+        DISCORD_TOKEN_FILE: '',
+        DISCORD_GUILD_ID: '',
+        DISCORD_APPLICATION_ID: '',
       }),
     ).toEqual(loadConfig({}));
   });
@@ -78,6 +93,10 @@ describe('loadConfig', () => {
         BACKUP_KEEP_WEEKLY: '0',
         BACKUP_KEEP_MONTHLY: '12',
         LOCALE: 'nb-NO',
+        DISCORD_ENABLED: 'true',
+        DISCORD_TOKEN_FILE: '/run/secrets/discord-token',
+        DISCORD_GUILD_ID: GUILD_ID,
+        DISCORD_APPLICATION_ID: APPLICATION_ID,
       }),
     ).toEqual({
       host: '0.0.0.0',
@@ -97,6 +116,12 @@ describe('loadConfig', () => {
       maxUsers: 10,
       prices: { enabled: true },
       runeprofile: { enabled: true, apiKey: 'rp_test-key' },
+      discord: {
+        enabled: true,
+        tokenFile: '/run/secrets/discord-token',
+        guildId: GUILD_ID,
+        applicationId: APPLICATION_ID,
+      },
       numberLocale: 'nb-NO',
       warnings: [],
     });
@@ -302,6 +327,32 @@ describe('loadConfig', () => {
     for (const value of ['xéx', 'x€x', 'x😀x']) expect(accepts(value)).toBe(false);
   });
 
+  it('resolves a relative DISCORD_TOKEN_FILE from the repo root', () => {
+    expect(loadConfig({ DISCORD_TOKEN_FILE: 'other/token' }).discord.tokenFile).toBe(
+      resolve(REPO_ROOT, 'other', 'token'),
+    );
+  });
+
+  it('needs DISCORD_GUILD_ID when the Discord bot is on', () => {
+    expect(() => loadConfig({ DISCORD_ENABLED: 'true' })).toThrow(/DISCORD_GUILD_ID: Needed/);
+    expect(loadConfig({ DISCORD_GUILD_ID: GUILD_ID }).discord).toMatchObject({
+      enabled: false,
+      guildId: GUILD_ID,
+    });
+  });
+
+  it.each(['abc', '1234', '123456789012345678901', '12345678901234567x', '-123456789012345678'])(
+    'refuses %j as a Discord ID',
+    (value) => {
+      expect(() => loadConfig({ DISCORD_GUILD_ID: value })).toThrow(
+        /DISCORD_GUILD_ID: Must be a Discord ID/,
+      );
+      expect(() => loadConfig({ DISCORD_APPLICATION_ID: value })).toThrow(
+        /DISCORD_APPLICATION_ID: Must be a Discord ID/,
+      );
+    },
+  );
+
   it('lists every invalid variable in one error', () => {
     try {
       loadConfig({ PORT: 'abc', TZ: 'Mars/Base' });
@@ -336,6 +387,11 @@ describe('.env.example', () => {
     expect(example).not.toMatch(/LOG_PROXY_HEADER_NAMES/);
     // The token lives in a file, never in .env.
     expect(example).not.toMatch(/^#? ?TUNNEL_TOKEN=/m);
+  });
+
+  it('keeps the Discord bot off, with its token in a file', () => {
+    expect(example).not.toMatch(/^DISCORD_ENABLED=true/m);
+    expect(example).not.toMatch(/^#? ?DISCORD_TOKEN=/m);
   });
 });
 

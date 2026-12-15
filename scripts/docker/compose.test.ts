@@ -175,3 +175,27 @@ describe('docker-compose.build.yml', () => {
     });
   });
 });
+
+describe('docker-compose.discord.yml', () => {
+  const discordText = readFileSync(join(ROOT, 'docker-compose.discord.yml'), 'utf8');
+  const discord = parse(discordText) as {
+    services: Record<string, Service>;
+    secrets?: Record<string, { file?: string }>;
+  };
+
+  it(`only gives ${SERVER} the token file, mounted as a secret`, () => {
+    expect(Object.keys(discord.services)).toEqual([SERVER]);
+    expect(discord.services[SERVER]).toEqual({
+      environment: { DISCORD_TOKEN_FILE: '/run/secrets/discord-token' },
+      secrets: ['discord-token'],
+    });
+    expect(discord.secrets).toEqual({
+      'discord-token': { file: `\${${PREFIX}_DISCORD_TOKEN_FILE:-./secrets/discord-token}` },
+    });
+  });
+
+  it('never puts the token itself in the environment', () => {
+    expect(discordText).not.toMatch(/DISCORD_TOKEN[:=]/);
+    expect(text).not.toMatch(/DISCORD_TOKEN/);
+  });
+});

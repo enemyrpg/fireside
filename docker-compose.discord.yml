@@ -1,0 +1,30 @@
+# Gives the Fireside container the Discord bot token (docs/discord.md). Add it
+# in .env, so every `docker compose` command uses it:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.discord.yml
+#
+# (with docker-compose.build.yml too, list all three), then set DISCORD_ENABLED
+# and DISCORD_GUILD_ID in .env and run `docker compose up -d`.
+#
+# A separate file, because Compose refuses to start a service whose secret
+# file is missing: in docker-compose.yml it would stop every instance without
+# a bot.
+#
+#   FIRESIDE_DISCORD_TOKEN_FILE
+#                       The bot token, a file with mode 0600 owned by
+#                       FIRESIDE_UID. Relative to this file.
+#                       Default: ./secrets/discord-token.
+services:
+  fireside:
+    environment:
+      # Fixed: where Compose mounts the secret. A DISCORD_TOKEN_FILE in .env is
+      # for `pnpm dev` and is ignored here.
+      DISCORD_TOKEN_FILE: /run/secrets/discord-token
+    # The token is read from a file, never from the environment (which
+    # `docker inspect` shows). Compose mounts it with its host owner and mode.
+    secrets:
+      - discord-token
+
+secrets:
+  discord-token:
+    file: ${FIRESIDE_DISCORD_TOKEN_FILE:-./secrets/discord-token}
