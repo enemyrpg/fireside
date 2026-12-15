@@ -1,4 +1,11 @@
-import { BRANDING, type DiscordPostNames, type DiscordSharing } from '@fireside/shared';
+import {
+  BRANDING,
+  DISCORD_OLD_DROP_HOURS,
+  DISCORD_ROUTE_DETAILS,
+  DISCORD_ROUTE_LABELS,
+  type DiscordPostNames,
+  type DiscordSharing,
+} from '@fireside/shared';
 import { systemClock, type Clock } from '../auth/api-keys.js';
 import type { Db } from '../db/index.js';
 import {
@@ -76,16 +83,19 @@ export function sharingText({ routes, postNames, skipOldDrops }: DiscordSharing)
     return lines.join('\n');
   }
   for (const route of routes) {
-    // `valuable_drop` is the only type so far.
+    const what =
+      route.type === 'valuable_drop'
+        ? `one item worth at least ${formatGp(route.minValue ?? 0)}`
+        : DISCORD_ROUTE_DETAILS[route.type];
     lines.push(
-      `- Valuable drops: one item worth at least ${formatGp(route.minValue)}, in #${escapeMarkdown(route.channelName)}`,
+      `- ${DISCORD_ROUTE_LABELS[route.type]}: ${what}, in #${escapeMarkdown(route.channelName)}`,
     );
   }
   lines.push(`Posts show ${namesText(postNames)}.`);
   lines.push(
     skipOldDrops
-      ? 'Drops that reach the server more than 6 hours late are not posted.'
-      : 'Drops that reach the server late are posted too, with the time they happened.',
+      ? `Events that reach the server more than ${String(DISCORD_OLD_DROP_HOURS)} hours late are not posted.`
+      : 'Events that reach the server late are posted too, with the time they happened.',
   );
   return lines.join('\n');
 }

@@ -45,7 +45,8 @@ export function createRoute(
     channelId: string;
     channelName: string;
     type: DiscordRouteType;
-    minValue: number;
+    /** Only for `valuable_drop`. */
+    minValue: number | null;
     enabled: boolean;
   },
   { actorUserId, now }: { actorUserId: number | null; now: Date },

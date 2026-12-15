@@ -93,7 +93,7 @@ function discordParagraph(config: Config): string[] {
       'The admin can see the names. They are removed when you unlink your Discord account or your user is deleted. ' +
       "The bot's answers are only visible to you, but Discord stores them. " +
       'That includes password reset links you ask the bot for, and API keys if the admin lets the bot make them. ' +
-      'The bot only posts in the Discord server about OSRS accounts whose user turned posts on in Settings → Profile: then everyone in the channel sees the valuable drops of those accounts. ' +
+      'The bot only posts in the Discord server about OSRS accounts whose user turned posts on in Settings → Profile: then everyone in the channel sees the drops and milestones of those accounts. ' +
       'Posts stay in Discord when you turn posts off or your user is deleted.',
   ];
 }

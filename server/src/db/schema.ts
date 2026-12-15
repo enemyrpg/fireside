@@ -1,3 +1,4 @@
+import { DISCORD_ROUTE_TYPES } from '@fireside/shared';
 import { sql } from 'drizzle-orm';
 import {
   blob,
@@ -168,10 +169,13 @@ export const discordRoutes = sqliteTable('discord_routes', {
   channelId: text('channel_id').notNull(),
   /** The channel's name when it was chosen, for Settings → Discord only. */
   channelName: text('channel_name').notNull(),
-  /** What is posted. Only `valuable_drop` so far. */
-  type: text('type', { enum: ['valuable_drop'] }).notNull(),
-  /** Least GE value (quantity × price) of one item in a drop, in coins. */
-  minValue: integer('min_value').notNull(),
+  /** What is posted (`DISCORD_ROUTE_TYPES`). */
+  type: text('type', { enum: DISCORD_ROUTE_TYPES }).notNull(),
+  /**
+   * Least GE value (quantity × price) of one item in a drop, in coins. Only
+   * for `valuable_drop`; `null` for every other type.
+   */
+  minValue: integer('min_value'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull(),
   createdAt: text('created_at').notNull(),
 });

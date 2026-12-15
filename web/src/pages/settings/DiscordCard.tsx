@@ -1,5 +1,6 @@
 import {
   BRANDING,
+  DISCORD_OLD_DROP_HOURS,
   type DiscordLinkCodeResponse,
   type DiscordPostNames,
   type DiscordSharing,
@@ -11,16 +12,16 @@ import { Switch } from '@/components/Switch';
 import { formErrorMessage } from '@/api/users';
 import { Card, CardHeader } from '@/components/Card';
 import { CopyButton } from '@/components/CopyButton';
-import { formatGp } from '@/format';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/useFormat';
 import { useNow } from '@/hooks/useNow';
+import { routeText } from './discordRoutes';
 
 // Settings → Profile: "Discord". Only shown when the server's Discord bot is on
 // (docs/discord.md). Linking: a one-time code here, typed into `/fireside link`
 // in Discord. The code is only kept in this page; a reload needs a new one.
 // Posts: the user's own choice, per OSRS account, to let the bot post their
-// valuable drops in the server's channels. Off unless they turn it on.
+// drops, pets, levels and other milestones in the server's channels. Off unless they turn it on.
 
 const COMMAND = `/${BRANDING.shortName}`;
 
@@ -53,16 +54,15 @@ function SharingSummary({ sharing }: { sharing: DiscordSharing }) {
             {sharing.routes.map((route, index) => (
               // Routes have no ID here (users never see channel IDs); the order is the admin's.
               <li key={index}>
-                Valuable drops: one item worth at least {formatGp(route.minValue)}, in #
-                {route.channelName}
+                {routeText(route)}, in #{route.channelName}
               </li>
             ))}
           </ul>
           <p className="m-0 text-text-2">Posts show {NAMES_TEXT[sharing.postNames]}.</p>
           <p className="m-0 text-text-2">
             {sharing.skipOldDrops
-              ? 'Drops that reach the server more than 6 hours late are not posted.'
-              : 'Drops that reach the server late are posted too, with the time they happened.'}
+              ? `Events that reach the server more than ${String(DISCORD_OLD_DROP_HOURS)} hours late are not posted.`
+              : 'Events that reach the server late are posted too, with the time they happened.'}
           </p>
         </>
       )}
@@ -84,10 +84,10 @@ function PostsSection() {
     >
       <h3 className="m-0 text-sm font-semibold">Posts in Discord</h3>
       <p className="m-0 text-xs text-text-2">
-        Post my achievements in Discord: the bot posts valuable drops from the accounts you turn on
-        here in the server&apos;s channels, where everyone in them can see them. The admin chooses
-        the channels and what is posted. Posts already made stay in Discord. You can also use{' '}
-        <code>{COMMAND} posts</code> in Discord.
+        Post my achievements in Discord: the bot posts drops and milestones from the accounts you
+        turn on here in the server&apos;s channels, where everyone in them can see them. The admin
+        chooses the channels and what is posted. Posts already made stay in Discord. You can also
+        use <code>{COMMAND} posts</code> in Discord.
       </p>
       <SharingSummary sharing={sharing} />
       {accounts.length === 0 ? (

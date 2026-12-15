@@ -15,8 +15,9 @@ commands under `/fireside`:
 - `/fireside posts` turns posts on or off for your own OSRS accounts, and
   shows what the server posts (see [Posts](#posts)).
 
-The bot can also post valuable drops in channels the admin chooses, for the
-OSRS accounts whose users turned that on (see [Posts](#posts)).
+The bot can also post drops, pets, levels and other milestones in channels
+the admin chooses, for the OSRS accounts whose users turned that on (see
+[Posts](#posts)).
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -233,18 +234,34 @@ up for the admin like the ones from the dashboard: reset links in **Settings
 
 ## Posts
 
-The bot can post valuable drops in the Discord server. Two choices decide
-what is posted, and both are needed. Why: [ADR 0025](decisions/0025-discord-posts-only-with-consent.md).
+The bot can post drops and milestones in the Discord server. Two choices
+decide what is posted, and both are needed. Why: [ADR 0025](decisions/0025-discord-posts-only-with-consent.md).
 
-**The admin chooses where.** In **Settings → Discord** → **Posts**, add a
-route: a text channel (the list comes from Discord) and a minimum value. A
-drop is posted when one item in it is worth at least that much (quantity ×
-the GE price the plugin sent with the drop, like the value filter in the
-dashboard), so 50 cheap items never add up to a valuable drop. You can have
-up to 10 routes, for example `#drops` from 1M and `#big-drops` from 50M; a
-drop goes to every route it qualifies for. **Send test message** checks that
-the bot may post in the channel: give it **View Channel**, **Send Messages**,
-**Embed Links** and **Attach Files** there.
+**The admin chooses where and what.** In **Settings → Discord** → **Posts**,
+add a route: a text channel (the list comes from Discord) and what to post
+there. You can have up to 10 routes; an event goes to every route it
+qualifies for. **Send test message** checks that the bot may post in the
+channel: give it **View Channel**, **Send Messages**, **Embed Links** and
+**Attach Files** there. What a route can post (the thresholds are fixed):
+
+| Route                 | Posted when                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| Valuable drops        | One item in a drop is worth at least the route's minimum value                                           |
+| Raid purples          | A unique from the chest of Chambers of Xeric, Theatre of Blood or Tombs of Amascut, whatever it is worth |
+| Pets                  | A new pet (not a duplicate)                                                                              |
+| Level milestones      | A skill reaches level 50, 60, 70, 80, 90 or 99                                                           |
+| Kill count milestones | A boss's kill count reaches 100, 500, 1,000, then every 1,000                                            |
+| Personal bests        | The game says a kill was a new personal best                                                             |
+| Quests                | A quest is completed                                                                                     |
+| Achievement diaries   | A diary tier is completed                                                                                |
+
+A valuable drop's value is per item: quantity × the GE price the plugin sent
+with the drop, like the value filter in the dashboard, so 50 cheap items
+never add up to a valuable drop. For example `#drops` from 1M and
+`#big-drops` from 50M. A purple that is also a valuable drop is posted once
+per channel, as a purple. Levels, quests and diaries are compared with the
+account's previous snapshot from the plugin, so the first snapshot of an
+account never posts, and several levels or quests at once make one post.
 
 **Each user chooses which accounts.** In **Settings → Profile** → **Discord**
 → **Posts in Discord**, a user turns posts on for each of their own OSRS
@@ -253,9 +270,9 @@ can't do it for them. Turning it off drops the posts still waiting. Posts
 already in Discord stay there.
 
 **Users see what is shared.** Above the switches, **What is shared** shows
-what the admin chose, read-only: each route that is on (type, minimum value
-and channel name, never channel IDs), which name posts show, and whether
-late drops are posted. Users only choose yes or no per account.
+what the admin chose, read-only: each route that is on (what it posts, the
+minimum value for drops, and the channel name, never channel IDs), which
+name posts show, and whether late events are posted. Users only choose yes or no per account.
 
 **`/fireside posts` in Discord** does the same for a linked user. Without
 options it answers with a message only they see: what is shared, the status
@@ -272,7 +289,8 @@ dashboard, with the same audit entry (`discord.posts.update`).
 What a post looks like: an embed with the account's current OSRS name at
 the top, the item as the title and its value, where the drop came from and
 the kill count below it, for example "**2.85M** from Vorkath · KC 412", and
-when it happened. A drop with several items worth the minimum is titled
+when it happened. When the server has the boss's icon, the source and kill
+count move to the footer, next to the icon (on trial). A drop with several items worth the minimum is titled
 "Twisted bow + 1 more" and lists each item (most valuable first, with
 quantity and value) and the total. A unique from a raid's chest (a "purple"
 from Chambers of Xeric, Theatre of Blood or Tombs of Amascut) is purple and
@@ -280,21 +298,27 @@ says "raid purple"; other drops are orange. Loot from another player says
 "a player", never a name. The admin chooses the name in posts: the OSRS
 name (default), the Discord user as a mention, or both (the name at the
 top, the mention below the title). A mention never pings anyone, and
-without a link the OSRS name is shown.
+without a link the OSRS name is shown. The other posts look the same, in
+orange: "Vorki" and "New pet from Vorkath", "Level 99 Mining",
+"1,000 Vorkath kills", "Vorkath" and "New personal best: **1:02.40** · KC
+413", a quest's name and "Quest complete", "Varrock Hard Diary".
 
-**Icons.** The item's icon is attached when the server has it (icons come
-from your users' RuneLite, see [ADR 0015](decisions/0015-icons-from-the-users-client.md)).
-When it doesn't, the post waits up to 2 minutes for the plugin to upload it,
-then goes without. The icon is shown 2–3 times its size, with sharp
+**Icons.** The item's, pet's, skill's or boss's icon is attached when the
+server has it (icons come from your users' RuneLite, see
+[ADR 0015](decisions/0015-icons-from-the-users-client.md)). When an item
+icon is missing, the post waits up to 2 minutes for the plugin to upload it,
+then goes without. Skill and boss icons are uploaded once, so a post never
+waits for them; quests and diaries have no icon. The icon is shown 2–3 times its size, with sharp
 pixels, so it doesn't look lost in the corner of the post.
 
-**When drops are posted.** Only when a new drop arrives from the plugin. A
-`rebuild`, `reprocess` or restart never posts anything, and a drop is never
+**When posts are made.** Only when a new event arrives from the plugin. A
+`rebuild`, `reprocess` or restart never posts anything, and nothing is
 posted twice. The plugin keeps what it collects while the server is away and
-sends it later; drops more than 6 hours old when they arrive are skipped.
-The admin can turn **Skip drops older than 6 hours** off to post them too,
-with the time they happened. Posts wait while the bot isn't connected; with
-skipping on, a post still waiting 6 hours after the drop is dropped.
+sends it later; events more than 6 hours old when they arrive are skipped.
+The admin can turn **Skip posts about events older than 6 hours** off to
+post them too, with the time they happened. Posts wait while the bot isn't
+connected; with skipping on, a post still waiting 6 hours after the event is
+dropped.
 
 **When a post fails.** The bot tries again after 30 seconds, 2, 10 and 30
 minutes, then gives up. When Discord refuses (no access to the channel, or
@@ -308,8 +332,8 @@ Discord stores what the bot sends: the answers to commands, which only the
 person who asked can see, and posts. Answers can hold an invite link, a
 password reset link or an API key; the bot deletes answers with a reset link
 or a key after 5 minutes, or when you press **I've copied it**. Posts show
-valuable drops of the accounts whose users turned posts on (with the item
-icon), to everyone in the channel. Fireside stores the
+drops and milestones of the accounts whose users turned posts on (with the
+item, skill or boss icon), to everyone in the channel. Fireside stores the
 Discord user ID and names (username and server name) of linked users, and of
 people with an open invite from `/fireside join`. Nothing else from Discord
 is stored: no avatars, roles or messages. Roles are checked when a command

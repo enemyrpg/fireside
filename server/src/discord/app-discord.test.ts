@@ -205,6 +205,18 @@ describe('the Discord bot in the server', () => {
     expect((await send('PATCH', `/routes/${id}`, {})).statusCode).toBe(400);
     expect((await send('PATCH', '/routes/999', { enabled: true })).statusCode).toBe(404);
 
+    // Other types have no minimum value.
+    const pets = { channelId: '10000000000000011', type: 'pet' };
+    expect((await send('POST', '/routes', { ...pets, minValue: 1 })).statusCode).toBe(400);
+    const petRoute = await send('POST', '/routes', pets);
+    expect(petRoute.statusCode, petRoute.body).toBe(200);
+    const madePets = adminDiscordResponseSchema.parse(petRoute.json()).routes[1];
+    expect(madePets).toMatchObject({ type: 'pet', minValue: null, channelName: 'general' });
+    const petMinimum = await send('PATCH', `/routes/${String(madePets?.id)}`, { minValue: 1 });
+    expect(petMinimum.statusCode).toBe(400);
+    expect(errorResponseSchema.parse(petMinimum.json()).error.details[0]?.path).toBe('minValue');
+    expect((await send('DELETE', `/routes/${String(madePets?.id)}`)).statusCode).toBe(204);
+
     expect((await send('POST', `/routes/${id}/test`)).statusCode).toBe(204);
     expect(posted.map(({ channelId, post }) => [channelId, post.embed.title])).toEqual([
       ['10000000000000010', 'Test message'],
