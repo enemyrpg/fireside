@@ -72,7 +72,11 @@ RuneScape and Old School RuneScape are trademarks of Jagex Limited.
   Hub rules like every other Hub plugin.
 - The dashboard is a companion app. It shows item, skill, boss and collection
   log icons that the plugin takes from the user's own client and sends to
-  the user's own server. The project itself never distributes them.
+  the user's own server. The project itself never distributes them. The
+  optional Discord bot attaches the item icon to a drop it posts in the
+  instance's own Discord server, only for accounts whose user turned posts
+  on; it is the same icon from the user's client, in a non-commercial post
+  about their own drop.
 - Fireside is not what 6.1.3 is meant to stop: it never asks for a Jagex
   login, it is open source, and it is run by the user or someone the user
   trusts. The login page says clearly that a Fireside account is not the
@@ -163,7 +167,9 @@ network. What each one sends is in
   simple things easy:
   - Users are fully separate. An admin doesn't see other users' game data in
     the dashboard, but has the database file and the backups, and the
-    default instance text says so.
+    default instance text says so. The one way a user's data is shown to
+    others is Discord posts, and only for accounts the user turned them on
+    for ([ADR 0025](decisions/0025-discord-posts-only-with-consent.md)).
   - No hiscores or comparisons between users.
   - External lookups (RuneProfile) only for accounts their owner turns on.
   - The admin writes who runs the instance and how to reach them in the

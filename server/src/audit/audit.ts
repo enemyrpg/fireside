@@ -38,7 +38,11 @@ export type AuditAction =
   | 'key.revoke'
   | 'settings.update'
   | 'discord.link'
-  | 'discord.unlink';
+  | 'discord.unlink'
+  | 'discord.route.create'
+  | 'discord.route.update'
+  | 'discord.route.delete'
+  | 'discord.posts.update';
 
 export interface AuditEntry {
   /** `null` for the CLI on the server itself. */
@@ -53,6 +57,12 @@ export const userTarget = (userId: number) => `user:${String(userId)}`;
 
 /** `invite:<id>`, the target for invite and reset link actions. */
 export const inviteTarget = (inviteId: string) => `invite:${inviteId}`;
+
+/** `discord_route:<id>`, the target for Discord route actions. */
+export const routeTarget = (routeId: number) => `discord_route:${String(routeId)}`;
+
+/** `account:<id>`, the target for a user's choices about one OSRS account. */
+export const accountTarget = (accountId: number) => `account:${String(accountId)}`;
 
 /** `key:<id>`, the target for API key actions. The key's owner is in `api_keys`. */
 export const keyTarget = (keyId: number) => `key:${String(keyId)}`;

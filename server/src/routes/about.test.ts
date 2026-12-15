@@ -116,6 +116,8 @@ describe('default instance text', () => {
       'removed when you unlink your Discord account or your user is deleted',
     );
     expect(discord).toContain('password reset links you ask the bot for, and API keys');
+    expect(discord).toContain('whose user turned posts on in Settings → Profile');
+    expect(discord).toContain('Posts stay in Discord when you turn posts off');
   });
 });
 

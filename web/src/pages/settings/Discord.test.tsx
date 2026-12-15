@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import newCode from '../../../../shared/fixtures/api/discord-link-code-response/valid/code.json';
 import linked from '../../../../shared/fixtures/api/discord-link-status-response/valid/linked.json';
 import off from '../../../../shared/fixtures/api/discord-link-status-response/valid/off.json';
+import twoAccounts from '../../../../shared/fixtures/api/discord-posts-response/valid/two-accounts.json';
+import unavailable from '../../../../shared/fixtures/api/discord-posts-response/valid/unavailable.json';
 import { DISCORD_LINK_KEY } from '@/api/auth';
 import { mockApi, renderApp, type MockAnswer } from '@/test/render-app';
 
@@ -125,5 +127,43 @@ describe('Settings → Profile → Discord', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toBe('Already linked to a Discord account');
     });
+  });
+
+  it('lets you turn posts on and off per account once the admin has a route', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/auth/discord': { body: linked },
+      '/api/v1/auth/discord/posts': { body: twoAccounts },
+      'PUT /api/v1/auth/discord/posts/2': {
+        body: {
+          ...twoAccounts,
+          accounts: twoAccounts.accounts.map((account) => ({ ...account, enabled: true })),
+        },
+      },
+    });
+    renderApp('/settings');
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Posts in Discord' });
+    expect(
+      within(section).getByRole('switch', { name: 'Zezima' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    // An account whose name isn't known yet.
+    await user.click(within(section).getByRole('switch', { name: 'Account 2' }));
+    await waitFor(() => {
+      expect(
+        calls(fetchMock, 'PUT', '/auth/discord/posts/2').map(
+          ([, init]) => JSON.parse(init?.body as string) as unknown,
+        ),
+      ).toEqual([{ enabled: true }]);
+    });
+  });
+
+  it('shows nothing about posts while the admin has no route', async () => {
+    mockApi({
+      '/api/v1/auth/discord': { body: linked },
+      '/api/v1/auth/discord/posts': { body: unavailable },
+    });
+    renderApp('/settings');
+    await screen.findByText(/^Linked to your Discord account/);
+    expect(screen.queryByRole('region', { name: 'Posts in Discord' })).toBeNull();
   });
 });

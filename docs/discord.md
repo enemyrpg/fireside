@@ -13,7 +13,8 @@ commands under `/fireside`:
   `/fireside api-key` an API key for the plugin, if the admin allows it (see
   [Password and API keys](#password-and-api-keys)).
 
-Posts about your own accounts are on the way.
+The bot can also post valuable drops in channels the admin chooses, for the
+OSRS accounts whose users turned that on (see [Posts](#posts)).
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -228,13 +229,68 @@ Each Discord account gets at most 3 reset links and 3 keys an hour. Both show
 up for the admin like the ones from the dashboard: reset links in **Settings
 → Users** as "by <user> via Discord", keys under the user's API keys.
 
+## Posts
+
+The bot can post valuable drops in the Discord server. Two choices decide
+what is posted, and both are needed. Why: [ADR 0025](decisions/0025-discord-posts-only-with-consent.md).
+
+**The admin chooses where.** In **Settings → Discord** → **Posts**, add a
+route: a text channel (the list comes from Discord) and a minimum value. A
+drop is posted when one item in it is worth at least that much (quantity ×
+the GE price the plugin sent with the drop, like the value filter in the
+dashboard), so 50 cheap items never add up to a valuable drop. You can have
+up to 10 routes, for example `#drops` from 1M and `#big-drops` from 50M; a
+drop goes to every route it qualifies for. **Send test message** checks that
+the bot may post in the channel: give it **View Channel**, **Send Messages**,
+**Embed Links** and **Attach Files** there.
+
+**Each user chooses which accounts.** In **Settings → Profile** → **Discord**
+→ **Posts in Discord**, a user turns posts on for each of their own OSRS
+accounts. It is off for every account until its user turns it on; an admin
+can't do it for them. Turning it off drops the posts still waiting. Posts
+already in Discord stay there.
+
+What a post looks like: an embed with the account's current OSRS name at
+the top, the item as the title and its value, where the drop came from and
+the kill count below it, for example "**2.85M** from Vorkath · KC 412", and
+when it happened. A drop with several items worth the minimum is titled
+"Twisted bow + 1 more" and lists each item (most valuable first, with
+quantity and value) and the total. A unique from a raid's chest (a "purple"
+from Chambers of Xeric, Theatre of Blood or Tombs of Amascut) is purple and
+says "raid purple"; other drops are orange. Loot from another player says
+"a player", never a name. The admin chooses the name in posts: the OSRS
+name (default), the Discord user as a mention, or both (the name at the
+top, the mention below the title). A mention never pings anyone, and
+without a link the OSRS name is shown.
+
+**Icons.** The item's icon is attached when the server has it (icons come
+from your users' RuneLite, see [ADR 0015](decisions/0015-icons-from-the-users-client.md)).
+When it doesn't, the post waits up to 2 minutes for the plugin to upload it,
+then goes without. The icon is shown 2–3 times its size, with sharp
+pixels, so it doesn't look lost in the corner of the post.
+
+**When drops are posted.** Only when a new drop arrives from the plugin. A
+`rebuild`, `reprocess` or restart never posts anything, and a drop is never
+posted twice. The plugin keeps what it collects while the server is away and
+sends it later; drops more than 6 hours old when they arrive are skipped.
+The admin can turn **Skip drops older than 6 hours** off to post them too,
+with the time they happened. Posts wait while the bot isn't connected; with
+skipping on, a post still waiting 6 hours after the drop is dropped.
+
+**When a post fails.** The bot tries again after 30 seconds, 2, 10 and 30
+minutes, then gives up. When Discord refuses (no access to the channel, or
+the channel is gone), it gives up at once. **Settings → Discord** shows how
+many posts are waiting and why the last one failed. Finished posts are
+deleted after 30 days.
+
 ## What is sent to Discord
 
-Discord stores what the bot sends. Today that is only the answers to
-commands, which only the person who asked can see. Those answers can hold an
-invite link, a password reset link or an API key; the bot deletes answers
-with a reset link or a key after 5 minutes, or when you press **I've copied
-it**. Fireside stores the
+Discord stores what the bot sends: the answers to commands, which only the
+person who asked can see, and posts. Answers can hold an invite link, a
+password reset link or an API key; the bot deletes answers with a reset link
+or a key after 5 minutes, or when you press **I've copied it**. Posts show
+valuable drops of the accounts whose users turned posts on (with the item
+icon), to everyone in the channel. Fireside stores the
 Discord user ID and names (username and server name) of linked users, and of
 people with an open invite from `/fireside join`. Nothing else from Discord
 is stored: no avatars, roles or messages. Roles are checked when a command
@@ -267,6 +323,12 @@ and get in each other's way.
   Discord app if they still don't show.
 - **"The application did not respond":** Fireside isn't running, or it isn't
   connected. Check the server log for lines that start with `Discord`.
+- **Nothing is posted:** check that a route is on and its minimum is low
+  enough, that the user turned posts on for the account in Settings →
+  Profile, and **Send test message**. Old drops are skipped (see
+  [Posts](#posts)).
+- **`Discord answered 403`** on a post or test message: the bot may not post
+  in that channel. Give it the permissions in [Posts](#posts).
 - **`Discord refused the bot token`:** the token is wrong or was reset. Save
   it again and restart. Fireside doesn't retry a refused token.
 - **The bot is offline:** Fireside isn't running, the bot is off, or the

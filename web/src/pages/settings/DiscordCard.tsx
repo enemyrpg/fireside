@@ -1,6 +1,8 @@
 import { BRANDING, type DiscordLinkCodeResponse } from '@fireside/shared';
 import { useState } from 'react';
 import { useDiscordLink, useDiscordLinkCode, useDiscordUnlink } from '@/api/auth';
+import { useDiscordPosts, useSetDiscordPosts } from '@/api/discord';
+import { Switch } from '@/components/Switch';
 import { formErrorMessage } from '@/api/users';
 import { Card, CardHeader } from '@/components/Card';
 import { CopyButton } from '@/components/CopyButton';
@@ -11,12 +13,56 @@ import { useNow } from '@/hooks/useNow';
 // Settings → Profile: "Discord". Only shown when the server's Discord bot is on
 // (docs/discord.md). Linking: a one-time code here, typed into `/fireside link`
 // in Discord. The code is only kept in this page; a reload needs a new one.
+// Posts: the user's own choice, per OSRS account, to let the bot post their
+// valuable drops in the server's channels. Off unless they turn it on.
 
 const COMMAND = `/${BRANDING.shortName}`;
 
 /** Whole minutes left until `expiresAt`, at least 1 while it hasn't passed. */
 function minutesLeft(expiresAt: string, now: number): number {
   return Math.max(1, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
+}
+
+function PostsSection() {
+  const posts = useDiscordPosts(true);
+  const set = useSetDiscordPosts();
+  if (!posts.data) return null;
+  const { available, accounts } = posts.data;
+  // Shown while the admin has a route, and always while one is on, so it can be turned off.
+  if (!available && !accounts.some((account) => account.enabled)) return null;
+  return (
+    <section
+      aria-label="Posts in Discord"
+      className="mt-5 flex flex-col gap-3 border-t border-border pt-4"
+    >
+      <h3 className="m-0 text-sm font-semibold">Posts in Discord</h3>
+      <p className="m-0 text-xs text-text-2">
+        Post my achievements in Discord: the bot posts valuable drops from the accounts you turn on
+        here in the server&apos;s channels, where everyone in them can see them. The admin chooses
+        the channels and what is posted. Posts already made stay in Discord.
+      </p>
+      {accounts.length === 0 ? (
+        <p className="m-0 text-xs text-text-2">No OSRS accounts yet.</p>
+      ) : (
+        accounts.map((account) => (
+          <Switch
+            key={account.accountId}
+            label={account.name ?? `Account ${String(account.accountId)}`}
+            checked={account.enabled}
+            disabled={set.isPending}
+            onChange={(enabled) => {
+              set.mutate({ accountId: account.accountId, enabled });
+            }}
+          />
+        ))
+      )}
+      {set.isError && (
+        <p role="alert" className="m-0 text-xs text-down">
+          {formErrorMessage(set.error, "Couldn't save. Try again.")}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export function DiscordCard() {
@@ -130,6 +176,7 @@ export function DiscordCard() {
           {error}
         </p>
       )}
+      <PostsSection />
     </Card>
   );
 }

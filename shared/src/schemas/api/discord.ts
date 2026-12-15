@@ -1,8 +1,12 @@
 import { z } from 'zod';
+import { MAX_DISCORD_ROUTE_VALUE, MAX_DISCORD_ROUTES } from '../../discord-limits.js';
 import { utcTimestamp } from '../common.js';
 
-// The Discord bot, admin side (since 1.45.0, docs/discord.md):
-// `GET`/`PATCH /api/v1/admin/discord` and `GET /api/v1/admin/discord/roles`.
+// The Discord bot (since 1.45.0, docs/discord.md). Admin side:
+// `GET`/`PATCH /api/v1/admin/discord`, `GET /api/v1/admin/discord/roles`,
+// `GET /api/v1/admin/discord/channels` and the routes under
+// `/api/v1/admin/discord/routes`. A user's own posts:
+// `GET /api/v1/auth/discord/posts` and `PUT /api/v1/auth/discord/posts/:accountId`.
 // A user's own link is in auth.ts.
 
 /** A Discord ID (a "snowflake"): 17–20 digits. */
@@ -16,6 +20,12 @@ export const MAX_DISCORD_JOIN_ROLES = 25;
 /** How long a link from `/fireside join` works, in days. */
 export const MIN_DISCORD_JOIN_DAYS = 1;
 export const MAX_DISCORD_JOIN_DAYS = 7;
+
+/**
+ * Whose name a post shows: the OSRS name (default), the Discord user as a
+ * mention (never a ping; needs a link, else the OSRS name), or both.
+ */
+export const discordPostNamesSchema = z.enum(['osrs', 'discord', 'both']);
 
 /** The admin's choices for the bot. Stored on the server, changed without a restart. */
 export const discordSettingsSchema = z.strictObject({
@@ -32,6 +42,48 @@ export const discordSettingsSchema = z.strictObject({
    * passes through Discord.
    */
   apiKeyCommand: z.boolean(),
+  /** Whose name posts show. Default `osrs`. */
+  postNames: discordPostNamesSchema,
+  /**
+   * Skip drops older than `DISCORD_OLD_DROP_HOURS` when they arrive (the
+   * plugin sends what it kept while the server was away), and posts still
+   * waiting that long. Default `true`.
+   */
+  skipOldDrops: z.boolean(),
+});
+
+/** What a route posts. Only valuable drops so far. */
+export const discordRouteTypeSchema = z.enum(['valuable_drop']);
+
+/** A route's minimum value, in coins. */
+const routeMinValue = z.int().min(1).max(MAX_DISCORD_ROUTE_VALUE);
+
+/** A channel name, as Discord has it. */
+const channelName = z.string().min(1).max(100);
+
+/**
+ * Where the bot posts: a channel, what is posted there, and from what value.
+ * A drop is posted when one item in it is worth at least `minValue`
+ * (quantity × GE price).
+ */
+export const discordRouteSchema = z.strictObject({
+  id: z.int().positive(),
+  channelId: discordIdSchema,
+  /** The channel's name when the route was made. */
+  channelName,
+  type: discordRouteTypeSchema,
+  minValue: routeMinValue,
+  enabled: z.boolean(),
+  createdAt: utcTimestamp,
+});
+
+/** The posts the bot has to send. */
+export const discordOutboxStatusSchema = z.strictObject({
+  /** Posts waiting to be sent. */
+  waiting: z.int().nonnegative(),
+  /** Why the last post that failed did (a status or error code), or `null`. */
+  lastError: z.string().max(200).nullable(),
+  lastErrorAt: utcTimestamp.nullable(),
 });
 
 /** The bot's connection, as the server last saw it. `off` when `DISCORD_ENABLED` is off. */
@@ -48,6 +100,9 @@ export const adminDiscordResponseSchema = z.strictObject({
   /** `/fireside join` can work: login mode and `PUBLIC_URL` are set. */
   joinAvailable: z.boolean(),
   settings: discordSettingsSchema,
+  /** In the order they were made. */
+  routes: z.array(discordRouteSchema).max(MAX_DISCORD_ROUTES),
+  outbox: discordOutboxStatusSchema,
 });
 
 /**
@@ -66,9 +121,88 @@ export const discordRolesResponseSchema = z.strictObject({
   roles: z.array(z.strictObject({ id: discordIdSchema, name: z.string().min(1).max(100) })),
 });
 
+/**
+ * `GET /api/v1/admin/discord/channels` → `200`: the server's text channels,
+ * in Discord's order. `409` when the bot isn't connected or Discord doesn't
+ * answer.
+ */
+export const discordChannelsResponseSchema = z.strictObject({
+  channels: z.array(z.strictObject({ id: discordIdSchema, name: channelName })),
+});
+
+/**
+ * `POST /api/v1/admin/discord/routes` body → `200` with the admin response.
+ * The channel must be one of the server's text channels (`400` on
+ * `channelId` otherwise, `409` when the bot isn't connected or there are
+ * `MAX_DISCORD_ROUTES` already).
+ */
+export const createDiscordRouteRequestSchema = z.strictObject({
+  channelId: discordIdSchema,
+  type: discordRouteTypeSchema,
+  minValue: routeMinValue,
+  /** Default `true`. */
+  enabled: z.boolean().optional(),
+});
+
+/**
+ * `PATCH /api/v1/admin/discord/routes/:routeId` body → `200` with the admin
+ * response. `DELETE` on the same path → `204`, and its waiting posts are
+ * dropped. `POST …/:routeId/test` → `204` once a test message is posted, or
+ * `409` with Discord's reason.
+ */
+export const updateDiscordRouteRequestSchema = z.strictObject({
+  minValue: routeMinValue.optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const discordRouteParamsSchema = z.strictObject({
+  // Plain digits only, as `intFromString` in common.ts (not imported here, so
+  // the web build can take this module's constants without Zod).
+  routeId: z
+    .string()
+    .regex(/^[1-9]\d*$/, 'Must be a whole number')
+    .transform(Number)
+    .pipe(z.int().positive()),
+});
+
+/**
+ * `GET /api/v1/auth/discord/posts` → `200`: whether the bot may post about
+ * each of your own OSRS accounts. Off unless you turn it on.
+ */
+export const discordPostsResponseSchema = z.strictObject({
+  /** The bot is on and the admin has turned on at least one route. */
+  available: z.boolean(),
+  accounts: z.array(
+    z.strictObject({
+      accountId: z.int().positive(),
+      /** The account's current name, or `null` before it is known. */
+      name: z.string().min(1).nullable(),
+      enabled: z.boolean(),
+    }),
+  ),
+});
+
+/**
+ * `PUT /api/v1/auth/discord/posts/:accountId` body → `200` with the posts
+ * response. Turning it off drops the account's posts that are still
+ * waiting. `404` for an account that isn't yours.
+ */
+export const updateDiscordPostsRequestSchema = z.strictObject({
+  enabled: z.boolean(),
+});
+
 export type DiscordJoinMode = z.infer<typeof discordJoinModeSchema>;
 export type DiscordSettings = z.infer<typeof discordSettingsSchema>;
 export type DiscordConnection = z.infer<typeof discordConnectionSchema>;
 export type AdminDiscordResponse = z.infer<typeof adminDiscordResponseSchema>;
 export type UpdateDiscordSettingsRequest = z.infer<typeof updateDiscordSettingsRequestSchema>;
 export type DiscordRolesResponse = z.infer<typeof discordRolesResponseSchema>;
+export type DiscordPostNames = z.infer<typeof discordPostNamesSchema>;
+export type DiscordRouteType = z.infer<typeof discordRouteTypeSchema>;
+export type DiscordRoute = z.infer<typeof discordRouteSchema>;
+export type DiscordOutboxStatus = z.infer<typeof discordOutboxStatusSchema>;
+export type DiscordChannelsResponse = z.infer<typeof discordChannelsResponseSchema>;
+export type CreateDiscordRouteRequest = z.infer<typeof createDiscordRouteRequestSchema>;
+export type UpdateDiscordRouteRequest = z.infer<typeof updateDiscordRouteRequestSchema>;
+export type DiscordPostsResponse = z.infer<typeof discordPostsResponseSchema>;
+export type UpdateDiscordPostsRequest = z.infer<typeof updateDiscordPostsRequestSchema>;

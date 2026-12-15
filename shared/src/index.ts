@@ -1,5 +1,6 @@
 // Public entry point for the shared contract package.
 export { BRANDING, type Branding } from './branding.js';
+export * from './discord-limits.js';
 export { CONTRACT_VERSION, EVENT_SCHEMA_VERSION } from './contract.js';
 export {
   INSTANCE_TEXT_PLACEHOLDERS,

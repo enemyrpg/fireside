@@ -109,6 +109,13 @@ export const TABLES_ADDED_BY_DISCORD_LINKS_MIGRATION: readonly string[] = [
   'discord_link_codes',
 ];
 
+/** Tables the Discord posts migration (0034) added, empty. */
+export const TABLES_ADDED_BY_DISCORD_POSTS_MIGRATION: readonly string[] = [
+  'discord_routes',
+  'discord_account_posts',
+  'discord_outbox',
+];
+
 /** Tables a migration adds empty. */
 const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_LOGIN_MIGRATION,
@@ -119,6 +126,7 @@ const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_PRICE_HISTORY_MIGRATION,
   ...TABLES_ADDED_BY_PRICE_HOURS_MIGRATION,
   ...TABLES_ADDED_BY_DISCORD_LINKS_MIGRATION,
+  ...TABLES_ADDED_BY_DISCORD_POSTS_MIGRATION,
 ];
 
 /**

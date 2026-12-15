@@ -158,6 +158,85 @@ export const discordLinkCodes = sqliteTable('discord_link_codes', {
 });
 
 /**
+ * Where the bot posts in Discord, chosen by the admin in Settings → Discord
+ * (docs/discord.md). One row per route: a channel, what is posted there and
+ * from what value. Shared by all users. Not derived.
+ */
+export const discordRoutes = sqliteTable('discord_routes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** Discord's ID of the channel (a snowflake, as text). */
+  channelId: text('channel_id').notNull(),
+  /** The channel's name when it was chosen, for Settings → Discord only. */
+  channelName: text('channel_name').notNull(),
+  /** What is posted. Only `valuable_drop` so far. */
+  type: text('type', { enum: ['valuable_drop'] }).notNull(),
+  /** Least GE value (quantity × price) of one item in a drop, in coins. */
+  minValue: integer('min_value').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+/**
+ * Which OSRS accounts a user lets the bot post about: off unless there is a
+ * row with `enabled` (docs/decisions/0025-discord-posts-only-with-consent.md).
+ * Not derived. Deleted with the user.
+ */
+export const discordAccountPosts = sqliteTable('discord_account_posts', {
+  accountId: integer('account_id')
+    .primaryKey()
+    .references(() => accountIds.id, { onDelete: 'cascade' }),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/**
+ * Posts waiting for the bot, and what became of them (docs/discord.md). A
+ * row is only ever added when a new event arrives, never by a rebuild, so
+ * nothing is posted twice: one row per event and route. Not derived, and
+ * `rebuild` never touches it. Finished rows are deleted after 30 days, and
+ * all of a user's rows with the user.
+ */
+export const discordOutbox = sqliteTable(
+  'discord_outbox',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accountIds.id, { onDelete: 'cascade' }),
+    /** The event the post is about (lower case, as in `events`). */
+    eventId: text('event_id').notNull(),
+    routeId: integer('route_id')
+      .notNull()
+      .references(() => discordRoutes.id, { onDelete: 'cascade' }),
+    /** What the post is built from, as JSON (see `discord/posts/queue.ts`). */
+    payload: text('payload').notNull(),
+    status: text('status', {
+      enum: ['pending', 'sent', 'failed', 'cancelled', 'expired'],
+    }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    /** Not sent before this time (waiting for an icon, or to try again). */
+    nextAttemptAt: text('next_attempt_at').notNull(),
+    /** Why the last try failed: a status or error code, never content. */
+    lastError: text('last_error'),
+    createdAt: text('created_at').notNull(),
+    /** When it was sent, failed, was cancelled or expired. */
+    finishedAt: text('finished_at'),
+  },
+  (table) => [
+    uniqueIndex('discord_outbox_event_route_idx').on(table.eventId, table.routeId),
+    index('discord_outbox_status_idx').on(table.status, table.nextAttemptAt),
+    index('discord_outbox_user_idx').on(table.userId),
+    index('discord_outbox_account_idx').on(table.accountId),
+  ],
+);
+
+/**
  * What users and admins did. Never holds
  * secrets: no passwords, tokens, keys or invite links.
  */

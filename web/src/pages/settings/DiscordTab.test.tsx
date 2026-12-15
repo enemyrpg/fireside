@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import connected from '../../../../shared/fixtures/api/admin-discord-response/valid/connected.json';
 import off from '../../../../shared/fixtures/api/admin-discord-response/valid/off.json';
 import roles from '../../../../shared/fixtures/api/discord-roles-response/valid/roles.json';
+import channels from '../../../../shared/fixtures/api/discord-channels-response/valid/channels.json';
 import { mockApi, renderApp } from '@/test/render-app';
 
 // Settings → Discord (admin): the bot's state, who may use `/fireside join`,
@@ -86,5 +87,106 @@ describe('Settings → Discord', () => {
       expect(patches(fetchMock)).toEqual([{ apiKeyCommand: false }]);
     });
     expect(screen.getByText(/it passes through Discord\./)).toBeTruthy();
+  });
+
+  it('lists the routes, the waiting posts and the last failure', async () => {
+    mockApi({
+      '/api/v1/admin/discord': { body: connected },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+    });
+    renderApp('/settings/discord');
+    const list = await screen.findByRole('list', { name: 'Routes' });
+    expect(within(list).getByText('#drops')).toBeTruthy();
+    expect(within(list).getByText('Valuable drops: an item worth 1M gp or more')).toBeTruthy();
+    expect(
+      within(list).getByRole('switch', { name: 'Post in #big-drops' }).getAttribute('aria-checked'),
+    ).toBe('false');
+    expect(screen.getByText('Discord answered 403 (50013)')).toBeTruthy();
+    const names = screen.getByRole('radiogroup', { name: 'Name in posts' });
+    expect(within(names).getByRole('radio', { name: /^Both/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+  });
+
+  it('adds a route for a channel from Discord, with the amount as typed', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': { body: { ...connected, routes: [] } },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'POST /api/v1/admin/discord/routes': { body: connected },
+    });
+    renderApp('/settings/discord');
+    const user = userEvent.setup();
+    expect(await screen.findByText('No routes yet, so nothing is posted.')).toBeTruthy();
+    await user.click(await screen.findByRole('combobox', { name: 'Channel' }));
+    await user.click(await screen.findByRole('option', { name: '#big-drops' }));
+    const amount = screen.getByLabelText('Item worth at least');
+    await user.clear(amount);
+    await user.type(amount, 'lots');
+    await user.click(screen.getByRole('button', { name: 'Add route' }));
+    expect(await screen.findByText('Type an amount like 1M, 500K or 2500000.')).toBeTruthy();
+    await user.clear(amount);
+    await user.type(amount, '2.5m');
+    await user.click(screen.getByRole('button', { name: 'Add route' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls
+          .filter(
+            ([url, init]) => url === '/api/v1/admin/discord/routes' && init?.method === 'POST',
+          )
+          .map(([, init]) => JSON.parse(init?.body as string) as unknown),
+      ).toEqual([{ channelId: '10000000000000011', type: 'valuable_drop', minValue: 2_500_000 }]);
+    });
+  });
+
+  it('sends a test message and says why Discord refused one', async () => {
+    let refuse = false;
+    mockApi({
+      '/api/v1/admin/discord': { body: connected },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'POST /api/v1/admin/discord/routes/1/test': () =>
+        refuse
+          ? Response.json(
+              {
+                error: {
+                  code: 'CONFLICT',
+                  message: 'The bot may not post in #drops: give it View Channel there',
+                  details: [],
+                },
+              },
+              { status: 409 },
+            )
+          : new Response(null, { status: 204 }),
+    });
+    renderApp('/settings/discord');
+    const user = userEvent.setup();
+    const list = await screen.findByRole('list', { name: 'Routes' });
+    const [first] = within(list).getAllByRole('button', { name: 'Send test message' });
+    if (!first) throw new Error('no button');
+    await user.click(first);
+    expect(await screen.findByText('Posted. Check #drops in Discord.')).toBeTruthy();
+    refuse = true;
+    await user.click(first);
+    expect(
+      await screen.findByText('The bot may not post in #drops: give it View Channel there'),
+    ).toBeTruthy();
+  });
+
+  it('turns skipping old drops off', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': { body: connected },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'PATCH /api/v1/admin/discord': connectedWith({ skipOldDrops: false }),
+    });
+    renderApp('/settings/discord');
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('switch', { name: 'Skip drops older than 6 hours' }));
+    await waitFor(() => {
+      expect(patches(fetchMock)).toEqual([{ skipOldDrops: false }]);
+    });
   });
 });

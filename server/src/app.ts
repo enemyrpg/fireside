@@ -221,7 +221,11 @@ export function buildApp({
   });
   // API keys are only valid here (see
   // docs/decisions/0005-security-defaults.md).
-  void app.register(ingestRoutes, { ...ingest, prefix: INGEST_PREFIX });
+  void app.register(ingestRoutes, {
+    discordPosts: config.discord.enabled,
+    ...ingest,
+    prefix: INGEST_PREFIX,
+  });
   // Network checks, login and access levels: auth/dashboard-auth.ts.
   void app.register(dashboardRoutes, {
     ...dashboard,

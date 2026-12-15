@@ -22,7 +22,12 @@ import {
 import { errorResponseSchema } from './common.js';
 import {
   adminDiscordResponseSchema,
+  createDiscordRouteRequestSchema,
+  discordChannelsResponseSchema,
+  discordPostsResponseSchema,
   discordRolesResponseSchema,
+  updateDiscordPostsRequestSchema,
+  updateDiscordRouteRequestSchema,
   updateDiscordSettingsRequestSchema,
 } from './discord.js';
 import { healthResponseSchema } from './health.js';
@@ -193,6 +198,11 @@ export const API_SCHEMAS = {
   'admin-discord-response': adminDiscordResponseSchema,
   'update-discord-settings-request': updateDiscordSettingsRequestSchema,
   'discord-roles-response': discordRolesResponseSchema,
+  'discord-channels-response': discordChannelsResponseSchema,
+  'create-discord-route-request': createDiscordRouteRequestSchema,
+  'update-discord-route-request': updateDiscordRouteRequestSchema,
+  'discord-posts-response': discordPostsResponseSchema,
+  'update-discord-posts-request': updateDiscordPostsRequestSchema,
   'update-server-settings-request': updateServerSettingsRequestSchema,
   'auth-me-response': authMeResponseSchema,
   'update-profile-request': updateProfileRequestSchema,

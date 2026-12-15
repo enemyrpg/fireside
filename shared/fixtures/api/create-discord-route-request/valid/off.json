@@ -1,0 +1,6 @@
+{
+  "channelId": "10000000000000010",
+  "type": "valuable_drop",
+  "minValue": 5000000,
+  "enabled": false
+}

@@ -1,16 +1,33 @@
 import {
+  accountParamsSchema,
+  createDiscordRouteRequestSchema,
+  discordRouteParamsSchema,
+  updateDiscordPostsRequestSchema,
+  updateDiscordRouteRequestSchema,
   updateDiscordSettingsRequestSchema,
   type AdminDiscordResponse,
+  type DiscordChannelsResponse,
+  type DiscordPostsResponse,
   type DiscordLinkCodeResponse,
   type DiscordLinkStatusResponse,
   type DiscordRolesResponse,
 } from '@fireside/shared';
-import type { FastifyPluginCallback } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { systemClock, type Clock } from '../auth/api-keys.js';
 import { ADMIN_ROUTE, USER_ROUTE } from '../auth/dashboard-auth.js';
 import type { DiscordBot } from '../discord/bot.js';
 import { describeFailure } from '../discord/client.js';
 import { getDiscordSettings, updateDiscordSettings } from '../discord/settings.js';
+import { accountPosts, setAccountPosts } from '../discord/posts/consent.js';
+import {
+  createRoute,
+  deleteRoute,
+  getRoute,
+  listRoutes,
+  outboxStatus,
+  TooManyRoutesError,
+  updateRoute,
+} from '../discord/posts/routes.js';
 import { anyPasswordSet } from '../users/users.js';
 import { jsonBodiesOnly } from './json-body.js';
 import { parseRequest } from './parse.js';
@@ -47,7 +64,22 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
       lastErrorAt: status?.lastErrorAt ?? null,
       joinAvailable: options.publicUrl !== null && anyPasswordSet(app.db),
       settings: getDiscordSettings(app.db),
+      routes: listRoutes(app.db),
+      outbox: outboxStatus(app.db),
     };
+  };
+
+  /** The server's text channels, or `409` when the bot can't read them. */
+  const textChannels = async (request: FastifyRequest) => {
+    let channels;
+    try {
+      channels = await options.bot?.()?.fetchTextChannels();
+    } catch (error) {
+      request.log.warn({ ...describeFailure(error) }, 'Discord channels could not be read');
+      throw new ApiError(409, 'CONFLICT', "Discord didn't answer. Try again.");
+    }
+    if (!channels) throw new ApiError(409, 'CONFLICT', "The Discord bot isn't connected");
+    return channels;
   };
 
   app.get('/auth/discord', USER_ROUTE, (request): DiscordLinkStatusResponse => {
@@ -78,6 +110,25 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
       request.log.info({ userId: user.id }, 'Discord account unlinked');
     }
     return reply.code(204).send();
+  });
+
+  // Which of your own accounts the bot may post about (consent per account).
+  app.get('/auth/discord/posts', USER_ROUTE, (request): DiscordPostsResponse =>
+    accountPosts(app.db, requestUser(request).id, options.enabled),
+  );
+
+  // Works with the bot off too: a user can always turn posts off.
+  app.put('/auth/discord/posts/:accountId', USER_ROUTE, (request): DiscordPostsResponse => {
+    const { accountId } = parseRequest(accountParamsSchema, request.params, 'params');
+    const { enabled } = parseRequest(updateDiscordPostsRequestSchema, request.body, 'body');
+    const user = requestUser(request);
+    const done = app.db.transaction(
+      (tx) => setAccountPosts(tx, { userId: user.id, accountId, enabled, now: now() }),
+      { behavior: 'immediate' },
+    );
+    if (!done) throw new ApiError(404, 'NOT_FOUND', 'Account not found');
+    request.log.info({ userId: user.id, accountId, enabled }, 'Discord posts changed');
+    return accountPosts(app.db, user.id, options.enabled);
   });
 
   // --- Admin: Settings → Discord ------------------------------------------
@@ -118,6 +169,100 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
         .sort((a, b) => b.position - a.position)
         .map(({ id, name }) => ({ id, name })),
     };
+  });
+
+  app.get(
+    '/admin/discord/channels',
+    ADMIN_ROUTE,
+    async (request): Promise<DiscordChannelsResponse> => ({
+      channels: await textChannels(request),
+    }),
+  );
+
+  app.post('/admin/discord/routes', ADMIN_ROUTE, async (request): Promise<AdminDiscordResponse> => {
+    const body = parseRequest(createDiscordRouteRequestSchema, request.body, 'body');
+    // The channel must be one the bot sees now; its name is kept for the list.
+    const channel = (await textChannels(request)).find(({ id }) => id === body.channelId);
+    if (!channel) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid request', [
+        { path: 'channelId', message: 'Not a text channel in the Discord server' },
+      ]);
+    }
+    const actorUserId = requestUser(request).id;
+    try {
+      app.db.transaction(
+        (tx) =>
+          createRoute(
+            tx,
+            {
+              channelId: channel.id,
+              channelName: channel.name.slice(0, 100),
+              type: body.type,
+              minValue: body.minValue,
+              enabled: body.enabled ?? true,
+            },
+            { actorUserId, now: now() },
+          ),
+        { behavior: 'immediate' },
+      );
+    } catch (error) {
+      if (error instanceof TooManyRoutesError) throw new ApiError(409, 'CONFLICT', error.message);
+      throw error;
+    }
+    request.log.info({}, 'Discord route added');
+    return adminView();
+  });
+
+  app.patch('/admin/discord/routes/:routeId', ADMIN_ROUTE, (request): AdminDiscordResponse => {
+    const { routeId } = parseRequest(discordRouteParamsSchema, request.params, 'params');
+    const body = parseRequest(updateDiscordRouteRequestSchema, request.body, 'body');
+    if (Object.values(body).every((value) => value === undefined)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid request', [
+        { path: 'body', message: 'Change at least one setting' },
+      ]);
+    }
+    const actorUserId = requestUser(request).id;
+    const route = app.db.transaction(
+      (tx) => updateRoute(tx, routeId, body, { actorUserId, now: now() }),
+      { behavior: 'immediate' },
+    );
+    if (!route) throw new ApiError(404, 'NOT_FOUND', 'Route not found');
+    request.log.info({ routeId }, 'Discord route changed');
+    return adminView();
+  });
+
+  app.delete('/admin/discord/routes/:routeId', ADMIN_ROUTE, (request, reply) => {
+    const { routeId } = parseRequest(discordRouteParamsSchema, request.params, 'params');
+    const actorUserId = requestUser(request).id;
+    const deleted = app.db.transaction(
+      (tx) => deleteRoute(tx, routeId, { actorUserId, now: now() }),
+      { behavior: 'immediate' },
+    );
+    if (!deleted) throw new ApiError(404, 'NOT_FOUND', 'Route not found');
+    request.log.info({ routeId }, 'Discord route deleted');
+    return reply.code(204).send();
+  });
+
+  app.post('/admin/discord/routes/:routeId/test', ADMIN_ROUTE, async (request, reply) => {
+    const { routeId } = parseRequest(discordRouteParamsSchema, request.params, 'params');
+    const route = getRoute(app.db, routeId);
+    if (!route) throw new ApiError(404, 'NOT_FOUND', 'Route not found');
+    let posted: boolean | undefined;
+    try {
+      posted = await options.bot?.()?.postTest(route.channelId, route.channelName);
+    } catch (error) {
+      const failure = describeFailure(error);
+      request.log.warn({ ...failure }, 'Discord test message failed');
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        failure.status === 403
+          ? `The bot may not post in #${route.channelName}: give it View Channel, Send Messages, Embed Links and Attach Files there (${failure.message})`
+          : `Discord refused the message: ${failure.message}`,
+      );
+    }
+    if (posted !== true) throw new ApiError(409, 'CONFLICT', "The Discord bot isn't connected");
+    return reply.code(204).send();
   });
 
   done();

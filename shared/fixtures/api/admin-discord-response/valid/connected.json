@@ -9,6 +9,33 @@
     "joinRoleIds": ["10000000000000001", "10000000000000002"],
     "joinDays": 3,
     "joinCanCreateApiKeys": false,
-    "apiKeyCommand": true
+    "apiKeyCommand": true,
+    "postNames": "both",
+    "skipOldDrops": true
+  },
+  "routes": [
+    {
+      "id": 1,
+      "channelId": "10000000000000010",
+      "channelName": "drops",
+      "type": "valuable_drop",
+      "minValue": 1000000,
+      "enabled": true,
+      "createdAt": "2026-12-15T12:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "channelId": "10000000000000011",
+      "channelName": "big-drops",
+      "type": "valuable_drop",
+      "minValue": 50000000,
+      "enabled": false,
+      "createdAt": "2026-12-15T12:05:00.000Z"
+    }
+  ],
+  "outbox": {
+    "waiting": 2,
+    "lastError": "Discord answered 403 (50013)",
+    "lastErrorAt": "2026-12-15T12:30:00.000Z"
   }
 }

@@ -7,6 +7,7 @@ import {
   createDiscordClient,
   describeFailure,
   HIDE_BUTTON_ID,
+  type DiscordChannel,
   type DiscordClient,
   type DiscordServer,
   type Interaction,
@@ -20,6 +21,8 @@ import {
   type Answer,
   type CommandContext,
 } from './commands.js';
+import { createPostSender } from './posts/sender.js';
+import { testPost } from './posts/message.js';
 import { readTokenFile, type TokenResult } from './token.js';
 import { WindowLimiter } from './window-limiter.js';
 
@@ -54,6 +57,8 @@ export const API_KEYS_PER_HOUR = 3;
 /** When an answer with a secret is deleted. Discord allows it for 15 minutes. */
 export const SECRET_ANSWER_MS = SECRET_ANSWER_MINUTES * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+/** How often the outbox is checked for posts to send. */
+export const POST_INTERVAL_MS = 5_000;
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
@@ -84,6 +89,15 @@ export interface DiscordBot {
   status(): DiscordBotStatus;
   /** The server's name and roles, or `null` when the bot isn't connected. */
   fetchServer(): Promise<DiscordServer | null>;
+  /** The server's text channels, or `null` when the bot isn't connected. */
+  fetchTextChannels(): Promise<DiscordChannel[] | null>;
+  /**
+   * Posts a test message in a channel. `false` when the bot isn't
+   * connected; Discord's refusal is thrown.
+   */
+  postTest(channelId: string, channelName: string): Promise<boolean>;
+  /** Sends the posts that are due now (tests; the bot does it by itself). */
+  sendPosts(): Promise<void>;
   /** Closes the connection. Safe to call more than once. */
   stop(): Promise<void>;
 }
@@ -100,6 +114,9 @@ function notStarted(status: DiscordBotStatus): DiscordBot {
     started: Promise.resolve(),
     status: () => status,
     fetchServer: () => Promise.resolve(null),
+    fetchTextChannels: () => Promise.resolve(null),
+    postTest: () => Promise.resolve(false),
+    sendPosts: () => Promise.resolve(),
     stop: () => Promise.resolve(),
   };
 }
@@ -280,6 +297,14 @@ export function startDiscordBot({
 
   const client = createClient(token.token, events);
 
+  // Posts from the outbox, only while connected (docs/discord.md).
+  const sender = createPostSender({ db, client, log, now: clock });
+  const postTimer = setInterval(() => {
+    if (state.connection === 'connected' && !isStopped()) void sender.run();
+  }, POST_INTERVAL_MS);
+  // Never keeps the process alive.
+  postTimer.unref();
+
   const start = async () => {
     for (let attempt = 0; !isStopped(); attempt += 1) {
       try {
@@ -320,9 +345,20 @@ export function startDiscordBot({
       if (state.connection !== 'connected') return null;
       return client.fetchServer(guildId);
     },
+    async fetchTextChannels() {
+      if (state.connection !== 'connected') return null;
+      return client.fetchTextChannels(guildId);
+    },
+    async postTest(channelId, channelName) {
+      if (state.connection !== 'connected') return false;
+      await client.postMessage(channelId, testPost(channelName));
+      return true;
+    },
+    sendPosts: () => sender.run(),
     async stop() {
       if (stopped) return;
       stopped = true;
+      clearInterval(postTimer);
       for (const timer of removals) clearTimeout(timer);
       removals.clear();
       await client.destroy();

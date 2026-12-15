@@ -1,12 +1,27 @@
 import {
   BRANDING,
+  DISCORD_OLD_DROP_HOURS,
   MAX_DISCORD_JOIN_DAYS,
+  MAX_DISCORD_ROUTE_VALUE,
+  MAX_DISCORD_ROUTES,
   type AdminDiscordResponse,
   type DiscordConnection,
   type DiscordJoinMode,
+  type DiscordPostNames,
+  type DiscordRoute,
 } from '@fireside/shared';
-import type { ReactNode } from 'react';
-import { useAdminDiscord, useDiscordRoles, useUpdateDiscordSettings } from '@/api/discord';
+import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
+import {
+  useAdminDiscord,
+  useCreateDiscordRoute,
+  useDeleteDiscordRoute,
+  useDiscordChannels,
+  useDiscordRoles,
+  useTestDiscordRoute,
+  useUpdateDiscordRoute,
+  useUpdateDiscordSettings,
+} from '@/api/discord';
+import { fieldErrors } from '@/api/errors';
 import { formErrorMessage } from '@/api/users';
 import { Card, CardHeader } from '@/components/Card';
 import { OptionCards } from '@/components/OptionCards';
@@ -14,11 +29,23 @@ import { SegmentedFilter } from '@/components/Segmented';
 import { Switch } from '@/components/Switch';
 import { CardSkeleton, ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { formatGp } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
+import { parseGp } from '@/lib/gp-input';
 import { SettingsLayout } from './SettingsLayout';
 
-// Settings → Discord (admin): the bot's state and who may make a user with
-// `/fireside join` (docs/discord.md). Each change is saved at once.
+// Settings → Discord (admin): the bot's state, who may make a user with
+// `/fireside join`, and where the bot posts valuable drops (docs/discord.md).
+// Each change is saved at once.
 
 const COMMAND_ROOT = `/${BRANDING.shortName}`;
 const COMMAND = `${COMMAND_ROOT} join`;
@@ -279,6 +306,255 @@ function ApiKeyCard({ state }: { state: AdminDiscordResponse }) {
   );
 }
 
+function RouteRow({ route }: { route: DiscordRoute }) {
+  const update = useUpdateDiscordRoute();
+  const remove = useDeleteDiscordRoute();
+  const test = useTestDiscordRoute();
+  const busy = update.isPending || remove.isPending;
+  const error = update.isError
+    ? formErrorMessage(update.error, "Couldn't save the route. Try again.")
+    : remove.isError
+      ? formErrorMessage(remove.error, "Couldn't delete the route. Try again.")
+      : test.isError
+        ? formErrorMessage(test.error, "Couldn't post the test message.")
+        : undefined;
+  return (
+    <li className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <span className="font-medium">#{route.channelName}</span>
+          <span className="block text-xs text-text-2">
+            Valuable drops: an item worth {formatGp(route.minValue)} or more
+          </span>
+        </div>
+        <Switch
+          label={`Post in #${route.channelName}`}
+          checked={route.enabled}
+          disabled={busy}
+          onChange={(enabled) => {
+            update.mutate({ routeId: route.id, enabled });
+          }}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={test.isPending}
+          onClick={() => {
+            test.mutate(route.id);
+          }}
+        >
+          {test.isPending ? 'Posting…' : 'Send test message'}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            remove.mutate(route.id);
+          }}
+        >
+          Delete
+        </Button>
+      </div>
+      {test.isSuccess && (
+        <p role="status" className="m-0 text-xs text-text-2">
+          Posted. Check #{route.channelName} in Discord.
+        </p>
+      )}
+      {error !== undefined && (
+        <p role="alert" className="m-0 text-xs text-down">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function AddRouteForm({ connected }: { connected: boolean }) {
+  const channels = useDiscordChannels(connected);
+  const create = useCreateDiscordRoute();
+  const [channelId, setChannelId] = useState('');
+  const [minValue, setMinValue] = useState('1M');
+  const [invalid, setInvalid] = useState(false);
+  const valueId = useId();
+  if (!connected) {
+    return (
+      <p className="m-0 text-sm text-text-2">
+        The channels are read from Discord: add a route once the bot is connected.
+      </p>
+    );
+  }
+  if (channels.isError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-text-2">
+        {formErrorMessage(channels.error, "Couldn't read the channels from Discord.")}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void channels.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (!channels.data) return <CardSkeleton lines={1} />;
+  const errors = fieldErrors(create.error);
+  const message = invalid
+    ? 'Type an amount like 1M, 500K or 2500000.'
+    : create.isError
+      ? (errors.channelId ?? formErrorMessage(create.error, "Couldn't add the route. Try again."))
+      : undefined;
+  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = parseGp(minValue, MAX_DISCORD_ROUTE_VALUE);
+    setInvalid(value === undefined);
+    if (value === undefined || channelId === '' || create.isPending) return;
+    create.mutate(
+      { channelId, type: 'valuable_drop', minValue: value },
+      {
+        onSuccess: () => {
+          setChannelId('');
+        },
+      },
+    );
+  };
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-2.5">
+      <span className="text-xs text-text-2">Add a route</span>
+      <div className="flex flex-wrap gap-2.5">
+        <Select value={channelId} onValueChange={setChannelId}>
+          <SelectTrigger aria-label="Channel" className="min-w-40 flex-1">
+            <SelectValue placeholder="Choose a channel" />
+          </SelectTrigger>
+          <SelectContent>
+            {channels.data.channels.map((channel) => (
+              <SelectItem key={channel.id} value={channel.id} textValue={channel.name}>
+                #{channel.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex items-center gap-2">
+          <Label htmlFor={valueId} className="text-xs font-normal whitespace-nowrap text-text-2">
+            Item worth at least
+          </Label>
+          <Input
+            id={valueId}
+            value={minValue}
+            autoComplete="off"
+            className="w-28 bg-page"
+            aria-invalid={invalid}
+            onChange={(event) => {
+              setMinValue(event.target.value);
+              setInvalid(false);
+            }}
+          />
+        </div>
+        <Button type="submit" disabled={channelId === '' || create.isPending}>
+          {create.isPending ? 'Adding…' : 'Add route'}
+        </Button>
+      </div>
+      {channels.data.channels.length === 0 && (
+        <p className="m-0 text-xs text-text-2">The Discord server has no text channels.</p>
+      )}
+      {message !== undefined && (
+        <p role="alert" className="m-0 text-xs text-down">
+          {message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function PostsCard({ state }: { state: AdminDiscordResponse }) {
+  const format = useFormat();
+  const update = useUpdateDiscordSettings();
+  const { settings, routes, outbox } = state;
+  const error = formErrorMessage(update.error, "Couldn't save the setting. Try again.");
+  return (
+    <Card>
+      <CardHeader title="Posts" />
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm text-text-2">
+          The bot posts valuable drops in the channels below, for the OSRS accounts whose users
+          turned posts on in Settings → Profile. Nobody&apos;s drops are posted until they do. Give
+          the bot View Channel, Send Messages, Embed Links and Attach Files in each channel.
+        </p>
+        {routes.length > 0 ? (
+          <ul aria-label="Routes" className="m-0 list-none p-0">
+            {routes.map((route) => (
+              <RouteRow key={route.id} route={route} />
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 text-sm font-medium text-text">No routes yet, so nothing is posted.</p>
+        )}
+        {routes.length < MAX_DISCORD_ROUTES && (
+          <AddRouteForm connected={state.connection === 'connected'} />
+        )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-text-2">Name in posts</span>
+          <OptionCards<DiscordPostNames>
+            label="Name in posts"
+            value={settings.postNames}
+            onChange={(postNames) => {
+              if (update.isPending) return false;
+              update.mutate({ postNames });
+              return undefined;
+            }}
+            options={[
+              { id: 'osrs', label: 'OSRS name', note: 'The account’s name in the game' },
+              {
+                id: 'discord',
+                label: 'Discord user',
+                note: 'A mention that never pings; the OSRS name without a link',
+              },
+              { id: 'both', label: 'Both', note: 'The OSRS name and the Discord user' },
+            ]}
+          />
+        </div>
+        <Switch
+          label={`Skip drops older than ${String(DISCORD_OLD_DROP_HOURS)} hours`}
+          checked={settings.skipOldDrops}
+          disabled={update.isPending}
+          onChange={(skipOldDrops) => {
+            update.mutate({ skipOldDrops });
+          }}
+        />
+        <p className="-mt-2 mb-0 text-xs text-text-3">
+          The plugin keeps what it collects while the server is away and sends it later. With this
+          off, those drops are posted too, with the time they happened.
+        </p>
+        <Row label="Waiting to be posted">
+          <span className="tabular-nums">{outbox.waiting}</span>
+        </Row>
+        {outbox.lastError !== null && (
+          <Row label="Last post that failed">
+            <span className="text-right">
+              {outbox.lastError}
+              {outbox.lastErrorAt !== null && (
+                <span className="block text-xs text-text-3">
+                  {format.dateTime(outbox.lastErrorAt)}
+                </span>
+              )}
+            </span>
+          </Row>
+        )}
+        {error !== undefined && (
+          <p role="alert" className="m-0 text-sm text-down">
+            {error}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function DiscordTab() {
   const state = useAdminDiscord();
   let body;
@@ -297,6 +573,7 @@ export function DiscordTab() {
       <>
         <BotCard state={state.data} />
         <JoinCard state={state.data} />
+        <PostsCard state={state.data} />
         <ApiKeyCard state={state.data} />
       </>
     );

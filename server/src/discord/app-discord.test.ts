@@ -2,8 +2,13 @@ import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { testConfig, testDatabase } from '../test-utils.js';
-import { adminDiscordResponseSchema, discordRolesResponseSchema } from '@fireside/shared';
-import type { DiscordClient, DiscordClientEvents } from './client.js';
+import {
+  adminDiscordResponseSchema,
+  discordChannelsResponseSchema,
+  discordRolesResponseSchema,
+  errorResponseSchema,
+} from '@fireside/shared';
+import type { ChannelPost, DiscordClient, DiscordClientEvents } from './client.js';
 
 // The bot inside the server: started on listen, stopped on close, and never
 // in the way of the rest of the server.
@@ -20,6 +25,8 @@ function fakeClient(overrides: Partial<DiscordClient> = {}): DiscordClient {
     replyPrivately: () => Promise.resolve(),
     deleteAnswer: () => Promise.resolve(),
     deletePressedMessage: () => Promise.resolve(),
+    fetchTextChannels: () => Promise.resolve([]),
+    postMessage: () => Promise.resolve(),
     leaveGuild: () => Promise.resolve(),
     fetchServer: () => Promise.resolve({ name: 'Clan chat', roles: [] }),
     destroy: vi.fn(() => Promise.resolve()),
@@ -131,5 +138,85 @@ describe('the Discord bot in the server', () => {
         { id: '10000000000000001', name: 'Members' },
       ],
     });
+  });
+
+  it('lets the admin pick channels for routes, change them, test and delete them', async () => {
+    const posted: { channelId: string; post: ChannelPost }[] = [];
+    const refusal = Object.assign(new Error('Missing Permissions'), { status: 403, code: 50013 });
+    let refuse = false;
+    const client = fakeClient({
+      fetchTextChannels: () =>
+        Promise.resolve([
+          { id: '10000000000000010', name: 'drops' },
+          { id: '10000000000000011', name: 'general' },
+        ]),
+      postMessage: (channelId, post) => {
+        if (refuse) return Promise.reject(refusal);
+        posted.push({ channelId, post });
+        return Promise.resolve();
+      },
+    });
+    const { app, captured, logs } = start(
+      { DISCORD_ENABLED: 'true', DISCORD_GUILD_ID: GUILD },
+      client,
+    );
+    close = () => app.close();
+    const send = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
+      app.inject({
+        method,
+        url: `/api/v1/admin/discord${url}`,
+        headers: {
+          host: 'localhost:3100',
+          ...(method === 'GET' ? {} : { origin: 'http://localhost:3100' }),
+        },
+        ...(payload === undefined ? {} : { payload }),
+      });
+    await app.listen({ host: '127.0.0.1', port: 0 });
+
+    const route = { channelId: '10000000000000010', type: 'valuable_drop', minValue: 1_000_000 };
+    // Not connected yet: no channels, so no routes either.
+    expect((await send('GET', '/channels')).statusCode).toBe(409);
+    expect((await send('POST', '/routes', route)).statusCode).toBe(409);
+    captured.events?.ready([GUILD]);
+
+    expect(discordChannelsResponseSchema.parse((await send('GET', '/channels')).json())).toEqual({
+      channels: [
+        { id: '10000000000000010', name: 'drops' },
+        { id: '10000000000000011', name: 'general' },
+      ],
+    });
+    const unknown = await send('POST', '/routes', { ...route, channelId: '10000000000000099' });
+    expect(unknown.statusCode).toBe(400);
+    expect(errorResponseSchema.parse(unknown.json()).error.details[0]?.path).toBe('channelId');
+
+    const created = await send('POST', '/routes', route);
+    expect(created.statusCode, created.body).toBe(200);
+    const [made] = adminDiscordResponseSchema.parse(created.json()).routes;
+    expect(made).toMatchObject({ ...route, channelName: 'drops', enabled: true });
+    const id = String(made?.id);
+
+    const changed = await send('PATCH', `/routes/${id}`, { minValue: 5_000_000, enabled: false });
+    expect(adminDiscordResponseSchema.parse(changed.json()).routes[0]).toMatchObject({
+      minValue: 5_000_000,
+      enabled: false,
+    });
+    expect((await send('PATCH', `/routes/${id}`, {})).statusCode).toBe(400);
+    expect((await send('PATCH', '/routes/999', { enabled: true })).statusCode).toBe(404);
+
+    expect((await send('POST', `/routes/${id}/test`)).statusCode).toBe(204);
+    expect(posted.map(({ channelId, post }) => [channelId, post.embed.title])).toEqual([
+      ['10000000000000010', 'Test message'],
+    ]);
+    refuse = true;
+    const refused = await send('POST', `/routes/${id}/test`);
+    expect(refused.statusCode).toBe(409);
+    expect(errorResponseSchema.parse(refused.json()).error.message).toMatch(
+      /^The bot may not post in #drops: give it View Channel, Send Messages/,
+    );
+
+    expect((await send('DELETE', `/routes/${id}`)).statusCode).toBe(204);
+    expect((await send('DELETE', `/routes/${id}`)).statusCode).toBe(404);
+    expect(adminDiscordResponseSchema.parse((await send('GET', '')).json()).routes).toEqual([]);
+    expect(logs()).not.toContain('10000000000000010');
   });
 });

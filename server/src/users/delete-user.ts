@@ -17,8 +17,10 @@ import {
   clogObtained,
   clogSnapshots,
   diaryCompletions,
+  discordAccountPosts,
   discordLinkCodes,
   discordLinks,
+  discordOutbox,
   diarySnapshots,
   diaryStates,
   events,
@@ -179,6 +181,9 @@ export function deleteUser(
         }
       }
       const eventCount = runDelete(tx, events, eq(events.userId, userId));
+      // Before account_ids, which they point at: their posts and choices.
+      runDelete(tx, discordOutbox, eq(discordOutbox.userId, userId));
+      runDelete(tx, discordAccountPosts, eq(discordAccountPosts.userId, userId));
       runDelete(tx, accountIds, eq(accountIds.userId, userId));
       const ownKeyTargets = tx
         .select({ id: apiKeys.id })

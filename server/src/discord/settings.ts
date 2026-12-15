@@ -21,6 +21,9 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   joinCanCreateApiKeys: true,
   // The key it shows passes through Discord: only when the admin chooses.
   apiKeyCommand: false,
+  // A post shows the least: the OSRS name, never the Discord user.
+  postNames: 'osrs',
+  skipOldDrops: true,
 };
 
 type Key = keyof DiscordSettings;
@@ -31,6 +34,8 @@ const STORAGE_KEYS: Record<Key, string> = {
   joinDays: 'discord_join_days',
   joinCanCreateApiKeys: 'discord_join_can_create_api_keys',
   apiKeyCommand: 'discord_api_key_command',
+  postNames: 'discord_post_names',
+  skipOldDrops: 'discord_skip_old_drops',
 };
 
 const KEYS = Object.keys(STORAGE_KEYS) as Key[];
@@ -66,6 +71,8 @@ export function getDiscordSettings(db: Queryable): DiscordSettings {
       stored.get(STORAGE_KEYS.joinCanCreateApiKeys),
     ),
     apiKeyCommand: parse('apiKeyCommand', stored.get(STORAGE_KEYS.apiKeyCommand)),
+    postNames: parse('postNames', stored.get(STORAGE_KEYS.postNames)),
+    skipOldDrops: parse('skipOldDrops', stored.get(STORAGE_KEYS.skipOldDrops)),
   };
 }
 
