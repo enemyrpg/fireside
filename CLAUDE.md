@@ -98,7 +98,11 @@ which is CC BY-NC-SA 3.0 with its own LICENSE file.
   through `server/src/external/client.ts` (off unless the source's flag and
   `USER_AGENT_CONTACT` are set; ESLint bans `fetch` and network modules
   elsewhere in `server/`). Tests use a mocked fetch, never the real network
-  (`docs/decisions/0014-external-calls-through-one-module.md`).
+  (`docs/decisions/0014-external-calls-through-one-module.md`). The one
+  exception is the optional Discord bot: all its traffic goes through
+  `server/src/discord/client.ts`, off unless `DISCORD_ENABLED` is set, and
+  tests use a fake client
+  (`docs/decisions/0023-discord-bot-through-one-gateway-module.md`).
 - Unknown game data (new items, bosses, quests) must never cause errors:
   store it and display it by name ("From the plugin to the database" in
   `docs/architecture.md`).
@@ -150,7 +154,8 @@ which is CC BY-NC-SA 3.0 with its own LICENSE file.
   removed by itself while the script runs). If there is no recorded PID, ask. Never stop, restart or otherwise touch a
   running production instance (its container or service) or anything on its port.
 - Scratch, seed and test servers never read the real `.env`, and always run
-  with `PRICES_ENABLED=false`, `RUNEPROFILE_ENABLED=false`, an empty
+  with `PRICES_ENABLED=false`, `RUNEPROFILE_ENABLED=false`,
+  `DISCORD_ENABLED=false`, an empty
   `USER_AGENT_CONTACT` and an empty `TRUSTED_PROXY`, so they make no external
   calls. The server, `pnpm cli` and `pnpm seed` load `.env` from the repo root
   (variables already set win), so run them from a checkout without `.env`

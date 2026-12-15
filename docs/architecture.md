@@ -19,6 +19,7 @@ reasons behind the larger choices are in [decisions/](decisions/README.md).
 - [Deleting a user](#deleting-a-user)
 - [Icons](#icons)
 - [External sources](#external-sources)
+- [The Discord bot](#the-discord-bot)
 - [Local mode, login mode and remote access](#local-mode-login-mode-and-remote-access)
 - [Backups, the lock and the CLI](#backups-the-lock-and-the-cli)
 - [The two repos](#the-two-repos)
@@ -509,6 +510,37 @@ session or key, and made-up values would make the raw data dishonest. That's
 why external data has its own raw table.
 
 What each source receives: [data-collected.md](data-collected.md#external-services).
+
+## The Discord bot
+
+An optional bot in one Discord server, with slash commands under `/fireside`
+([ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md), set up as
+in [discord.md](discord.md)). It is the one exception to the external sources'
+module, because it keeps a connection open instead of making requests.
+
+- **One module.** `server/src/discord/client.ts` is the only file that imports
+  `@discordjs/core`, `@discordjs/ws` or `@discordjs/rest`; ESLint bans them and
+  `ws` everywhere else in `server/`. The rest of the bot only sees the small
+  `DiscordClient` interface, so tests use a fake and never reach Discord.
+- **Out only.** It connects to Discord's gateway (a WebSocket out) with only
+  the `Guilds` intent, and makes REST calls. Nothing listens; the server still
+  binds to `127.0.0.1`.
+- **Off by default.** It starts once the server listens, and only with
+  `DISCORD_ENABLED`, `DISCORD_GUILD_ID` and a token file that only its owner
+  can read (`server/src/discord/token.ts`). The token never goes into the
+  config or a log.
+- **Never in the way.** A missing token file, a refused token or Discord being
+  down is logged and leaves the rest of the server as it is. A failed start is
+  retried with growing waits (30 s up to 10 minutes); a refused token is not.
+  The bot is stopped before the database closes.
+- **One server.** At every start the bot replaces its commands in
+  `DISCORD_GUILD_ID`. Commands from anywhere else are refused, and it leaves
+  every other server it is in or is added to (`server/src/discord/bot.ts`).
+- **Answers** are only visible to the person who asked, and never ping anyone.
+  Each subcommand has a definition and a handler in
+  `server/src/discord/commands.ts`.
+- **Logs** start with "Discord" and hold only a status or error code, never
+  the token, an interaction token, command options or Discord user IDs.
 
 ## Local mode, login mode and remote access
 

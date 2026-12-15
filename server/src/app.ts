@@ -7,6 +7,7 @@ import { notFoundHandler, toErrorResponse, withoutQuery } from './errors.js';
 import { INGEST_PREFIX } from './auth/ingest-auth.js';
 import { createRuneProfileProvider } from './clog/runeprofile.js';
 import { createClogSyncer } from './clog/sync.js';
+import { startDiscordBot, type DiscordBot, type DiscordBotOptions } from './discord/bot.js';
 import { createExternalClient, type ExternalClient } from './external/client.js';
 import { EXTERNAL_SOURCES } from './external/sources.js';
 import { startBackupJob, type BackupJob } from './jobs/backup.js';
@@ -47,6 +48,11 @@ export interface BuildAppOptions {
   jobs?: boolean;
   /** Replaces the client for external calls. Used by tests, with a mocked fetch. */
   externalClient?: ExternalClient;
+  /**
+   * Replaces the Discord client and token reader. Used by tests, with a fake
+   * client. The bot only runs with `jobs` and DISCORD_ENABLED.
+   */
+  discord?: Pick<DiscordBotOptions, 'createClient' | 'readToken'>;
   /**
    * Path of the database file. With `jobs`, the daily backup runs (see
    * jobs/backup.ts). Left out for in-memory databases.
@@ -99,6 +105,7 @@ export function buildApp({
   dbFile,
   webDir,
   externalClient,
+  discord = {},
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -132,6 +139,7 @@ export function buildApp({
   if (jobs) {
     let running: RunningJob | undefined;
     let clogJob: ClogJob | undefined;
+    let discordBot: DiscordBot | undefined;
     app.addHook('onListen', () => {
       running = startBackgroundJobs({ db: db.db, log: app.log });
       // Does nothing unless PRICES_ENABLED and USER_AGENT_CONTACT are set.
@@ -149,6 +157,8 @@ export function buildApp({
         );
       }
       clogJob = startClogJob({ db: db.db, syncer: clogSyncer, log: app.log });
+      // Does nothing unless DISCORD_ENABLED is on. Never stops the server.
+      discordBot = startDiscordBot({ config: config.discord, log: app.log, ...discord });
       if (dbFile !== undefined) {
         backupJob = startBackupJob({
           dbFile,
@@ -164,6 +174,7 @@ export function buildApp({
       running?.stop();
       pricesJob?.stop();
       clogJob?.stop();
+      await discordBot?.stop();
       // A backup still compressing gets a few seconds to finish, then is
       // stopped: it must not rename or prune in BACKUP_DIR once the lock is
       // released (a `restore` may have taken it).

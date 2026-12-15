@@ -100,6 +100,9 @@ export function resolveNumberLocale(value: string | undefined): {
   };
 }
 
+// A Discord ID: a 64-bit number, 17–20 digits in practice.
+const snowflake = z.string().regex(/^\d{17,20}$/, { error: 'Must be a Discord ID (17-20 digits)' });
+
 function envSchema(baseDir: string) {
   return z.object({
     // Never default to all interfaces: see
@@ -198,6 +201,21 @@ function envSchema(baseDir: string) {
       .optional(),
     // Server default number format (resolveNumberLocale): never an error.
     LOCALE: z.string().optional(),
+    // Optional Discord bot (docs/discord.md). Off unless turned on here.
+    DISCORD_ENABLED: z
+      .enum(['true', 'false'], { error: 'Must be true or false' })
+      .default('false')
+      .transform((value) => value === 'true'),
+    // The bot token lives in this file (mode 0600), never in `.env` or the
+    // environment. Read when the bot starts (discord/token.ts).
+    DISCORD_TOKEN_FILE: z
+      .string()
+      .default('./secrets/discord-token')
+      .transform((path) => resolve(baseDir, path)),
+    // The one Discord server the bot answers in. Required when the bot is on.
+    DISCORD_GUILD_ID: snowflake.optional(),
+    // Optional: read from Discord with the token when unset.
+    DISCORD_APPLICATION_ID: snowflake.optional(),
   });
 }
 
@@ -241,6 +259,7 @@ export interface Config {
    * `/health`. Dates are not affected.
    */
   numberLocale: NumberLocale;
+  discord: DiscordConfig;
   /**
    * Problems that don't stop the server (an unsupported `LOCALE`), logged as
    * warnings at startup. Config is read before the logger exists.
@@ -266,6 +285,18 @@ export interface PricesConfig {
    * `userAgentContact` is set: see external/client.ts.
    */
   enabled: boolean;
+}
+
+/** The optional Discord bot (docs/discord.md). */
+export interface DiscordConfig {
+  /** `DISCORD_ENABLED`. When on, `guildId` is set (checked in `loadConfig`). */
+  enabled: boolean;
+  /** `DISCORD_TOKEN_FILE`, absolute. The token itself is never in the config. */
+  tokenFile: string;
+  /** `DISCORD_GUILD_ID`: the one server the bot answers in, or `null`. */
+  guildId: string | null;
+  /** `DISCORD_APPLICATION_ID`, or `null` to read it from Discord. */
+  applicationId: string | null;
 }
 
 /** How many backups to keep per level (see backup/retention.ts). 0 turns a level off. */
@@ -323,6 +354,11 @@ export function loadConfig(
       'Invalid configuration:\n  TRUSTED_PROXY: Needs PUBLIC_URL set to an https URL, e.g. https://app.example.com',
     );
   }
+  if (parsed.DISCORD_ENABLED && parsed.DISCORD_GUILD_ID === undefined) {
+    throw new ConfigError(
+      'Invalid configuration:\n  DISCORD_GUILD_ID: Needed when DISCORD_ENABLED is true (the ID of your Discord server)',
+    );
+  }
   return {
     host: parsed.HOST,
     port: parsed.PORT,
@@ -347,6 +383,12 @@ export function loadConfig(
     runeprofile: {
       enabled: parsed.RUNEPROFILE_ENABLED,
       apiKey: parsed.RUNEPROFILE_API_KEY ?? null,
+    },
+    discord: {
+      enabled: parsed.DISCORD_ENABLED,
+      tokenFile: parsed.DISCORD_TOKEN_FILE,
+      guildId: parsed.DISCORD_GUILD_ID ?? null,
+      applicationId: parsed.DISCORD_APPLICATION_ID ?? null,
     },
     numberLocale: numberLocale.locale,
     warnings: numberLocale.warning === null ? [] : [numberLocale.warning],

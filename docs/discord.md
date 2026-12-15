@@ -1,9 +1,9 @@
 # Discord
 
-Fireside can run its own Discord bot in one Discord server. With slash
-commands under `/fireside`, people in that server can check that the server is
-up and link their Fireside user. Later steps add joining the instance, a
-password reset link, an API key and posts about their own accounts.
+Fireside can run its own Discord bot in one Discord server, with slash
+commands under `/fireside`. For now there is one: `/fireside status` checks
+that the server is up. Commands to join the instance, get a password reset
+link or an API key, and posts about your own accounts are on the way.
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -70,41 +70,61 @@ access to the channels you want it in, and nothing more.
 
 ## 4. Turn it on
 
+### Without Docker
+
 In `.env`:
 
 ```dotenv
 DISCORD_ENABLED=true
-DISCORD_TOKEN_FILE=secrets/discord-token
 DISCORD_GUILD_ID=<server ID>
 # Optional: read from Discord with the token when left out.
 DISCORD_APPLICATION_ID=<application ID>
+# Only if the token file isn't secrets/discord-token (relative to the repo root):
+# DISCORD_TOKEN_FILE=/path/to/discord-token
 ```
 
-With Docker, the token is mounted as a Compose secret, like the tunnel token.
-`DISCORD_TOKEN_FILE` then points at `/run/secrets/discord-token`.
+### With Docker
 
-Restart Fireside. **Settings → Discord** shows whether the bot is connected.
-In Discord, type `/fireside status`: the answer is only visible to you.
+The token is mounted into the container as a Compose secret, like the tunnel
+token. That's in its own file, `docker-compose.discord.yml`, because Compose
+won't start Fireside at all when a secret file is missing. Add it in `.env`,
+together with the settings above (without `DISCORD_TOKEN_FILE`):
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.discord.yml
+```
+
+If you also build the image yourself, list all three:
+`docker-compose.yml:docker-compose.build.yml:docker-compose.discord.yml`. If
+the token file isn't `secrets/discord-token`, set
+`FIRESIDE_DISCORD_TOKEN_FILE` to its path. The file must belong to
+`FIRESIDE_UID` (default 1000).
+
+### Check it
+
+Restart Fireside (`docker compose up -d` with Docker). The server log shows
+`Discord bot connected`. In Discord, type `/fireside status`: the answer is
+only visible to you.
+
+If the log says `Discord bot not started`, it also says why (the token file
+is missing, empty or readable by others). The rest of Fireside works as usual
+either way.
 
 ## Who can use the commands
 
-Fireside checks every command itself, on every call. For example,
-`/fireside join` only works for the Discord roles the admin chooses in
-**Settings → Discord**.
+Fireside checks every command itself. It only answers in the server in
+`DISCORD_GUILD_ID`, and it leaves any other server it is added to.
 
 You can also hide commands in Discord: **Server Settings → Integrations →**
 your bot. That only changes who sees them, so it's an extra, not a
-replacement for the settings in Fireside.
-
-If you let **everyone in the server** use `/fireside join`, joining the
-Discord server is in practice the same as signing up for your instance.
+replacement for the checks in Fireside.
 
 ## What is sent to Discord
 
-Discord stores what the bot sends: answers to commands (only visible to the
-person who asked) and, when you turn posting on, the posts in your channels.
-Fireside stores only Discord user IDs, never Discord names or messages. See
-[data-collected.md](data-collected.md).
+Discord stores what the bot sends. Today that is only the answers to
+commands, which only the person who asked can see. Fireside stores nothing
+from Discord: no user IDs, names or messages. See
+[data-collected.md](data-collected.md#discord).
 
 ## Change the token
 
@@ -128,6 +148,11 @@ and get in each other's way.
   scope. Discord can take a moment to update the command list; restart the
   Discord app if they still don't show.
 - **"The application did not respond":** Fireside isn't running, or it isn't
-  connected. Check **Settings → Discord** and the server log.
-- **The bot is offline:** the token is wrong or was reset. Save it again and
-  restart.
+  connected. Check the server log for lines that start with `Discord`.
+- **`Discord refused the bot token`:** the token is wrong or was reset. Save
+  it again and restart. Fireside doesn't retry a refused token.
+- **The bot is offline:** Fireside isn't running, the bot is off, or the
+  token was refused. The server log says which.
+- **The same answer twice, or none:** two instances use the same token (for
+  example Docker and `pnpm dev` reading the same `.env`). Turn the bot off in
+  one of them.
