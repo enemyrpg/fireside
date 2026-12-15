@@ -244,17 +244,18 @@ qualifies for. **Send test message** checks that the bot may post in the
 channel: give it **View Channel**, **Send Messages**, **Embed Links** and
 **Attach Files** there. What a route can post (the thresholds are fixed):
 
-| Route                   | Posted when                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| Valuable drops          | One item in a drop is worth at least the route's minimum value                      |
-| Raid purples            | A unique from the chest of a raid on the Raids tab, whatever it is worth            |
-| Pets                    | A new pet (not a duplicate)                                                         |
-| Level milestones        | A skill reaches level 50, 60, 70, 80, 90 or 99                                      |
-| Kill count milestones   | A boss's kill count reaches 100, 500, 1,000, then every 1,000                       |
-| Personal bests          | The game says a kill was a new personal best                                        |
-| Quests                  | A quest is completed                                                                |
-| Achievement diaries     | A diary tier is completed                                                           |
-| Weekly summary (shared) | On Mondays: last week's total for everyone with posts on, without names (see below) |
+| Route                        | Posted when                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| Valuable drops               | One item in a drop is worth at least the route's minimum value                             |
+| Raid purples                 | A unique from the chest of a raid on the Raids tab, whatever it is worth                   |
+| Pets                         | A new pet (not a duplicate)                                                                |
+| Level milestones             | A skill reaches level 50, 60, 70, 80, 90 or 99                                             |
+| Kill count milestones        | A boss's kill count reaches 100, 500, 1,000, then every 1,000                              |
+| Personal bests               | The game says a kill was a new personal best                                               |
+| Quests                       | A quest is completed                                                                       |
+| Achievement diaries          | A diary tier is completed                                                                  |
+| Weekly summary (shared)      | On Mondays: last week's total for everyone with posts on, without names (see below)        |
+| Weekly summary (per account) | On Mondays: an account's own last week, for accounts whose user said yes to it (see below) |
 
 A valuable drop's value is per item: quantity × the GE price the plugin sent
 with the drop, like the value filter in the dashboard, so 50 cheap items
@@ -284,10 +285,24 @@ away, so waiting until noon lets late data count. If the bot is down then,
 it posts when it is back, until Wednesday at noon; after that the week is
 skipped. Each week's summary is posted once per route.
 
+**An account's own weekly summary.** With a **Weekly summary (per account)**
+route, a user can also say yes to their own account's week, under that
+account's switch (**Also post …'s weekly summary**, only with posts on, off
+until they turn it on) or with the weekly buttons in `/fireside posts`. On
+the same Mondays, the bot posts that account's last week: its name as in
+the other posts, "Played **12h 30m**" and the change against its own week
+before (only when it played then), the same grid as the shared summary, its
+top skills and bosses, and its best drop with the item and its value. A
+week with nothing in it is not posted. Turning posts off for the account
+turns its weekly summary off too; turning either off drops the summary if it
+is still waiting. Each week's summary is posted once per route and account.
+
 **Each user chooses which accounts.** In **Settings → Profile** → **Discord**
 → **Posts in Discord**, a user turns posts on for each of their own OSRS
 accounts. It is off for every account until its user turns it on; an admin
-can't do it for them. Turning it off drops the posts still waiting. Posts
+can't do it for them. Turning it off drops the posts still waiting. With a
+per-account weekly summary route, each account with posts on has a second
+switch for its own weekly summary. Posts
 already in Discord stay there.
 
 **Users see what is shared.** Above the switches, **What is shared** shows
@@ -298,8 +313,10 @@ name posts show, and whether late events are posted. Users only choose yes or no
 **`/fireside posts` in Discord** does the same for a linked user. Without
 options it answers with a message only they see: what is shared, the status
 of each of their accounts, a menu to choose an account (or "All accounts"
-when they have several), and **Turn on** and **Turn off**; a button that
-would change nothing is greyed out. The menu only lists their own accounts,
+when they have several), and **Turn on** and **Turn off** (and, with a
+per-account weekly summary route, **Weekly summary on** and **Weekly summary
+off**, for accounts with posts on); a button that would change nothing is
+greyed out. The menu only lists their own accounts,
 every press checks the account again, and it stops working after 15
 minutes. The quick form `/fireside posts account:<account> enabled:on|off`
 does it in one go: `account` suggests their own accounts (and "All

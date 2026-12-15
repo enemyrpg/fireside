@@ -125,6 +125,7 @@ export function createPostSender({
         channelId: discordRoutes.channelId,
         routeEnabled: discordRoutes.enabled,
         consent: discordAccountPosts.enabled,
+        weeklyConsent: discordAccountPosts.weekly,
         osrsName: accounts.displayName,
         discordUserId: discordLinks.discordUserId,
       })
@@ -163,13 +164,18 @@ export function createPostSender({
       const payload = JSON.parse(row.payload) as PostPayload;
       // The shared weekly summary is about nobody in particular: no consent
       // to check (it only counts accounts with posts on when it was made).
+      // An account's own needs its own yes as well.
       const shared = payload.kind === 'weekly_shared';
+      const weekly = shared || payload.kind === 'weekly_account';
+      const consent =
+        shared ||
+        (row.consent === true && (payload.kind !== 'weekly_account' || row.weeklyConsent === true));
       // The user turned posts off, or the admin turned the route off.
-      if ((!shared && row.consent !== true) || !row.routeEnabled) {
+      if (!consent || !row.routeEnabled) {
         finish(row.id, 'cancelled', at);
         continue;
       }
-      const late = shared
+      const late = weekly
         ? at.getTime() >= weeklyDeadline(payload, timeZone)
         : settings.skipOldDrops && at.getTime() - Date.parse(payload.occurredAt) > OLD_DROP_MS;
       if (late) {

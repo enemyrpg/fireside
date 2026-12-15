@@ -77,6 +77,7 @@ function PostsSection() {
   const { available, accounts, sharing } = posts.data;
   // Shown while the admin has a route, and always while one is on, so it can be turned off.
   if (!available && !accounts.some((account) => account.enabled)) return null;
+  const weeklyOffered = sharing.routes.some((route) => route.type === 'weekly_account');
   return (
     <section
       aria-label="Posts in Discord"
@@ -93,17 +94,34 @@ function PostsSection() {
       {accounts.length === 0 ? (
         <p className="m-0 text-xs text-text-2">No OSRS accounts yet.</p>
       ) : (
-        accounts.map((account) => (
-          <Switch
-            key={account.accountId}
-            label={account.name ?? `Account ${String(account.accountId)}`}
-            checked={account.enabled}
-            disabled={set.isPending}
-            onChange={(enabled) => {
-              set.mutate({ accountId: account.accountId, enabled });
-            }}
-          />
-        ))
+        accounts.map((account) => {
+          const label = account.name ?? `Account ${String(account.accountId)}`;
+          return (
+            <div key={account.accountId} className="flex flex-col gap-2">
+              <Switch
+                label={label}
+                checked={account.enabled}
+                disabled={set.isPending}
+                onChange={(enabled) => {
+                  set.mutate({ accountId: account.accountId, enabled });
+                }}
+              />
+              {/* Only with posts on, and while the admin posts weekly summaries (or it is on). */}
+              {account.enabled && (weeklyOffered || account.weekly) && (
+                <div className="pl-6">
+                  <Switch
+                    label={`Also post ${label}'s weekly summary`}
+                    checked={account.weekly}
+                    disabled={set.isPending}
+                    onChange={(weekly) => {
+                      set.mutate({ accountId: account.accountId, weekly });
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })
       )}
       {set.isError && (
         <p role="alert" className="m-0 text-xs text-down">

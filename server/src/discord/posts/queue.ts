@@ -22,7 +22,7 @@ import {
   events,
 } from '../../db/schema.js';
 import { getDiscordSettings } from '../settings.js';
-import type { WeeklySharedPayload } from './weekly.js';
+import type { WeeklyPayload } from './weekly.js';
 
 // Fills the Discord outbox when a new event arrives (docs/discord.md). Called
 // only from `storeEvents`, in the transaction that stores the event, and only
@@ -109,7 +109,7 @@ export type PostPayload =
   | PbPostPayload
   | QuestPostPayload
   | DiaryPostPayload
-  | WeeklySharedPayload;
+  | WeeklyPayload;
 
 type PayloadOf<T extends Event['type']> = Extract<Event, { type: T }>['payload'];
 

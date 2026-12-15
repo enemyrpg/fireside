@@ -67,6 +67,13 @@ export const COLUMNS_ADDED_BY_DISCORD_WEEKLY_MIGRATION: Readonly<
   discord_outbox: ['week'],
 };
 
+/** Columns the Discord per-account weekly summary migration (0038) added. `false` on every existing row. */
+export const COLUMNS_ADDED_BY_DISCORD_WEEKLY_ACCOUNT_MIGRATION: Readonly<
+  Record<string, readonly string[]>
+> = {
+  discord_account_posts: ['weekly'],
+};
+
 type IgnoredColumns = Readonly<Record<string, readonly string[]>>;
 
 /**
@@ -494,11 +501,13 @@ export function checkMigration(
   let hadNumberLocale: boolean;
   let hadDiscordJoin: boolean;
   let hadDiscordWeekly: boolean;
+  let hadDiscordWeeklyAccount: boolean;
   // Columns a pending migration adds are left out: from before users (0020)
   // the ones it added, from before 0024 the 2FA columns on `users`, from
   // before 0029 `users.number_locale`, from before 0033 the Discord columns
-  // on `invites` and `discord_links`, from before 0036 `discord_outbox.week`.
-  // Every other column is compared.
+  // on `invites` and `discord_links`, from before 0036 `discord_outbox.week`,
+  // from before 0038 `discord_account_posts.weekly`. Every other column is
+  // compared.
   let ignore: Readonly<Record<string, readonly string[]>>;
   const beforeLoose = new Map<string, TableState>();
   try {
@@ -518,12 +527,18 @@ export function checkMigration(
       (raw.pragma('table_info(discord_outbox)') as { name: string }[]).some(
         (column) => column.name === 'week',
       );
+    hadDiscordWeeklyAccount =
+      !userTables(raw).includes('discord_account_posts') ||
+      (raw.pragma('table_info(discord_account_posts)') as { name: string }[]).some(
+        (column) => column.name === 'weekly',
+      );
     ignore = mergeIgnoredColumns([
       hadUsers ? {} : COLUMNS_ADDED_BY_USERS_MIGRATION,
       hadTwoFactor ? {} : COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION,
       hadNumberLocale ? {} : COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION,
       hadDiscordJoin ? {} : COLUMNS_ADDED_BY_DISCORD_JOIN_MIGRATION,
       hadDiscordWeekly ? {} : COLUMNS_ADDED_BY_DISCORD_WEEKLY_MIGRATION,
+      hadDiscordWeeklyAccount ? {} : COLUMNS_ADDED_BY_DISCORD_WEEKLY_ACCOUNT_MIGRATION,
     ]);
     before = tableStates(raw, ignore);
     choicesBefore = choiceState(raw);

@@ -51,6 +51,7 @@ export function emojiIconsFor(payload: PostPayload): EmojiIcon[] {
     case 'personal_best':
       return [{ kind: 'BOSS', name: payload.boss }];
     case 'weekly_shared':
+    case 'weekly_account':
       return payload.totals
         ? [
             ...payload.totals.topSkills.map(({ skill }) => ({

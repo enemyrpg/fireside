@@ -21,7 +21,8 @@
     {
       "accountId": "1234567890",
       "name": "Zezima",
-      "enabled": true
+      "enabled": true,
+      "weekly": true
     }
   ]
 }

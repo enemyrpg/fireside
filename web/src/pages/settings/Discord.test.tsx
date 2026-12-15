@@ -157,12 +157,17 @@ describe('Settings → Profile → Discord', () => {
       'Valuable drops: one item worth at least 50M gp, in #big-drops',
       'Pets: a new pet (not a duplicate), in #achievements',
       "Weekly summary (shared): last week's total for everyone with posts on, on Mondays, without names, when at least 3 players took part, in #weekly",
+      "Weekly summary (per account): an account's own last week, on Mondays, for accounts whose user said yes, in #weekly",
     ]);
     expect(shared.textContent).toContain(
       'Posts show your OSRS name and your Discord name as a mention',
     );
     expect(shared.textContent).toContain('more than 6 hours late are not posted');
     expect(within(shared).queryByRole('switch')).toBeNull();
+    // The weekly summary, only under an account with posts on.
+    expect(
+      within(section).queryByRole('switch', { name: "Also post Account 2's weekly summary" }),
+    ).toBeNull();
     // An account whose name isn't known yet.
     await user.click(within(section).getByRole('switch', { name: 'Account 2' }));
     await waitFor(() => {
@@ -171,6 +176,30 @@ describe('Settings → Profile → Discord', () => {
           ([, init]) => JSON.parse(init?.body as string) as unknown,
         ),
       ).toEqual([{ enabled: true }]);
+    });
+    const weekly = within(section).getByRole('switch', {
+      name: "Also post Zezima's weekly summary",
+    });
+    expect(weekly.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('turns an account’s own weekly summary off', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/auth/discord': { body: linked },
+      '/api/v1/auth/discord/posts': { body: twoAccounts },
+      'PUT /api/v1/auth/discord/posts/1': { body: twoAccounts },
+    });
+    renderApp('/settings');
+    const section = await screen.findByRole('region', { name: 'Posts in Discord' });
+    await userEvent
+      .setup()
+      .click(within(section).getByRole('switch', { name: "Also post Zezima's weekly summary" }));
+    await waitFor(() => {
+      expect(
+        calls(fetchMock, 'PUT', '/auth/discord/posts/1').map(
+          ([, init]) => JSON.parse(init?.body as string) as unknown,
+        ),
+      ).toEqual([{ weekly: false }]);
     });
   });
 

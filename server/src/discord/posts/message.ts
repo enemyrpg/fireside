@@ -19,7 +19,7 @@ import {
   type PostPayload,
   type QuestPostPayload,
 } from './queue.js';
-import type { WeeklySharedPayload } from './weekly.js';
+import type { WeeklyAccountPayload, WeeklySharedPayload, WeeklyTotals } from './weekly.js';
 
 // What a post in Discord looks like (docs/discord.md). Built when it is sent,
 // so it shows the account's current name.
@@ -430,6 +430,70 @@ export function weekChange(now: number, before: number | null): string | null {
 }
 
 /**
+ * A week's numbers as a grid in rows of three, then the top skills and
+ * bosses and the best drop.
+ */
+function weeklyFields(totals: WeeklyTotals, emojis?: PostEmojis): EmbedFields {
+  const fields: EmbedFields = [];
+  const stat = (name: string, value: string) => {
+    fields.push({ name, value, inline: true });
+  };
+  stat('XP gained', `**${formatGp(totals.xpGained)}**`);
+  stat('Levels gained', `**${count(totals.levelsGained)}**`);
+  stat('Boss kills', `**${count(totals.bossKills)}**`);
+  stat('Loot value', `**${formatGp(totals.lootValue)}**`);
+  stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
+  // New pets, collection log items, quests and diary tiers are rare in a
+  // week, so each shows only when there is one; Discord fills the rows of
+  // three with what is left.
+  const rare: [string, number][] = [
+    ['Pets', totals.pets],
+    ['Collection log', totals.clogItems],
+    ['Quests', totals.quests],
+    ['Diary tiers', totals.diaryTiers],
+  ];
+  for (const [name, value] of rare) {
+    if (value > 0) stat(name, `**${count(value)}**`);
+  }
+  if (totals.topSkills.length > 0) {
+    fields.push({
+      name: 'Top skills',
+      value: totals.topSkills
+        .map(
+          ({ skill, xp }) =>
+            `${emojiBefore(emojis, { kind: 'SKILL', name: skill })}${skillLabel(skill)} **${formatGp(xp)}**`,
+        )
+        .join(' · '),
+    });
+  }
+  if (totals.topBosses.length > 0) {
+    fields.push({
+      name: 'Top bosses',
+      value: totals.topBosses
+        .map(
+          ({ boss, kills }) =>
+            `${emojiBefore(emojis, { kind: 'BOSS', name: boss })}${escapeMarkdown(boss)} **${count(kills)}**`,
+        )
+        .join(' · '),
+    });
+  }
+  const best = totals.bestDrop;
+  if (best) {
+    const name =
+      best.quantity > 1
+        ? `${escapeMarkdown(best.name)} ×${count(best.quantity)}`
+        : escapeMarkdown(best.name);
+    fields.push({
+      name: 'Best drop of the week',
+      value: `${name} · **${formatGp(best.geValue)}**`,
+    });
+  }
+  return fields;
+}
+
+type EmbedFields = NonNullable<ChannelPost['embed']['fields']>;
+
+/**
  * Last week's total for everyone with posts on, as a grid of numbers in
  * rows of three. Never a name, a mention
  * or a number per player (docs/discord.md).
@@ -437,10 +501,6 @@ export function weekChange(now: number, before: number | null): string | null {
 export function weeklySharedPost(payload: WeeklySharedPayload, emojis?: PostEmojis): ChannelPost {
   const { totals } = payload;
   const week = String(Number(payload.week.slice(6)));
-  const fields: NonNullable<ChannelPost['embed']['fields']> = [];
-  const stat = (name: string, value: string) => {
-    fields.push({ name, value, inline: true });
-  };
   const players = plural(payload.players, 'player', 'players');
   const lines = [
     totals && totals.playedSeconds > 0
@@ -450,57 +510,8 @@ export function weeklySharedPost(payload: WeeklySharedPayload, emojis?: PostEmoj
   if (totals) {
     const change = weekChange(totals.playedSeconds, totals.previousPlayedSeconds);
     if (change !== null) lines.push(`${change} play time vs the week before`);
-    stat('XP gained', `**${formatGp(totals.xpGained)}**`);
-    stat('Levels gained', `**${count(totals.levelsGained)}**`);
-    stat('Boss kills', `**${count(totals.bossKills)}**`);
-    stat('Loot value', `**${formatGp(totals.lootValue)}**`);
-    stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
-    // New pets, collection log items, quests and diary tiers are rare in a
-    // week, so each shows only when there is one; Discord fills the rows of
-    // three with what is left.
-    const rare: [string, number][] = [
-      ['Pets', totals.pets],
-      ['Collection log', totals.clogItems],
-      ['Quests', totals.quests],
-      ['Diary tiers', totals.diaryTiers],
-    ];
-    for (const [name, value] of rare) {
-      if (value > 0) stat(name, `**${count(value)}**`);
-    }
-    if (totals.topSkills.length > 0) {
-      fields.push({
-        name: 'Top skills',
-        value: totals.topSkills
-          .map(
-            ({ skill, xp }) =>
-              `${emojiBefore(emojis, { kind: 'SKILL', name: skill })}${skillLabel(skill)} **${formatGp(xp)}**`,
-          )
-          .join(' · '),
-      });
-    }
-    if (totals.topBosses.length > 0) {
-      fields.push({
-        name: 'Top bosses',
-        value: totals.topBosses
-          .map(
-            ({ boss, kills }) =>
-              `${emojiBefore(emojis, { kind: 'BOSS', name: boss })}${escapeMarkdown(boss)} **${count(kills)}**`,
-          )
-          .join(' · '),
-      });
-    }
-    const best = totals.bestDrop;
-    if (best) {
-      const name =
-        best.quantity > 1
-          ? `${escapeMarkdown(best.name)} ×${count(best.quantity)}`
-          : escapeMarkdown(best.name);
-      fields.push({
-        name: 'Best drop of the week',
-        value: `${name} · **${formatGp(best.geValue)}**`,
-      });
-    }
   }
+  const fields = totals ? weeklyFields(totals, emojis) : [];
   return {
     embed: {
       author: 'Weekly summary',
@@ -510,6 +521,42 @@ export function weeklySharedPost(payload: WeeklySharedPayload, emojis?: PostEmoj
       ...(fields.length > 0 ? { fields } : {}),
     },
     footer: { text: `${BRANDING.displayName} · no names, only totals` },
+    banner: { name: 'weekly.png', png: banner(POST_COLOR) },
+  };
+}
+
+/**
+ * An account's own last week: its name as in other posts, its play time
+ * against the week before, and the same grid as the shared summary.
+ */
+export function weeklyAccountPost(
+  payload: WeeklyAccountPayload,
+  author: PostAuthor,
+  names: DiscordPostNames,
+  emojis?: PostEmojis,
+): ChannelPost {
+  const { totals } = payload;
+  const week = String(Number(payload.week.slice(6)));
+  const { author: authorLine, lines } = start(author, names);
+  if (totals) {
+    lines.push(
+      totals.playedSeconds > 0
+        ? `Played **${formatHours(totals.playedSeconds)}**`
+        : 'Last week in numbers',
+    );
+    const change = weekChange(totals.playedSeconds, totals.previousPlayedSeconds);
+    if (change !== null) lines.push(`${change} play time vs the week before`);
+  }
+  const fields = totals ? weeklyFields(totals, emojis) : [];
+  return {
+    embed: {
+      ...authorLine,
+      title: `Week ${week} · ${dayRange(payload.firstDay, payload.lastDay)}`,
+      description: lines.join('\n'),
+      color: POST_COLOR,
+      ...(fields.length > 0 ? { fields } : {}),
+    },
+    footer: { text: `${BRANDING.displayName} · weekly summary` },
     banner: { name: 'weekly.png', png: banner(POST_COLOR) },
   };
 }
@@ -539,6 +586,8 @@ export function buildPost(
       return diaryPost(payload, author, names);
     case 'weekly_shared':
       return weeklySharedPost(payload, images.emojis);
+    case 'weekly_account':
+      return weeklyAccountPost(payload, author, names, images.emojis);
   }
 }
 

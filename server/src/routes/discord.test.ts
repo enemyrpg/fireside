@@ -223,7 +223,7 @@ describe('Discord link routes', () => {
     expect(await posts()).toEqual({
       available: false,
       sharing: { routes: [], postNames: 'osrs', skipOldDrops: true, weeklyMinPlayers: 3 },
-      accounts: [{ accountId: own, name: null, enabled: false }],
+      accounts: [{ accountId: own, name: null, enabled: false, weekly: false }],
     });
     const on = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {
       enabled: true,
@@ -236,12 +236,39 @@ describe('Discord link routes', () => {
     expect(
       (await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {})).statusCode,
     ).toBe(400);
+    // The weekly summary needs posts on.
+    const weekly = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {
+      weekly: true,
+    });
+    expect(discordPostsResponseSchema.parse(weekly.json()).accounts[0]).toMatchObject({
+      enabled: true,
+      weekly: true,
+    });
+    const off = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {
+      enabled: false,
+    });
+    expect(discordPostsResponseSchema.parse(off.json()).accounts[0]).toMatchObject({
+      enabled: false,
+      weekly: false,
+    });
+    expect(
+      (
+        await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {
+          weekly: true,
+        })
+      ).statusCode,
+    ).toBe(409);
     expect(
       db
         .select({ action: auditLog.action, target: auditLog.target })
         .from(auditLog)
         .all()
         .filter(({ action }) => action === 'discord.posts.update'),
-    ).toEqual([{ action: 'discord.posts.update', target: `account:${String(own)}` }]);
+    ).toEqual(
+      Array.from({ length: 3 }, () => ({
+        action: 'discord.posts.update',
+        target: `account:${String(own)}`,
+      })),
+    );
   });
 });

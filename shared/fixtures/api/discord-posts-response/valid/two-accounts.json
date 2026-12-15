@@ -21,6 +21,11 @@
         "type": "weekly_shared",
         "channelName": "weekly",
         "minValue": null
+      },
+      {
+        "type": "weekly_account",
+        "channelName": "weekly",
+        "minValue": null
       }
     ],
     "postNames": "both",
@@ -31,12 +36,14 @@
     {
       "accountId": 1,
       "name": "Zezima",
-      "enabled": true
+      "enabled": true,
+      "weekly": true
     },
     {
       "accountId": 2,
       "name": null,
-      "enabled": false
+      "enabled": false,
+      "weekly": false
     }
   ]
 }

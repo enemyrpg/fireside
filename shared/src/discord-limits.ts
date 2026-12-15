@@ -19,6 +19,7 @@ export const DISCORD_ROUTE_TYPES = [
   'quest',
   'diary',
   'weekly_shared',
+  'weekly_account',
 ] as const;
 
 /** Levels a `level_up` route posts: every 10th from 50, and 99. */
@@ -42,6 +43,7 @@ export const DISCORD_ROUTE_LABELS: Record<DiscordRouteTypeName, string> = {
   quest: 'Quests',
   diary: 'Achievement diaries',
   weekly_shared: 'Weekly summary (shared)',
+  weekly_account: 'Weekly summary (per account)',
 };
 
 /**
@@ -60,6 +62,7 @@ export const DISCORD_ROUTE_DETAILS: Record<
   quest: 'a completed quest',
   diary: 'a completed achievement diary tier',
   weekly_shared: "last week's total for everyone with posts on, on Mondays, without names",
+  weekly_account: "an account's own last week, on Mondays, for accounts whose user said yes",
 };
 
 /** Fewest players the shared weekly summary needs, by default. */

@@ -84,7 +84,8 @@ export const discordSettingsSchema = z.strictObject({
  * - `kc_milestone`: kill count 100, 500, 1,000, then every 1,000;
  * - `personal_best`: a new personal best from a kill;
  * - `quest`, `diary`: a quest (or miniquest) or diary tier completed;
- * - `weekly_shared`: last week's anonymous total, on Mondays.
+ * - `weekly_shared`: last week's anonymous total, on Mondays;
+ * - `weekly_account`: an account's own last week, on Mondays, with its own yes.
  */
 export const discordRouteTypeSchema = z.enum(DISCORD_ROUTE_TYPES);
 
@@ -269,18 +270,27 @@ export const discordPostsResponseSchema = z.strictObject({
       /** The account's current name, or `null` before it is known. */
       name: z.string().min(1).nullable(),
       enabled: z.boolean(),
+      /**
+       * Also post the account's own weekly summary (a `weekly_account`
+       * route). Only with `enabled`; off unless the user turns it on.
+       */
+      weekly: z.boolean(),
     }),
   ),
 });
 
 /**
  * `PUT /api/v1/auth/discord/posts/:accountId` body → `200` with the posts
- * response. Turning it off drops the account's posts that are still
- * waiting. `404` for an account that isn't yours.
+ * response. At least one field. Turning `enabled` off also turns `weekly`
+ * off and drops the account's posts that are still waiting; turning `weekly`
+ * off drops its weekly summaries still waiting. `weekly: true` needs posts on
+ * (now or in the same request), else `409`. `404` for an account that isn't
+ * yours.
  */
-export const updateDiscordPostsRequestSchema = z.strictObject({
-  enabled: z.boolean(),
-});
+export const updateDiscordPostsRequestSchema = z.union([
+  z.strictObject({ enabled: z.boolean(), weekly: z.boolean().optional() }),
+  z.strictObject({ enabled: z.boolean().optional(), weekly: z.boolean() }),
+]);
 
 export type DiscordJoinMode = z.infer<typeof discordJoinModeSchema>;
 export type DiscordSettings = z.infer<typeof discordSettingsSchema>;

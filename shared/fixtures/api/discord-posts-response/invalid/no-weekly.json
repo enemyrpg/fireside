@@ -1,0 +1,48 @@
+{
+  "available": true,
+  "sharing": {
+    "routes": [
+      {
+        "type": "valuable_drop",
+        "channelName": "drops",
+        "minValue": 1000000
+      },
+      {
+        "type": "valuable_drop",
+        "channelName": "big-drops",
+        "minValue": 50000000
+      },
+      {
+        "type": "pet",
+        "channelName": "achievements",
+        "minValue": null
+      },
+      {
+        "type": "weekly_shared",
+        "channelName": "weekly",
+        "minValue": null
+      },
+      {
+        "type": "weekly_account",
+        "channelName": "weekly",
+        "minValue": null
+      }
+    ],
+    "postNames": "both",
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
+  },
+  "accounts": [
+    {
+      "accountId": 1,
+      "name": "Zezima",
+      "enabled": true
+    },
+    {
+      "accountId": 2,
+      "name": null,
+      "enabled": false,
+      "weekly": false
+    }
+  ]
+}

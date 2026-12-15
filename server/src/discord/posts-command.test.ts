@@ -186,6 +186,63 @@ describe(`/${COMMAND_NAME} posts`, () => {
     expect(accountPosts(db, 2, true).accounts.map((account) => account.enabled)).toEqual([false]);
   });
 
+  it('turns an account’s own weekly summary on and off, only with posts on', () => {
+    const { db, context, ids, own } = setup();
+    const [zezima, iron] = ids;
+    createRoute(
+      db,
+      {
+        channelId: '10000000000000012',
+        channelName: 'weekly',
+        type: 'weekly_account',
+        minValue: null,
+        enabled: true,
+      },
+      admin,
+    );
+    const pick = (id: number | undefined) =>
+      postsMenuPress(press(`${POSTS_ID_PREFIX}pick:${String(ISSUED)}`, [String(id)]), context);
+    // Posts are off: the weekly summary can't be turned on.
+    expect(controls(pick(zezima)).slice(3)).toEqual([
+      {
+        id: `${POSTS_ID_PREFIX}weekly-on:${String(zezima)}:${String(ISSUED)}`,
+        disabled: true,
+        options: undefined,
+      },
+      {
+        id: `${POSTS_ID_PREFIX}weekly-off:${String(zezima)}:${String(ISSUED)}`,
+        disabled: true,
+        options: undefined,
+      },
+    ]);
+    const refused = postsMenuPress(
+      press(`${POSTS_ID_PREFIX}weekly-on:${String(zezima)}:${String(ISSUED)}`),
+      context,
+    );
+    expect(refused?.content).toMatch(/^Turn posts on for the account first\./);
+    postsMenuPress(press(`${POSTS_ID_PREFIX}on:${String(zezima)}:${String(ISSUED)}`), context);
+    const on = postsMenuPress(
+      press(`${POSTS_ID_PREFIX}weekly-on:${String(zezima)}:${String(ISSUED)}`),
+      context,
+    );
+    expect(on?.content).toMatch(/^Weekly summary turned on for Zezima\./);
+    expect(on?.content).toContain('- Zezima: on, weekly summary on\n- Iron\\_Btw: off');
+    expect(own().map((account) => account.weekly)).toEqual([true, false]);
+    expect(
+      controls(on)
+        .slice(3)
+        .map((control) => control.disabled),
+    ).toEqual([true, false]);
+    // All accounts: only those with posts on change.
+    const all = postsMenuPress(
+      press(`${POSTS_ID_PREFIX}weekly-off:${ALL_ACCOUNTS}:${String(ISSUED)}`),
+      context,
+    );
+    expect(all?.content).toMatch(/^Weekly summary turned off for Zezima, Iron\\_Btw\./);
+    expect(own().map((account) => account.weekly)).toEqual([false, false]);
+    expect(iron).toBeDefined();
+  });
+
   it(`stops working after ${String(POSTS_MENU_MINUTES)} minutes, and for users who are no longer linked`, () => {
     const { db, context, ids } = setup();
     const old = String(ISSUED - POSTS_MENU_MINUTES * 60 - 1);
