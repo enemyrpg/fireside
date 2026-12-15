@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.5.0](https://github.com/enemyrpg/fireside/compare/v0.4.0...v0.5.0) (2026-12-15)
+
+
+### Features
+
+* join through Discord with /fireside join ([#89](https://github.com/enemyrpg/fireside/issues/89)) ([aa5033a](https://github.com/enemyrpg/fireside/commit/aa5033af65d4308f8734ff8c0a432cc996d9a6fa))
+* post a shared weekly summary in Discord ([#94](https://github.com/enemyrpg/fireside/issues/94)) ([32afe83](https://github.com/enemyrpg/fireside/commit/32afe83285ae0144e02ea2ec8c9346a2c40f22d2))
+* post an account's own weekly summary in Discord ([#96](https://github.com/enemyrpg/fireside/issues/96)) ([242264b](https://github.com/enemyrpg/fireside/commit/242264be0837d69b52eb7bb19ea1ef082f1c4a55))
+* post raid purples, pets, levels, kill counts, personal bests, quests and diaries in Discord ([#93](https://github.com/enemyrpg/fireside/issues/93)) ([cde98ff](https://github.com/enemyrpg/fireside/commit/cde98ffd02ad27cfbf4d47884cc9ac0119558ef0))
+* post valuable drops in Discord, with consent per account ([#91](https://github.com/enemyrpg/fireside/issues/91)) ([29bb128](https://github.com/enemyrpg/fireside/commit/29bb1282cc77db1fb8438a3372e57029f7159cc3))
+* reset your password and create API keys through Discord ([#90](https://github.com/enemyrpg/fireside/issues/90)) ([3718f2b](https://github.com/enemyrpg/fireside/commit/3718f2bcc87dcc1a9d138e48caaf4d8d6bb86241))
+* **server:** link Discord users to Fireside users ([#87](https://github.com/enemyrpg/fireside/issues/87)) ([f5d698c](https://github.com/enemyrpg/fireside/commit/f5d698c503e356de092d87919f0caf0641001152))
+* **server:** optional Discord bot with /fireside status ([#86](https://github.com/enemyrpg/fireside/issues/86)) ([c4c96ee](https://github.com/enemyrpg/fireside/commit/c4c96ee51baabde9e6741673c7a22b9f90d99e59))
+* show skill, boss and coin icons as emojis in Discord posts ([#95](https://github.com/enemyrpg/fireside/issues/95)) ([7a5411b](https://github.com/enemyrpg/fireside/commit/7a5411b3b0624013dfe028a9c22c31019fe48aeb))
+* show users what is shared in Discord, and /fireside posts ([#92](https://github.com/enemyrpg/fireside/issues/92)) ([55387ac](https://github.com/enemyrpg/fireside/commit/55387ac13ae12c91775238bbeb97eec88cd70651))
+
+
+### Bug fixes
+
+* tidy up Discord data with the bot off, and drop a deactivated user's posts ([#98](https://github.com/enemyrpg/fireside/issues/98)) ([8826fef](https://github.com/enemyrpg/fireside/commit/8826fef6755e20bdc2632191baf76b146cf74f83))
+
+
+### Documentation
+
+* data collected by plugin 0.2.0 (queue per client, bank read at close) ([#76](https://github.com/enemyrpg/fireside/issues/76)) ([40aff09](https://github.com/enemyrpg/fireside/commit/40aff0942471b7ae879cc9d2c493017cc26084ea))
+* say what the Discord bot stores and shows, also after it is turned off ([#97](https://github.com/enemyrpg/fireside/issues/97)) ([e543151](https://github.com/enemyrpg/fireside/commit/e543151ba1ad5855efb3e369c877c4f37f38cec6))
+
 ## [0.4.0](https://github.com/enemyrpg/fireside/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
