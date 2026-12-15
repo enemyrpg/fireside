@@ -659,10 +659,12 @@ and the plugin's endpoints, and with them the rest of the API
   `main` runs `.github/workflows/release-contract.yml`. It runs the shared
   tests, builds the package, checks that the tag matches `CONTRACT_VERSION`,
   and publishes the zip with a SHA-256 checksum as a GitHub release. A
-  published version is never replaced; change the version instead. Contract
-  releases are separate from Fireside's own `v<version>` releases, which
-  release-please makes and never touch `contract-v*`
-  ([ADR 0016](decisions/0016-release-setup.md)).
+  published version is never replaced; change the version instead. The tag
+  is made by Fireside's own release (`release-please.yml`, after release-please
+  creates `v<version>`) when that contract version isn't published yet, so
+  there is one contract version per release; CI fails a contract change while
+  `CONTRACT_VERSION` is already published
+  ([ADR 0024](decisions/0024-one-contract-release-per-fireside-release.md)).
 - **Pinned in the plugin:** `scripts/update-contract.sh <version>` in
   `fireside-plugin` downloads a release, checks the checksum and the manifest
   version, and copies it to `src/test/resources/contract/`. The plugin's tests

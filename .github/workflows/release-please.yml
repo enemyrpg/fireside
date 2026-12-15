@@ -5,8 +5,11 @@ name: Release
 # docs/decisions/0016-release-setup.md and CONTRIBUTING.md "Releases".
 #
 # - One version for the whole repo (release-please-config.json), tags
-#   v<version>. Contract releases (contract-v*) are separate: see
-#   release-contract.yml. release-please never creates or changes them.
+#   v<version>. release-please itself never touches the contract.
+# - A release also tags contract-v<CONTRACT_VERSION> on the release commit,
+#   unless that version is already published, and release-contract.yml then
+#   publishes the contract package: one contract version per Fireside release
+#   (docs/decisions/0024-one-contract-release-per-fireside-release.md).
 # - Uses a GitHub App token, not GITHUB_TOKEN: pull requests and releases
 #   made with GITHUB_TOKEN start no workflows, so the release PR would get no
 #   CI and the release would not build the image (release-image.yml).
@@ -40,7 +43,33 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
       - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # The App's token, so the new tag starts release-contract.yml (a tag
+      # made with GITHUB_TOKEN would start nothing). A published version is
+      # never changed: an existing tag is left as it is.
+      - name: Tag the contract version
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          version="$(gh api "repos/$REPO/contents/shared/src/contract.ts?ref=$SHA" \
+            -H 'Accept: application/vnd.github.raw' |
+            sed -nE "s/^export const CONTRACT_VERSION = '([0-9]+\.[0-9]+\.[0-9]+)';$/\1/p")"
+          if [ -z "$version" ]; then
+            echo "::error::CONTRACT_VERSION not found in shared/src/contract.ts at $SHA."
+            exit 1
+          fi
+          if gh api "repos/$REPO/git/ref/tags/contract-v$version" --silent 2>/dev/null; then
+            echo "contract-v$version is already published."
+          else
+            gh api -X POST "repos/$REPO/git/refs" \
+              -f ref="refs/tags/contract-v$version" -f sha="$SHA" --silent
+            echo "Tagged contract-v$version on $SHA."
+          fi

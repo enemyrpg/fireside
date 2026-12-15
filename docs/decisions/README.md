@@ -29,6 +29,7 @@ is. [architecture.md](../architecture.md) describes how it works.
 | [0021](0021-prices-from-hourly-volume-weighted-averages.md)  | Prices from hourly volume-weighted averages     | 2026-11-28 |
 | [0022](0022-batched-sending-without-heartbeats.md)           | Batched sending without heartbeats              | 2026-12-11 |
 | [0023](0023-discord-bot-through-one-gateway-module.md)       | Discord bot through one gateway module          | 2026-12-15 |
+| [0024](0024-one-contract-release-per-fireside-release.md)    | One contract release per Fireside release       | 2026-12-15 |
 
 ## Adding a decision
 
