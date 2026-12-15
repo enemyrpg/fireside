@@ -19,6 +19,8 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   joinRoleIds: [],
   joinDays: 1,
   joinCanCreateApiKeys: true,
+  // The key it shows passes through Discord: only when the admin chooses.
+  apiKeyCommand: false,
 };
 
 type Key = keyof DiscordSettings;
@@ -28,6 +30,7 @@ const STORAGE_KEYS: Record<Key, string> = {
   joinRoleIds: 'discord_join_role_ids',
   joinDays: 'discord_join_days',
   joinCanCreateApiKeys: 'discord_join_can_create_api_keys',
+  apiKeyCommand: 'discord_api_key_command',
 };
 
 const KEYS = Object.keys(STORAGE_KEYS) as Key[];
@@ -62,6 +65,7 @@ export function getDiscordSettings(db: Queryable): DiscordSettings {
       'joinCanCreateApiKeys',
       stored.get(STORAGE_KEYS.joinCanCreateApiKeys),
     ),
+    apiKeyCommand: parse('apiKeyCommand', stored.get(STORAGE_KEYS.apiKeyCommand)),
   };
 }
 

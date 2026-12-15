@@ -1,17 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DiscordConfig } from '../config.js';
 import { NOT_HERE_ANSWER, START_RETRY_MS, startDiscordBot, UNKNOWN_COMMAND_ANSWER } from './bot.js';
+import { HIDE_BUTTON_ID } from './client.js';
 import { testDatabase } from '../test-utils.js';
 import { FIRST_USER_ID } from '../users/users.js';
 import type {
+  ButtonPress,
   CommandInteraction,
   DiscordClient,
   DiscordClientEvents,
   Interaction,
   ModalDefinition,
 } from './client.js';
-import { COMMAND_DEFINITIONS, COMMAND_NAME, LINK_FORM_FIELD, LINK_FORM_ID } from './commands.js';
+import {
+  COMMAND_DEFINITIONS,
+  COMMAND_NAME,
+  SECRET_ANSWER_MINUTES,
+  KEY_FORM_FIELD,
+  KEY_FORM_ID,
+  LINK_FORM_FIELD,
+  LINK_FORM_ID,
+} from './commands.js';
 import { createLinkCode } from './links.js';
+import { updateDiscordSettings } from './settings.js';
 
 const GUILD = '123456789012345678';
 const OTHER_GUILD = '876543210987654321';
@@ -32,7 +43,10 @@ class FakeClient implements DiscordClient {
   token = '';
   failures: Error[] = [];
   calls: string[] = [];
-  replies: { interaction: Interaction; content: string }[] = [];
+  replies: { interaction: Interaction; content: string; hideButton: boolean }[] = [];
+  deleted: string[] = [];
+  deleteFailures: Error[] = [];
+  pressed: ButtonPress[] = [];
   forms: ModalDefinition[] = [];
   left: string[] = [];
   commands: unknown;
@@ -59,8 +73,18 @@ class FakeClient implements DiscordClient {
     this.forms.push(form);
     return Promise.resolve();
   }
-  replyPrivately(interaction: Interaction, content: string) {
-    this.replies.push({ interaction, content });
+  replyPrivately(interaction: Interaction, content: string, options?: { hideButton?: boolean }) {
+    this.replies.push({ interaction, content, hideButton: options?.hideButton ?? false });
+    return Promise.resolve();
+  }
+  deleteAnswer(applicationId: string, interactionToken: string) {
+    const failure = this.deleteFailures.shift();
+    if (failure !== undefined) return Promise.reject(failure);
+    this.deleted.push(`${applicationId} ${interactionToken}`);
+    return Promise.resolve();
+  }
+  deletePressedMessage(_applicationId: string, press: ButtonPress) {
+    this.pressed.push(press);
     return Promise.resolve();
   }
   leaveGuild(guildId: string) {
@@ -332,6 +356,31 @@ describe('startDiscordBot', () => {
     expect(client.replies.at(-1)?.content).toMatch(/You're linked to the user `admin`\.$/);
   });
 
+  it('shows a new API key only in the answer, never in the log', async () => {
+    const { bot, client, db, lines } = setup();
+    await bot.started;
+    updateDiscordSettings(
+      db,
+      { apiKeyCommand: true },
+      { actorUserId: FIRST_USER_ID, now: new Date() },
+    );
+    const { code } = createLinkCode(db, FIRST_USER_ID);
+    client.events.command(interaction({ subcommand: 'link', options: { code } }));
+    client.events.command(interaction({ subcommand: 'api-key' }));
+    expect(client.forms.at(-1)?.custom_id).toBe(KEY_FORM_ID);
+    client.events.modalSubmit({
+      ...interaction(),
+      formId: KEY_FORM_ID,
+      fields: { [KEY_FORM_FIELD]: 'Secret laptop' },
+    });
+    const key = /\n```\n(\S+)\n```\n/.exec(client.replies.at(-1)?.content ?? '')?.[1];
+    expect(key).toBeDefined();
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(key);
+    expect(logged).not.toContain('Secret laptop');
+    expect(logged).not.toContain(code);
+  });
+
   it('refuses forms from other servers', async () => {
     const { bot, client } = setup();
     await bot.started;
@@ -357,5 +406,106 @@ describe('startDiscordBot', () => {
     const logged = JSON.stringify(lines);
     expect(logged).not.toContain(code);
     expect(logged).not.toContain(DISCORD_USER);
+  });
+  describe('answers with a secret', () => {
+    const SECRET_MS = SECRET_ANSWER_MINUTES * 60 * 1000;
+
+    async function keyAnswer() {
+      const started = setup();
+      await started.bot.started;
+      updateDiscordSettings(
+        started.db,
+        { apiKeyCommand: true },
+        { actorUserId: FIRST_USER_ID, now: new Date() },
+      );
+      const { code } = createLinkCode(started.db, FIRST_USER_ID);
+      started.client.events.command(interaction({ subcommand: 'link', options: { code } }));
+      started.client.events.modalSubmit({
+        ...interaction({ token: 'key-form-token' }),
+        formId: KEY_FORM_ID,
+        fields: { [KEY_FORM_FIELD]: 'Laptop' },
+      });
+      // Let the reply's promise settle so the removal is scheduled.
+      await vi.advanceTimersByTimeAsync(0);
+      return started;
+    }
+
+    const press = (overrides: Partial<ButtonPress> = {}): ButtonPress => ({
+      id: '444444444444444444',
+      token: 'button-token',
+      guildId: GUILD,
+      userId: DISCORD_USER,
+      memberRoleIds: [],
+      names: null,
+      buttonId: HIDE_BUTTON_ID,
+      ...overrides,
+    });
+
+    it('gives only secret answers the button, and removes them after a while', async () => {
+      vi.useFakeTimers();
+      try {
+        const { client } = await keyAnswer();
+        expect(client.replies.map(({ hideButton }) => hideButton)).toEqual([false, true]);
+        await vi.advanceTimersByTimeAsync(SECRET_MS - 1);
+        expect(client.deleted).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(client.deleted).toEqual([`${APP} key-form-token`]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('ignores an answer that is already gone, and logs other failures without content', async () => {
+      vi.useFakeTimers();
+      try {
+        const gone = await keyAnswer();
+        gone.client.deleteFailures = [Object.assign(new Error('Unknown Message'), { status: 404 })];
+        await vi.advanceTimersByTimeAsync(SECRET_MS);
+        expect(gone.lines.filter(({ level }) => level === 'warn')).toEqual([]);
+
+        const failing = await keyAnswer();
+        failing.client.deleteFailures = [
+          Object.assign(new Error('Internal Server Error'), { status: 500 }),
+        ];
+        await vi.advanceTimersByTimeAsync(SECRET_MS);
+        const warnings = failing.lines.filter(({ level }) => level === 'warn');
+        expect(warnings.map(({ msg }) => msg)).toEqual(['Discord bot could not remove an answer']);
+        expect(JSON.stringify(warnings)).not.toContain('key-form-token');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('removes nothing after it has stopped', async () => {
+      vi.useFakeTimers();
+      try {
+        const { bot, client } = await keyAnswer();
+        await bot.stop();
+        await vi.advanceTimersByTimeAsync(SECRET_MS);
+        expect(client.deleted).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('removes the message when its button is pressed', async () => {
+      const { bot, client } = setup();
+      await bot.started;
+      client.events.buttonPress(press());
+      expect(client.pressed.map(({ token }) => token)).toEqual(['button-token']);
+      expect(client.replies).toEqual([]);
+    });
+
+    it('refuses unknown buttons and buttons from other servers', async () => {
+      const { bot, client } = setup();
+      await bot.started;
+      client.events.buttonPress(press({ buttonId: 'something-else' }));
+      client.events.buttonPress(press({ guildId: OTHER_GUILD }));
+      expect(client.pressed).toEqual([]);
+      expect(client.replies.map(({ content }) => content)).toEqual([
+        UNKNOWN_COMMAND_ANSWER,
+        NOT_HERE_ANSWER,
+      ]);
+    });
   });
 });

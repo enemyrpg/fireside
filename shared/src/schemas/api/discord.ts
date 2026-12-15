@@ -27,6 +27,11 @@ export const discordSettingsSchema = z.strictObject({
   joinDays: z.int().min(MIN_DISCORD_JOIN_DAYS).max(MAX_DISCORD_JOIN_DAYS),
   /** Whether users who join through Discord can create API keys. Default `true`. */
   joinCanCreateApiKeys: z.boolean(),
+  /**
+   * Whether `/fireside api-key` is on. Default `false`: the key it shows
+   * passes through Discord.
+   */
+  apiKeyCommand: z.boolean(),
 });
 
 /** The bot's connection, as the server last saw it. `off` when `DISCORD_ENABLED` is off. */

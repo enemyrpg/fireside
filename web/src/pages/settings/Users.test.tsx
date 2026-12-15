@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import createdLocal from '../../../../shared/fixtures/api/created-invite-response/valid/local-only.json';
 import createdPublic from '../../../../shared/fixtures/api/created-invite-response/valid/created.json';
 import invitesAll from '../../../../shared/fixtures/api/invites-response/valid/all-statuses.json';
+import resetViaDiscord from '../../../../shared/fixtures/api/invites-response/valid/reset-via-discord.json';
 import viaDiscord from '../../../../shared/fixtures/api/invites-response/valid/via-discord.json';
 import member from '../../../../shared/fixtures/api/auth-me-response/valid/logged-in.json';
 import usersTwo from '../../../../shared/fixtures/api/users-response/valid/two-users.json';
@@ -117,6 +118,21 @@ describe('Settings → Users', () => {
     const list = await screen.findByRole('list', { name: 'Invites' });
     expect(within(list).getByRole('listitem').textContent).toMatch(
       /Invite from Discord.*Member · can create API keys · via Discord/,
+    );
+  });
+
+  it('shows a reset link asked for in Discord as made by its user, via Discord', async () => {
+    const [reset] = resetViaDiscord.invites;
+    mockApi({
+      ...ADMIN,
+      '/api/v1/invites': {
+        body: { invites: [{ ...reset, expiresAt: '2999-01-01T00:00:00.000Z' }] },
+      },
+    });
+    renderApp('/settings/users');
+    const list = await screen.findByRole('list', { name: 'Invites' });
+    expect(within(list).getByRole('listitem').textContent).toMatch(
+      /Password reset for ola.*by ola via Discord/,
     );
   });
 

@@ -8,6 +8,7 @@
     "joinMode": "roles",
     "joinRoleIds": ["10000000000000001", "10000000000000002"],
     "joinDays": 3,
-    "joinCanCreateApiKeys": false
+    "joinCanCreateApiKeys": false,
+    "apiKeyCommand": true
   }
 }

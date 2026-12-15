@@ -9,9 +9,11 @@ commands under `/fireside`:
   `/fireside unlink` removes the link.
 - `/fireside join` gives you an invite link for a new user of your own, if
   the admin allows it (see [Join through Discord](#join-through-discord)).
+- `/fireside reset-password` gives you a link to choose a new password, and
+  `/fireside api-key` an API key for the plugin, if the admin allows it (see
+  [Password and API keys](#password-and-api-keys)).
 
-Commands to get a password reset link or an API key, and posts about your
-own accounts, are on the way.
+Posts about your own accounts are on the way.
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -197,10 +199,42 @@ Discord has the same rights as any other member.
 Taking a role away later doesn't remove anyone's user. Deactivate or delete
 the user in Settings → Users if needed.
 
+## Password and API keys
+
+Two commands help a linked user with their own user, never anyone else's.
+
+**`/fireside reset-password`** answers with a link to choose a new password,
+only visible to you. It works once, for 1 hour (links from the dashboard
+work for 24), and asking again replaces the earlier link. With two-factor
+authentication on, the link also asks for a code from your authenticator app,
+so Discord alone is not enough to take over your user. For the same reason,
+an admin only gets a link with two-factor authentication on; without it, use
+the dashboard or `pnpm cli users set-password`. It needs login mode and
+`PUBLIC_URL`, and a deactivated user gets no link.
+
+**`/fireside api-key`** is **off by default**. The admin turns it on in
+**Settings → Discord**. It opens a form for the key's name (filled in with
+"Discord" and the date), then shows the key once, only to you. The same
+rules apply as in the dashboard: your user must be allowed to create keys,
+and has at most 10 active keys. The key passes through Discord's servers, so
+revoke it in **Settings → API keys** if anyone else may have seen it.
+
+An answer with a reset link or a key has an **I've copied it** button. Press
+it and the bot deletes the message at once; otherwise the bot deletes it
+after 5 minutes. Deleting the message doesn't end the link: it still works
+until it is used or its hour is up.
+
+Each Discord account gets at most 3 reset links and 3 keys an hour. Both show
+up for the admin like the ones from the dashboard: reset links in **Settings
+→ Users** as "by <user> via Discord", keys under the user's API keys.
+
 ## What is sent to Discord
 
 Discord stores what the bot sends. Today that is only the answers to
-commands, which only the person who asked can see. Fireside stores the
+commands, which only the person who asked can see. Those answers can hold an
+invite link, a password reset link or an API key; the bot deletes answers
+with a reset link or a key after 5 minutes, or when you press **I've copied
+it**. Fireside stores the
 Discord user ID and names (username and server name) of linked users, and of
 people with an open invite from `/fireside join`. Nothing else from Discord
 is stored: no avatars, roles or messages. Roles are checked when a command

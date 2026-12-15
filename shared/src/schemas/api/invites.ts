@@ -47,6 +47,13 @@ const inviteCommon = {
   status: inviteStatusSchema,
   usedAt: utcTimestamp.nullable(),
   revokedAt: utcTimestamp.nullable(),
+  /**
+   * Made in the dashboard, or with the Discord bot (since 1.45.0,
+   * docs/discord.md): `/fireside join` for an invite, which has no
+   * `createdBy`, or `/fireside reset-password` for a reset link, made by the
+   * user themself.
+   */
+  via: inviteViaSchema,
 };
 
 /** One row in the list. Never the token, its hash or the link. */
@@ -59,11 +66,6 @@ export const inviteSchema = z.discriminatedUnion('type', [
     canCreateApiKeys: z.boolean(),
     /** The user the invite became. `null` while unused, or when that user was deleted. */
     usedBy: userRefSchema.nullable(),
-    /**
-     * Made by an admin, or by someone with `/fireside join` in Discord (since
-     * 1.45.0, docs/discord.md). A Discord invite has no `createdBy`.
-     */
-    via: inviteViaSchema,
   }),
   z.strictObject({
     ...inviteCommon,

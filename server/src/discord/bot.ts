@@ -6,6 +6,7 @@ import type { JobLogger } from '../jobs/session-timeout.js';
 import {
   createDiscordClient,
   describeFailure,
+  HIDE_BUTTON_ID,
   type DiscordClient,
   type DiscordServer,
   type Interaction,
@@ -15,6 +16,7 @@ import {
   answerCommand,
   answerForm,
   COMMAND_DEFINITIONS,
+  SECRET_ANSWER_MINUTES,
   type Answer,
   type CommandContext,
 } from './commands.js';
@@ -45,6 +47,13 @@ export const FAILED_ANSWER = 'Something went wrong on the server. Try again late
 export const LINK_RULE: LimitRule = { free: 5, maxDelayMs: 15 * 60 * 1000 };
 /** Join links per Discord user and hour. */
 export const JOIN_LINKS_PER_HOUR = 3;
+/** Password reset links one Discord user may get in an hour. */
+export const RESET_LINKS_PER_HOUR = 3;
+/** API keys one Discord user may create in an hour. */
+export const API_KEYS_PER_HOUR = 3;
+/** When an answer with a secret is deleted. Discord allows it for 15 minutes. */
+export const SECRET_ANSWER_MS = SECRET_ANSWER_MINUTES * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
@@ -147,19 +156,47 @@ export function startDiscordBot({
     publicUrl,
     maxUsers,
     linkLimiter: new HardLimiter(LINK_RULE, now ? { now } : {}),
-    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, 60 * 60 * 1000, now),
+    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, HOUR_MS, now),
+    resetLimiter: new WindowLimiter(RESET_LINKS_PER_HOUR, HOUR_MS, now),
+    keyLimiter: new WindowLimiter(API_KEYS_PER_HOUR, HOUR_MS, now),
     ...(now ? { now } : {}),
   };
 
-  const reply = (interaction: Interaction, content: string) => {
-    client.replyPrivately(interaction, content).catch((error: unknown) => {
-      log.warn({ ...describeFailure(error) }, 'Discord bot could not answer a command');
-    });
+  // Set once the bot has started: needed to delete its own answers.
+  let applicationId: string | null = null;
+  const removals = new Set<ReturnType<typeof setTimeout>>();
+
+  /** Deletes an answer with a secret after a while (docs/discord.md). */
+  const removeLater = (interactionToken: string) => {
+    const timer = setTimeout(() => {
+      removals.delete(timer);
+      if (applicationId === null || isStopped()) return;
+      client.deleteAnswer(applicationId, interactionToken).catch((error: unknown) => {
+        const failure = describeFailure(error);
+        // Already gone: the button was pressed.
+        if (failure.status === 404) return;
+        log.warn({ ...failure }, 'Discord bot could not remove an answer');
+      });
+    }, SECRET_ANSWER_MS);
+    // Never keeps the process alive.
+    timer.unref();
+    removals.add(timer);
+  };
+
+  const reply = (interaction: Interaction, content: string, secret = false) => {
+    client
+      .replyPrivately(interaction, content, { hideButton: secret })
+      .then(() => {
+        if (secret) removeLater(interaction.token);
+      })
+      .catch((error: unknown) => {
+        log.warn({ ...describeFailure(error) }, 'Discord bot could not answer a command');
+      });
   };
 
   const send = (interaction: Parameters<DiscordClient['showForm']>[0], answer: Answer) => {
     if (answer.kind === 'message') {
-      reply(interaction, answer.content);
+      reply(interaction, answer.content, answer.secret);
       return;
     }
     client.showForm(interaction, answer.form).catch((error: unknown) => {
@@ -212,7 +249,21 @@ export function startDiscordBot({
       }
       const answer = answerSafely(() => answerForm(submission, context));
       // A form is never answered with another form.
-      reply(submission, answer.kind === 'message' ? answer.content : UNKNOWN_COMMAND_ANSWER);
+      if (answer.kind === 'message') reply(submission, answer.content, answer.secret);
+      else reply(submission, UNKNOWN_COMMAND_ANSWER);
+    },
+    buttonPress(press) {
+      if (press.guildId !== guildId) {
+        reply(press, NOT_HERE_ANSWER);
+        return;
+      }
+      if (press.buttonId !== HIDE_BUTTON_ID || applicationId === null) {
+        reply(press, UNKNOWN_COMMAND_ANSWER);
+        return;
+      }
+      client.deletePressedMessage(applicationId, press).catch((error: unknown) => {
+        log.warn({ ...describeFailure(error) }, 'Discord bot could not remove an answer');
+      });
     },
     connectionError(failure) {
       failed(failure.message, failure.fatal ? 'failed' : state.connection);
@@ -232,9 +283,10 @@ export function startDiscordBot({
   const start = async () => {
     for (let attempt = 0; !isStopped(); attempt += 1) {
       try {
-        const applicationId = config.applicationId ?? (await client.fetchApplicationId());
+        const appId = config.applicationId ?? (await client.fetchApplicationId());
+        applicationId = appId;
         if (isStopped()) return;
-        await client.setGuildCommands(applicationId, guildId, COMMAND_DEFINITIONS);
+        await client.setGuildCommands(appId, guildId, COMMAND_DEFINITIONS);
         if (isStopped()) return;
         await client.connect();
         return;
@@ -271,6 +323,8 @@ export function startDiscordBot({
     async stop() {
       if (stopped) return;
       stopped = true;
+      for (const timer of removals) clearTimeout(timer);
+      removals.clear();
       await client.destroy();
     },
   };

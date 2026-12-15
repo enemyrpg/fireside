@@ -34,6 +34,7 @@ const reset = {
   status: 'active',
   usedAt: null,
   revokedAt: null,
+  via: 'dashboard',
 };
 const token = 'Q2xhdWRlIG1hZGUgdGhpcyBmaXh0dXJlIHRva2VuIQ';
 
@@ -49,10 +50,12 @@ describe('invite (list row)', () => {
     row.accepts({ ...invite, createdBy: null, label: null, via: 'discord' });
   });
 
-  it('says where an invite was made, and only for invites', () => {
+  it('says where an invite or reset link was made', () => {
     row.rejects(without(invite, 'via'));
     row.rejects({ ...invite, via: 'slack' });
-    row.rejects({ ...reset, via: 'dashboard' });
+    row.rejects(without(reset, 'via'));
+    // `/fireside reset-password`: made by the user themself.
+    row.accepts({ ...reset, via: 'discord', createdBy: { id: 2, username: 'ola' } });
   });
 
   it('never accepts the token, its hash or the link', () => {

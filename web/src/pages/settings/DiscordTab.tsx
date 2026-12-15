@@ -20,7 +20,9 @@ import { SettingsLayout } from './SettingsLayout';
 // Settings → Discord (admin): the bot's state and who may make a user with
 // `/fireside join` (docs/discord.md). Each change is saved at once.
 
-const COMMAND = `/${BRANDING.shortName} join`;
+const COMMAND_ROOT = `/${BRANDING.shortName}`;
+const COMMAND = `${COMMAND_ROOT} join`;
+const KEY_COMMAND = `${COMMAND_ROOT} api-key`;
 
 const CONNECTION: Record<DiscordConnection, string> = {
   off: 'Off',
@@ -248,6 +250,35 @@ function JoinCard({ state }: { state: AdminDiscordResponse }) {
   );
 }
 
+function ApiKeyCard({ state }: { state: AdminDiscordResponse }) {
+  const update = useUpdateDiscordSettings();
+  const error = formErrorMessage(update.error, "Couldn't save the setting. Try again.");
+  return (
+    <Card>
+      <CardHeader title={KEY_COMMAND} />
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm text-text-2">
+          Lets linked users create an API key for the RuneLite plugin from Discord, if their user
+          may create keys. The key is shown once, only to them, but it passes through Discord.
+        </p>
+        <Switch
+          label={`Let users create API keys with ${KEY_COMMAND}`}
+          checked={state.settings.apiKeyCommand}
+          disabled={update.isPending}
+          onChange={(apiKeyCommand) => {
+            update.mutate({ apiKeyCommand });
+          }}
+        />
+        {error !== undefined && (
+          <p role="alert" className="m-0 text-sm text-down">
+            {error}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function DiscordTab() {
   const state = useAdminDiscord();
   let body;
@@ -266,6 +297,7 @@ export function DiscordTab() {
       <>
         <BotCard state={state.data} />
         <JoinCard state={state.data} />
+        <ApiKeyCard state={state.data} />
       </>
     );
   }

@@ -29,10 +29,11 @@ const STATUS: Record<InviteStatus, string> = {
 export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }) {
   const format = useFormat();
   const active = invite.status === 'active';
+  // A Discord invite has no creator; a Discord reset link was made by its user.
   const by =
     invite.type === 'invite' && invite.via === 'discord'
       ? 'via Discord'
-      : `by ${invite.createdBy?.username ?? 'a deleted user'}`;
+      : `by ${invite.createdBy?.username ?? 'a deleted user'}${invite.via === 'discord' ? ' via Discord' : ''}`;
   let when: string;
   if (invite.status === 'used' && invite.usedAt !== null)
     when = `used ${format.dateTime(invite.usedAt)}`;

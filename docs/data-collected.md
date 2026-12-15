@@ -307,6 +307,10 @@ answers are only visible to the person who asked.
   when the server starts).
   Roles are checked when the command arrives and never stored.
 - **Settings → Discord** stores the role IDs the admin chose, not their names.
+- **Reset links and API keys** asked for with `/fireside reset-password` and
+  `/fireside api-key` are stored like the ones from the dashboard (only a
+  hash), marked as made through Discord. The link or key itself passes
+  through Discord in the answer.
 - **The log** has no Discord user IDs, names, link codes, tokens or command
   content.
 

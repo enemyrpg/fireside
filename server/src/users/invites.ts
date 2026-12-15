@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { hashToken, isWellFormedToken, newToken } from '../auth/tokens.js';
-import type { Invite, InviteStatus, InviteType, UserRole } from '@fireside/shared';
+import type { Invite, InviteStatus, InviteType, InviteVia, UserRole } from '@fireside/shared';
 import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { Db, Queryable } from '../db/index.js';
 import { invites, users, type InviteRow } from '../db/schema.js';
@@ -222,8 +222,9 @@ export function revokeResetLinks(
 }
 
 /**
- * Creates a password reset link for `targetUserId`, valid for 24 hours. Any
- * earlier active link for that user is revoked in the same transaction.
+ * Creates a password reset link for `targetUserId`, valid for `ttlMs` (24
+ * hours from the dashboard). Any earlier active link for that user is revoked
+ * in the same transaction.
  */
 export function createPasswordReset(
   db: Db,
@@ -231,11 +232,15 @@ export function createPasswordReset(
     createdBy,
     targetUserId,
     now,
+    ttlMs = RESET_TTL_MS,
+    via = 'dashboard',
     ...ids
   }: IdSource & {
     createdBy: number;
     targetUserId: number;
     now: Date;
+    ttlMs?: number;
+    via?: InviteVia;
   },
 ): { row: InviteRow; token: string; revoked: string[] } {
   return db.transaction(
@@ -245,9 +250,10 @@ export function createPasswordReset(
         tx,
         {
           type: 'password_reset',
+          via,
           createdBy,
           createdAt: now.toISOString(),
-          expiresAt: new Date(now.getTime() + RESET_TTL_MS).toISOString(),
+          expiresAt: new Date(now.getTime() + ttlMs).toISOString(),
           targetUserId,
         },
         ids,
@@ -365,6 +371,7 @@ export function toApiInvite(row: InviteRow, names: ReadonlyMap<number, string>, 
   };
   const common = {
     id: row.id,
+    via: row.via,
     createdBy: ref(row.createdBy),
     createdAt: row.createdAt,
     expiresAt: row.expiresAt,
@@ -385,7 +392,6 @@ export function toApiInvite(row: InviteRow, names: ReadonlyMap<number, string>, 
     role: row.role ?? 'member',
     canCreateApiKeys: row.canCreateApiKeys ?? false,
     usedBy: ref(row.usedBy),
-    via: row.via,
   };
 }
 

@@ -6,9 +6,10 @@ import off from '../../../../shared/fixtures/api/admin-discord-response/valid/of
 import roles from '../../../../shared/fixtures/api/discord-roles-response/valid/roles.json';
 import { mockApi, renderApp } from '@/test/render-app';
 
-// Settings → Discord (admin): the bot's state and who may use `/fireside join`
-// (docs/discord.md). The connected fixture has both roles of the roles
-// fixture chosen ("Clan members" and "Friends"), 3 days, no API keys.
+// Settings → Discord (admin): the bot's state, who may use `/fireside join`,
+// and `/fireside api-key` (docs/discord.md). The connected fixture has both
+// roles of the roles fixture chosen ("Clan members" and "Friends"), 3 days, no
+// API keys for new users, and `/fireside api-key` on.
 
 /** Bodies of the PATCH requests sent to /admin/discord. */
 function patches(fetchMock: ReturnType<typeof mockApi>) {
@@ -69,5 +70,21 @@ describe('Settings → Discord', () => {
     expect(patches(fetchMock)).toEqual([{ joinMode: 'everyone' }]);
     // The role list is not shown in this mode.
     expect(screen.queryByRole('switch', { name: 'Friends' })).toBeNull();
+  });
+
+  it('turns the api-key command off and on', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': { body: connected },
+      '/api/v1/admin/discord/roles': { body: roles },
+      'PATCH /api/v1/admin/discord': connectedWith({ apiKeyCommand: false }),
+    });
+    renderApp('/settings/discord');
+    const toggle = await screen.findByRole('switch', { name: /^Let users create API keys with/ });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await userEvent.setup().click(toggle);
+    await waitFor(() => {
+      expect(patches(fetchMock)).toEqual([{ apiKeyCommand: false }]);
+    });
+    expect(screen.getByText(/it passes through Discord\./)).toBeTruthy();
   });
 });

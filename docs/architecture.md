@@ -561,9 +561,21 @@ module, because it keeps a connection open instead of making requests.
   `server_settings` (`server/src/discord/settings.ts`). Links are limited to 3
   an hour per Discord user, in memory. Audit actions: `invite.create` and
   `invite.revoke` with no actor.
+- **Own account:** `/fireside reset-password` and `/fireside api-key` act only
+  on the user the asker is linked to (`server/src/discord/account.ts`). A
+  reset link is the dashboard's kind (`via = 'discord'`, made by the user
+  themself, valid 1 hour); admins only get one with two-factor authentication
+  on. An API key is made with `createApiKey`, the dashboard's own rules
+  included, and only while the admin's `apiKeyCommand` setting is on; it is
+  checked again when the name form arrives. 3 of each an hour per Discord
+  user, in memory. Audit actions as in the dashboard, with the user as actor.
+  The answer with the link or key has an "I've copied it" button that deletes
+  it; otherwise a timer in `bot.ts` deletes it after 5 minutes (timers live
+  in memory and are lost on restart; Discord drops a private answer on reload
+  anyway).
 - **Logs** start with "Discord" and hold only a status or error code, never
-  the token, an interaction token, command options, link codes, Discord user
-  IDs or names.
+  the token, an interaction token, command options, link codes, invite or
+  reset links, API keys or their names, Discord user IDs or names.
 
 ## Local mode, login mode and remote access
 
