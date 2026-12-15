@@ -13,6 +13,7 @@ import { aboutRoutes } from './about.js';
 import { accountRoutes } from './accounts.js';
 import { adminKeyRoutes } from './admin-keys.js';
 import { authRoutes, type AuthRoutesOptions } from './auth.js';
+import { discordRoutes } from './discord.js';
 import { adminRoutes, type AdminRoutesOptions, type BackupRoutesOptions } from './admin.js';
 import type { ClogSyncer } from '../clog/sync.js';
 import { bankRoutes } from './bank.js';
@@ -95,6 +96,10 @@ export const dashboardRoutes: FastifyPluginCallback<
     hasher,
     limiters,
     secretBox,
+    ...(options.now ? { now: options.now } : {}),
+  });
+  void app.register(discordRoutes, {
+    enabled: options.config?.discord.enabled ?? false,
     ...(options.now ? { now: options.now } : {}),
   });
   void app.register(adminRoutes, {

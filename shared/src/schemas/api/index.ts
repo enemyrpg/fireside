@@ -43,6 +43,8 @@ import {
   totpSetupRequestSchema,
   totpSetupResponseSchema,
   twoFactorStatusResponseSchema,
+  discordLinkStatusResponseSchema,
+  discordLinkCodeResponseSchema,
   updateProfileRequestSchema,
 } from './auth.js';
 import {
@@ -195,6 +197,8 @@ export const API_SCHEMAS = {
   'totp-enable-request': totpEnableRequestSchema,
   'recovery-codes-response': recoveryCodesResponseSchema,
   'totp-confirm-request': totpConfirmRequestSchema,
+  'discord-link-status-response': discordLinkStatusResponseSchema,
+  'discord-link-code-response': discordLinkCodeResponseSchema,
   'users-response': usersResponseSchema,
   'user-response': managedUserSchema,
   'update-user-request': updateUserRequestSchema,

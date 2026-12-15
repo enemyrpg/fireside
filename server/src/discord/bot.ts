@@ -1,13 +1,22 @@
+import type { Clock } from '../auth/api-keys.js';
+import { HardLimiter, type LimitRule } from '../auth/login-limiter.js';
 import type { DiscordConfig } from '../config.js';
+import type { Db } from '../db/index.js';
 import type { JobLogger } from '../jobs/session-timeout.js';
 import {
   createDiscordClient,
   describeFailure,
-  type CommandInteraction,
   type DiscordClient,
+  type Interaction,
   type DiscordClientEvents,
 } from './client.js';
-import { answerCommand, COMMAND_DEFINITIONS } from './commands.js';
+import {
+  answerCommand,
+  answerForm,
+  COMMAND_DEFINITIONS,
+  type Answer,
+  type CommandContext,
+} from './commands.js';
 import { readTokenFile, type TokenResult } from './token.js';
 
 // The Discord bot (docs/discord.md). Started once the server listens, and only
@@ -28,10 +37,18 @@ export const START_RETRY_MS = [30_000, 60_000, 120_000, 300_000, 600_000] as con
 
 export const NOT_HERE_ANSWER = 'This bot only answers in its own Discord server.';
 export const UNKNOWN_COMMAND_ANSWER = "This command isn't available on this server yet.";
+export const FAILED_ANSWER = 'Something went wrong on the server. Try again later.';
+
+/** Wrong link codes per Discord user: 5 free, then waits that double up to 15 minutes. */
+export const LINK_RULE: LimitRule = { free: 5, maxDelayMs: 15 * 60 * 1000 };
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
+  db: Db;
+  /** `PUBLIC_URL`, for links to the dashboard in answers. */
+  publicUrl: string | null;
   log: JobLogger;
+  now?: Clock;
   /** Tests pass a fake. Nothing else may. */
   createClient?: (token: string, events: DiscordClientEvents) => DiscordClient;
   readToken?: (path: string) => TokenResult;
@@ -55,7 +72,10 @@ const NOTHING: DiscordBot = { started: Promise.resolve(), stop: () => Promise.re
 
 export function startDiscordBot({
   config,
+  db,
+  publicUrl,
   log,
+  now,
   createClient = createDiscordClient,
   readToken = readTokenFile,
   sleep = defaultSleep,
@@ -84,10 +104,40 @@ export function startDiscordBot({
     });
   };
 
-  const reply = (interaction: CommandInteraction, content: string) => {
+  const context: CommandContext = {
+    db,
+    publicUrl,
+    linkLimiter: new HardLimiter(LINK_RULE, now ? { now } : {}),
+    ...(now ? { now } : {}),
+  };
+
+  const reply = (interaction: Interaction, content: string) => {
     client.replyPrivately(interaction, content).catch((error: unknown) => {
       log.warn({ ...describeFailure(error) }, 'Discord bot could not answer a command');
     });
+  };
+
+  const send = (interaction: Parameters<DiscordClient['showForm']>[0], answer: Answer) => {
+    if (answer.kind === 'message') {
+      reply(interaction, answer.content);
+      return;
+    }
+    client.showForm(interaction, answer.form).catch((error: unknown) => {
+      log.warn({ ...describeFailure(error) }, 'Discord bot could not open a form');
+    });
+  };
+
+  /** Runs a handler; a failure is logged (without details) and answered. */
+  const answerSafely = (work: () => Answer | null): Answer => {
+    try {
+      return work() ?? { kind: 'message', content: UNKNOWN_COMMAND_ANSWER };
+    } catch (error) {
+      log.error(
+        { err: { name: error instanceof Error ? error.name : 'unknown' } },
+        'Discord command failed',
+      );
+      return { kind: 'message', content: FAILED_ANSWER };
+    }
   };
 
   const events: DiscordClientEvents = {
@@ -109,7 +159,19 @@ export function startDiscordBot({
         reply(interaction, NOT_HERE_ANSWER);
         return;
       }
-      reply(interaction, answerCommand(interaction) ?? UNKNOWN_COMMAND_ANSWER);
+      send(
+        interaction,
+        answerSafely(() => answerCommand(interaction, context)),
+      );
+    },
+    modalSubmit(submission) {
+      if (submission.guildId !== guildId) {
+        reply(submission, NOT_HERE_ANSWER);
+        return;
+      }
+      const answer = answerSafely(() => answerForm(submission, context));
+      // A form is never answered with another form.
+      reply(submission, answer.kind === 'message' ? answer.content : UNKNOWN_COMMAND_ANSWER);
     },
     connectionError(failure) {
       if (failure.unauthorized) {

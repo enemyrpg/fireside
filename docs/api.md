@@ -34,6 +34,7 @@ accounts). The Zod file has the request and response schemas of each group.
 | About the instance          | `GET /about`                                                                                                                                                                    | public        | [`about.ts`](../shared/src/schemas/api/about.ts)                                                                                                             |
 | Login and sessions          | `GET`/`PATCH /auth/me`, `POST /auth/login`, `POST /auth/login/totp`, `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/password`, `POST /auth/delete-account`           | public / user | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
 | Two-factor                  | `GET /auth/totp`, `POST /auth/totp/setup`, `POST /auth/totp/enable`, `POST /auth/totp/disable`, `POST /auth/totp/recovery-codes`                                                | user          | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
+| Discord link                | `GET /auth/discord`, `POST /auth/discord/link-code`, `DELETE /auth/discord/link`                                                                                                | user          | [`auth.ts`](../shared/src/schemas/api/auth.ts)                                                                                                               |
 | Invite and reset links      | `POST /auth/invite/lookup`, `POST /auth/invite/accept`, `POST /auth/password-reset`                                                                                             | public        | [`invites.ts`](../shared/src/schemas/api/invites.ts)                                                                                                         |
 | Accounts and XP             | `GET /accounts`, `GET /accounts/:accountId`, `GET /accounts/:accountId/xp`, `GET /accounts/:accountId/gains`                                                                    | user          | [`accounts.ts`](../shared/src/schemas/api/accounts.ts), [`xp.ts`](../shared/src/schemas/api/xp.ts)                                                           |
 | Sessions and calendar       | `GET /accounts/:accountId/sessions`, `GET /sessions/:sessionId`, `GET /accounts/:accountId/calendar`                                                                            | user          | [`sessions.ts`](../shared/src/schemas/api/sessions.ts)                                                                                                       |
@@ -77,6 +78,17 @@ user, works in local mode too, and changes only the caller. An unknown value
 is a `400` on `body.numberLocale`. A stored value that a later version no
 longer supports is read as `null`. It changes how numbers are shown, never
 dates, days or weeks.
+
+Discord link (since 1.45.0), for the optional Discord bot
+([discord.md](discord.md#link-your-discord-account)). `GET /auth/discord` has
+`enabled` (the bot is on), `linkedAt` (when the caller was linked, or `null`)
+and `codeExpiresAt` (when the caller's unused code stops working, or `null`).
+The Discord user ID is never sent. `POST /auth/discord/link-code` makes a new
+one-time code (`ABCD-EFGH`, valid 10 minutes) and answers `200` with `code`
+and `expiresAt`; the caller's previous code stops working. It is `409` while
+the caller is linked or the bot is off. `DELETE /auth/discord/link` removes
+the caller's link and answers `204`, also when there was none and when the
+bot is off. All three work in local mode too and only touch the caller.
 
 Sessions without heartbeats (since 1.44.0): a new event `session.summary`
 (`startedAt`, `endedAt`, `activeSeconds`, `afkSeconds`, `recovered`) is sent

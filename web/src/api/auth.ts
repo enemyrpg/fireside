@@ -2,6 +2,8 @@ import type {
   AuthMeResponse,
   NumberLocale,
   ChangePasswordRequest,
+  DiscordLinkCodeResponse,
+  DiscordLinkStatusResponse,
   LoginResponse,
   RecoveryCodesResponse,
   TotpConfirmRequest,
@@ -188,6 +190,45 @@ export function useNewRecoveryCodes() {
         schema: 'recovery-codes-response',
       }),
     onSuccess: () => refreshTwoFactor(queryClient),
+  });
+}
+
+export const DISCORD_LINK_KEY = ['auth', 'discord'] as const;
+
+/**
+ * `GET /auth/discord`: whether the Discord bot is on and this user is linked.
+ * Asked again every few seconds while `waiting` (a code is shown), so the card
+ * sees the link made in Discord.
+ */
+export function useDiscordLink(waiting = false) {
+  return useQuery({
+    queryKey: DISCORD_LINK_KEY,
+    queryFn: ({ signal }) =>
+      apiGet<DiscordLinkStatusResponse>('discord-link-status-response', '/auth/discord', {
+        signal,
+      }),
+    refetchInterval: waiting ? 5_000 : false,
+  });
+}
+
+/** `POST /auth/discord/link-code`: a new one-time code; the old one stops working. */
+export function useDiscordLinkCode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiSend<DiscordLinkCodeResponse>('POST', '/auth/discord/link-code', {
+        schema: 'discord-link-code-response',
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: DISCORD_LINK_KEY }),
+  });
+}
+
+/** `DELETE /auth/discord/link`. */
+export function useDiscordUnlink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiSend('DELETE', '/auth/discord/link'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: DISCORD_LINK_KEY }),
   });
 }
 

@@ -15,6 +15,7 @@ function fakeClient(overrides: Partial<DiscordClient> = {}): DiscordClient {
     fetchApplicationId: () => Promise.resolve('111111111111111111'),
     setGuildCommands: () => Promise.resolve(),
     connect: () => Promise.resolve(),
+    showForm: () => Promise.resolve(),
     replyPrivately: () => Promise.resolve(),
     leaveGuild: () => Promise.resolve(),
     destroy: vi.fn(() => Promise.resolve()),

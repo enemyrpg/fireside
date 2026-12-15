@@ -1,12 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DiscordConfig } from '../config.js';
 import { NOT_HERE_ANSWER, START_RETRY_MS, startDiscordBot, UNKNOWN_COMMAND_ANSWER } from './bot.js';
-import type { CommandInteraction, DiscordClient, DiscordClientEvents } from './client.js';
-import { COMMAND_DEFINITIONS, COMMAND_NAME } from './commands.js';
+import { testDatabase } from '../test-utils.js';
+import { FIRST_USER_ID } from '../users/users.js';
+import type {
+  CommandInteraction,
+  DiscordClient,
+  DiscordClientEvents,
+  Interaction,
+  ModalDefinition,
+} from './client.js';
+import { COMMAND_DEFINITIONS, COMMAND_NAME, LINK_FORM_FIELD, LINK_FORM_ID } from './commands.js';
+import { createLinkCode } from './links.js';
 
 const GUILD = '123456789012345678';
 const OTHER_GUILD = '876543210987654321';
 const APP = '111111111111111111';
+const DISCORD_USER = '333333333333333333';
 // Not a real token: only something to look for in the logs.
 const TOKEN = 'test-token-that-must-never-be-logged';
 
@@ -22,7 +32,8 @@ class FakeClient implements DiscordClient {
   token = '';
   failures: Error[] = [];
   calls: string[] = [];
-  replies: { interaction: CommandInteraction; content: string }[] = [];
+  replies: { interaction: Interaction; content: string }[] = [];
+  forms: ModalDefinition[] = [];
   left: string[] = [];
   commands: unknown;
 
@@ -44,7 +55,11 @@ class FakeClient implements DiscordClient {
     this.next('connect');
     return Promise.resolve();
   }
-  replyPrivately(interaction: CommandInteraction, content: string) {
+  showForm(_interaction: Interaction, form: ModalDefinition) {
+    this.forms.push(form);
+    return Promise.resolve();
+  }
+  replyPrivately(interaction: Interaction, content: string) {
     this.replies.push({ interaction, content });
     return Promise.resolve();
   }
@@ -68,8 +83,11 @@ function setup(options: { config?: Partial<DiscordConfig>; failures?: Error[] } 
     error: (obj: object, msg: string) => lines.push({ level: 'error', obj, msg }),
   };
   const sleep = vi.fn(() => Promise.resolve());
+  const database = testDatabase();
   const bot = startDiscordBot({
     config: { ...CONFIG, ...options.config },
+    db: database.db,
+    publicUrl: null,
     log,
     createClient: (token, events) => {
       client.token = token;
@@ -79,15 +97,17 @@ function setup(options: { config?: Partial<DiscordConfig>; failures?: Error[] } 
     readToken: () => ({ ok: true, token: TOKEN }),
     sleep,
   });
-  return { bot, client, lines, sleep };
+  return { bot, client, lines, sleep, db: database.db };
 }
 
 const interaction = (overrides: Partial<CommandInteraction> = {}): CommandInteraction => ({
   id: '222222222222222222',
   token: 'interaction-token',
   guildId: GUILD,
+  userId: DISCORD_USER,
   command: COMMAND_NAME,
   subcommand: 'status',
+  options: {},
   ...overrides,
 });
 
@@ -96,7 +116,14 @@ describe('startDiscordBot', () => {
     const createClient = vi.fn();
     const readToken = vi.fn();
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    startDiscordBot({ config: { ...CONFIG, enabled: false }, log, createClient, readToken });
+    startDiscordBot({
+      config: { ...CONFIG, enabled: false },
+      db: testDatabase().db,
+      publicUrl: null,
+      log,
+      createClient,
+      readToken,
+    });
     expect(readToken).not.toHaveBeenCalled();
     expect(createClient).not.toHaveBeenCalled();
     expect(log.warn).not.toHaveBeenCalled();
@@ -107,6 +134,8 @@ describe('startDiscordBot', () => {
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     startDiscordBot({
       config: CONFIG,
+      db: testDatabase().db,
+      publicUrl: null,
       log,
       createClient,
       readToken: () => ({ ok: false, problem: '/secrets/discord-token does not exist' }),
@@ -184,7 +213,9 @@ describe('startDiscordBot', () => {
     await bot.started;
     client.events.command(interaction());
     expect(client.replies).toHaveLength(1);
-    expect(client.replies[0]?.content).toMatch(/ is up and connected to Discord\.$/);
+    expect(client.replies[0]?.content).toMatch(
+      / is up and connected to Discord\.\nYou're not linked/,
+    );
   });
 
   it('refuses commands from other servers and DMs', async () => {
@@ -264,5 +295,51 @@ describe('startDiscordBot', () => {
     await bot.stop();
     await bot.stop();
     expect(client.calls.filter((call) => call === 'destroy')).toHaveLength(1);
+  });
+
+  it('opens the link form when no code is given, and links with the code sent in it', async () => {
+    const { bot, client, db } = setup();
+    await bot.started;
+    client.events.command(interaction({ subcommand: 'link' }));
+    expect(client.forms).toHaveLength(1);
+    expect(client.forms[0]?.custom_id).toBe(LINK_FORM_ID);
+
+    const { code } = createLinkCode(db, FIRST_USER_ID);
+    client.events.modalSubmit({
+      id: '1',
+      token: 'interaction-token',
+      guildId: GUILD,
+      userId: DISCORD_USER,
+      formId: LINK_FORM_ID,
+      fields: { [LINK_FORM_FIELD]: code },
+    });
+    expect(client.replies.at(-1)?.content).toMatch(/^Linked to the user `admin`/);
+    client.events.command(interaction());
+    expect(client.replies.at(-1)?.content).toMatch(/You're linked to the user `admin`\.$/);
+  });
+
+  it('refuses forms from other servers', async () => {
+    const { bot, client } = setup();
+    await bot.started;
+    client.events.modalSubmit({
+      id: '1',
+      token: 't',
+      guildId: OTHER_GUILD,
+      userId: DISCORD_USER,
+      formId: LINK_FORM_ID,
+      fields: { [LINK_FORM_FIELD]: 'ABCD-EFGH' },
+    });
+    expect(client.replies.map(({ content }) => content)).toEqual([NOT_HERE_ANSWER]);
+  });
+
+  it('never logs a link code or a Discord user ID', async () => {
+    const { bot, client, lines, db } = setup();
+    await bot.started;
+    const { code } = createLinkCode(db, FIRST_USER_ID);
+    client.events.command(interaction({ subcommand: 'link', options: { code } }));
+    client.events.command(interaction({ subcommand: 'link', options: { code: 'ABCD-EFGH' } }));
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(code);
+    expect(logged).not.toContain(DISCORD_USER);
   });
 });

@@ -4,11 +4,13 @@ import { ThemeList } from '@/components/shell/ThemeList';
 import { PasswordCard, UserCard } from './settings/AccountCard';
 import { NumberFormatCard } from './settings/NumberFormatCard';
 import { DeleteAccountCard } from './settings/DeleteAccountCard';
+import { DiscordCard } from './settings/DiscordCard';
 import { SettingsLayout } from './settings/SettingsLayout';
 import { TwoFactorCard } from './settings/TwoFactorCard';
 
 // Settings → Profile, the tab `/settings` opens. Order: You, Theme, Number
-// format, Password, Two-factor, Time zone. The other tabs live in `./settings/`.
+// format, Password, Two-factor, Discord (when
+// the bot is on), Time zone. The other tabs live in `./settings/`.
 
 export function SettingsPage() {
   const timeZone = useHealth().data?.timeZone;
@@ -23,6 +25,7 @@ export function SettingsPage() {
       <NumberFormatCard />
       <PasswordCard />
       <TwoFactorCard />
+      <DiscordCard />
       <Card>
         <CardHeader title="Time zone" />
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

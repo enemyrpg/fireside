@@ -135,6 +135,33 @@ export const updateProfileRequestSchema = z.strictObject({
   numberLocale: numberLocaleSchema.nullable(),
 });
 
+/** A Discord link code: 8 characters from `A–Z` and `2–9` without `I`, `O`, `0` and `1`, shown as `ABCD-EFGH`. */
+export const discordLinkCodeSchema = z.string().regex(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+
+/**
+ * `GET /api/v1/auth/discord` → `200` (contract 1.45.0): the Discord bot and
+ * whether this user is linked to a Discord user (docs/discord.md). The
+ * Discord user ID is never sent.
+ */
+export const discordLinkStatusResponseSchema = z.strictObject({
+  /** The bot is turned on (`DISCORD_ENABLED`). Without it no codes are made. */
+  enabled: z.boolean(),
+  linkedAt: utcTimestamp.nullable(),
+  /** When this user's unused code stops working, or `null` without one. */
+  codeExpiresAt: utcTimestamp.nullable(),
+});
+
+/**
+ * `POST /api/v1/auth/discord/link-code` → `200` (contract 1.45.0): a new
+ * one-time code for `/fireside link`, valid 10 minutes. It replaces the
+ * user's previous code and is shown once. `409` if the user is already
+ * linked or the bot is off.
+ */
+export const discordLinkCodeResponseSchema = z.strictObject({
+  code: discordLinkCodeSchema,
+  expiresAt: utcTimestamp,
+});
+
 export type AuthMode = z.infer<typeof authModeSchema>;
 export type UserRole = z.infer<typeof userRoleSchema>;
 export type AuthUser = z.infer<typeof authUserSchema>;
@@ -150,3 +177,5 @@ export type TotpEnableRequest = z.infer<typeof totpEnableRequestSchema>;
 export type RecoveryCodesResponse = z.infer<typeof recoveryCodesResponseSchema>;
 export type TotpConfirmRequest = z.infer<typeof totpConfirmRequestSchema>;
 export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;
+export type DiscordLinkStatusResponse = z.infer<typeof discordLinkStatusResponseSchema>;
+export type DiscordLinkCodeResponse = z.infer<typeof discordLinkCodeResponseSchema>;

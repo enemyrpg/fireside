@@ -5,11 +5,14 @@ import {
   GatewayIntentBits,
   InteractionType,
   MessageFlags,
+  type APIInteraction,
+  type APIModalInteractionResponseCallbackData,
+  type APIModalSubmitInteraction,
   type RESTPutAPIApplicationGuildCommandsJSONBody,
 } from '@discordjs/core';
 import { REST } from '@discordjs/rest';
 import { WebSocketManager, WebSocketShardEvents } from '@discordjs/ws';
-export { ApplicationCommandOptionType } from '@discordjs/core';
+export { ApplicationCommandOptionType, ComponentType, TextInputStyle } from '@discordjs/core';
 /* eslint-enable no-restricted-imports -- only the imports above are exempt */
 import { BRANDING } from '@fireside/shared';
 import { SERVER_VERSION } from '../version.js';
@@ -23,17 +26,36 @@ import { SERVER_VERSION } from '../version.js';
 /** Slash command definitions, in Discord's own format. */
 export type CommandDefinitions = RESTPutAPIApplicationGuildCommandsJSONBody;
 
-/** A slash command someone used. Never logged: the token answers it. */
-export interface CommandInteraction {
+/** A form the bot can open (a Discord modal), in Discord's own format. */
+export type ModalDefinition = APIModalInteractionResponseCallbackData;
+
+/** What every interaction has. Never logged: the token answers it. */
+export interface Interaction {
   id: string;
   /** Lets the bot answer this interaction for 15 minutes. A secret. */
   token: string;
   /** `null` in a DM. */
   guildId: string | null;
+  /** The Discord user who did it. Personal data: never logged. */
+  userId: string | null;
+}
+
+/** A slash command someone used. */
+export interface CommandInteraction extends Interaction {
   /** The command's name, e.g. `fireside`. */
   command: string;
   /** The subcommand, e.g. `status`, or `null`. */
   subcommand: string | null;
+  /** The subcommand's text options, by name. May hold a secret (a link code). */
+  options: Record<string, string>;
+}
+
+/** A form (modal) someone sent. */
+export interface ModalSubmission extends Interaction {
+  /** The form's ID, as the bot set it. */
+  formId: string;
+  /** The text fields, by their ID. May hold a secret (a link code). */
+  fields: Record<string, string>;
 }
 
 export interface DiscordClientEvents {
@@ -42,6 +64,7 @@ export interface DiscordClientEvents {
   /** The bot was added to a server, or a server became available. */
   guildAvailable(guildId: string): void;
   command(interaction: CommandInteraction): void;
+  modalSubmit(submission: ModalSubmission): void;
   /** A problem in the connection. The client reconnects by itself unless `fatal`. */
   connectionError(error: DiscordFailure): void;
 }
@@ -57,8 +80,10 @@ export interface DiscordClient {
   ): Promise<void>;
   /** Opens the gateway connection. Resolves once it is being opened. */
   connect(): Promise<void>;
-  /** Answers a command with a message only the person who used it sees. */
-  replyPrivately(interaction: CommandInteraction, content: string): Promise<void>;
+  /** Answers a command by opening a form only the person who used it sees. */
+  showForm(interaction: CommandInteraction, form: ModalDefinition): Promise<void>;
+  /** Answers a command or form with a message only the person who used it sees. */
+  replyPrivately(interaction: Interaction, content: string): Promise<void>;
   leaveGuild(guildId: string): Promise<void>;
   /** Closes the connection. Safe to call more than once. */
   destroy(): Promise<void>;
@@ -125,6 +150,33 @@ export function describeFailure(error: unknown): DiscordFailure {
   return { message: 'Unknown error', status: null, unauthorized: false, fatal: false };
 }
 
+function interactionBase(data: APIInteraction): Interaction {
+  return {
+    id: data.id,
+    token: data.token,
+    guildId: data.guild_id ?? null,
+    userId: data.member?.user.id ?? data.user?.id ?? null,
+  };
+}
+
+/** The text fields of a form, from rows or labels (Discord sends either). */
+function modalFields(data: APIModalSubmitInteraction): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const component of data.data.components) {
+    const inner =
+      'components' in component
+        ? component.components
+        : 'component' in component
+          ? [component.component]
+          : [];
+    for (const field of inner) {
+      if ('value' in field && typeof field.value === 'string')
+        fields[field.custom_id] = field.value;
+    }
+  }
+  return fields;
+}
+
 /** Creates the real client. Nothing connects until `connect` is called. */
 export function createDiscordClient(token: string, events: DiscordClientEvents): DiscordClient {
   const rest = new REST({
@@ -148,15 +200,30 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     events.guildAvailable(data.id);
   });
   client.on(GatewayDispatchEvents.InteractionCreate, ({ data }) => {
-    if (data.type !== InteractionType.ApplicationCommand) return;
-    const options = 'options' in data.data ? (data.data.options ?? []) : [];
-    events.command({
-      id: data.id,
-      token: data.token,
-      guildId: data.guild_id ?? null,
-      command: data.data.name,
-      subcommand: options[0]?.name ?? null,
-    });
+    if (data.type === InteractionType.ApplicationCommand) {
+      const options = 'options' in data.data ? (data.data.options ?? []) : [];
+      const [subcommand] = options;
+      const subOptions =
+        subcommand !== undefined && 'options' in subcommand ? (subcommand.options ?? []) : [];
+      events.command({
+        ...interactionBase(data),
+        command: data.data.name,
+        subcommand: subcommand?.name ?? null,
+        options: Object.fromEntries(
+          subOptions.flatMap((option) =>
+            'value' in option && typeof option.value === 'string'
+              ? [[option.name, option.value]]
+              : [],
+          ),
+        ),
+      });
+    } else if (data.type === InteractionType.ModalSubmit) {
+      events.modalSubmit({
+        ...interactionBase(data),
+        formId: data.data.custom_id,
+        fields: modalFields(data),
+      });
+    }
   });
 
   return {
@@ -172,6 +239,9 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     },
     async connect() {
       await gateway.connect();
+    },
+    async showForm(interaction, form) {
+      await client.api.interactions.createModal(interaction.id, interaction.token, form);
     },
     async replyPrivately(interaction, content) {
       await client.api.interactions.reply(interaction.id, interaction.token, {
