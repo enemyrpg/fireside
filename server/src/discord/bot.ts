@@ -45,6 +45,11 @@ export const FAILED_ANSWER = 'Something went wrong on the server. Try again late
 export const LINK_RULE: LimitRule = { free: 5, maxDelayMs: 15 * 60 * 1000 };
 /** Join links per Discord user and hour. */
 export const JOIN_LINKS_PER_HOUR = 3;
+/** Password reset links one Discord user may get in an hour. */
+export const RESET_LINKS_PER_HOUR = 3;
+/** API keys one Discord user may create in an hour. */
+export const API_KEYS_PER_HOUR = 3;
+const HOUR_MS = 60 * 60 * 1000;
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
@@ -147,7 +152,9 @@ export function startDiscordBot({
     publicUrl,
     maxUsers,
     linkLimiter: new HardLimiter(LINK_RULE, now ? { now } : {}),
-    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, 60 * 60 * 1000, now),
+    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, HOUR_MS, now),
+    resetLimiter: new WindowLimiter(RESET_LINKS_PER_HOUR, HOUR_MS, now),
+    keyLimiter: new WindowLimiter(API_KEYS_PER_HOUR, HOUR_MS, now),
     ...(now ? { now } : {}),
   };
 

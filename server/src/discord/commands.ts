@@ -1,5 +1,5 @@
 import { BRANDING } from '@fireside/shared';
-import { systemClock, type Clock } from '../auth/api-keys.js';
+import { MAX_KEY_NAME_LENGTH, systemClock, type Clock } from '../auth/api-keys.js';
 import type { HardLimiter } from '../auth/login-limiter.js';
 import type { Db } from '../db/index.js';
 import { inviteUrl } from '../users/invites.js';
@@ -15,6 +15,12 @@ import {
   type ModalDefinition,
   type ModalSubmission,
 } from './client.js';
+import {
+  apiKeyRefusal,
+  discordApiKey,
+  discordPasswordReset,
+  type ApiKeyRefusal,
+} from './account.js';
 import { createDiscordInvite } from './join.js';
 import {
   linkedUser,
@@ -35,6 +41,10 @@ export const COMMAND_NAME = BRANDING.shortName;
 export const LINK_FORM_ID = `${COMMAND_NAME}:link`;
 /** The ID of the code field in that form. */
 export const LINK_FORM_FIELD = 'code';
+/** The ID of the form `/fireside api-key` opens. */
+export const KEY_FORM_ID = `${COMMAND_NAME}:api-key`;
+/** The ID of the key name field in that form. */
+export const KEY_FORM_FIELD = 'name';
 
 export interface CommandContext {
   db: Db;
@@ -44,6 +54,10 @@ export interface CommandContext {
   linkLimiter: HardLimiter;
   /** Join links made, per Discord user. */
   joinLimiter: WindowLimiter;
+  /** Password reset links made, per Discord user. */
+  resetLimiter: WindowLimiter;
+  /** API keys made, per Discord user. */
+  keyLimiter: WindowLimiter;
   /** `MAX_USERS`, or `null`. */
   maxUsers: number | null;
   now?: Clock;
@@ -106,6 +120,25 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     description: `Get a link to make your own ${BRANDING.displayName} user`,
     answer(interaction, context) {
       return join(interaction, context);
+    },
+  },
+  {
+    name: 'reset-password',
+    description: `Get a link to choose a new password for your ${BRANDING.displayName} user`,
+    answer(interaction, context) {
+      return resetPassword(interaction, context);
+    },
+  },
+  {
+    name: 'api-key',
+    description: `Create an API key for the RuneLite plugin, if the admin allows it`,
+    answer(interaction, context) {
+      if (interaction.userId === null) return message(WHO);
+      const refusal = apiKeyRefusal(context.db, interaction.userId);
+      if (refusal) return message(apiKeyRefusalText(refusal));
+      const wait = waitText(context.keyLimiter, interaction.userId, 'keys');
+      if (wait !== null) return message(wait);
+      return { kind: 'form', form: keyForm((context.now ?? systemClock)()) };
     },
   },
   {
@@ -233,6 +266,124 @@ function join(interaction: CommandInteraction, context: CommandContext): Answer 
   }
 }
 
+const WHO = "Couldn't tell who you are. Try again.";
+const NOT_LINKED = `You're not linked. Use \`/${COMMAND_NAME} link\` to link your ${BRANDING.displayName} user first.`;
+const DISABLED = 'Your user is deactivated. Ask the admin.';
+
+/** "Try again in N minutes" once `limiter` is full for this Discord user, or `null`. */
+function waitText(limiter: WindowLimiter, userId: string, what: string): string | null {
+  const wait = limiter.waitSeconds(`discord:${userId}`);
+  if (wait <= 0) return null;
+  const minutes = Math.ceil(wait / 60);
+  return `You've asked for several ${what} in the last hour. Try again in ${String(minutes)} minute${minutes === 1 ? '' : 's'}.`;
+}
+
+const RESET_OFF = `Password reset links through Discord aren't turned on for this ${BRANDING.displayName} server.`;
+
+function resetPassword(interaction: CommandInteraction, context: CommandContext): Answer {
+  const { db, publicUrl } = context;
+  // A reset link needs login mode, and a public address for the link.
+  if (publicUrl === null || !anyPasswordSet(db)) return message(RESET_OFF);
+  const userId = interaction.userId;
+  if (userId === null) return message(WHO);
+  const wait = waitText(context.resetLimiter, userId, 'links');
+  if (wait !== null) return message(wait);
+  const result = discordPasswordReset(db, {
+    discordUserId: userId,
+    now: (context.now ?? systemClock)(),
+  });
+  switch (result.status) {
+    case 'created': {
+      context.resetLimiter.record(`discord:${userId}`);
+      const lines = [
+        `Here's a link to choose a new password for ${name(result.username)}. It's only for you: don't share it.`,
+        inviteUrl(publicUrl, 'password_reset', result.token),
+        `It works once, until ${discordTime(result.expiresAt, 'f')} (${discordTime(result.expiresAt, 'R')}).`,
+      ];
+      if (result.twoFactor) lines.push('You also need a code from your authenticator app.');
+      if (result.replaced) lines.push('The link you got before no longer works.');
+      return message(lines.join('\n'));
+    }
+    case 'not_linked':
+      return message(NOT_LINKED);
+    case 'disabled':
+      return message(DISABLED);
+    case 'admin_without_two_factor':
+      return message(
+        `Admins only get a reset link here with two-factor authentication on. Use the dashboard, or \`pnpm cli users set-password\` on the server.`,
+      );
+  }
+}
+
+function apiKeyRefusalText(refusal: ApiKeyRefusal): string {
+  switch (refusal.status) {
+    case 'off':
+      return `The admin hasn't turned on API keys through Discord. Create one in ${BRANDING.displayName}: Settings → API keys.`;
+    case 'not_linked':
+      return NOT_LINKED;
+    case 'disabled':
+      return DISABLED;
+    case 'not_allowed':
+      return "Your user isn't allowed to create API keys. Ask the admin.";
+  }
+}
+
+function keyForm(now: Date): ModalDefinition {
+  return {
+    custom_id: KEY_FORM_ID,
+    title: 'New API key',
+    components: [
+      {
+        type: ComponentType.TextDisplay,
+        content:
+          'The key is shown once, only to you. It passes through Discord, so revoke it if anyone else may have seen it.',
+      },
+      {
+        type: ComponentType.Label,
+        label: 'Name',
+        description: 'Which PC or setup it is for, e.g. Main PC',
+        component: {
+          type: ComponentType.TextInput,
+          custom_id: KEY_FORM_FIELD,
+          style: TextInputStyle.Short,
+          value: `Discord ${now.toISOString().slice(0, 10)}`,
+          max_length: MAX_KEY_NAME_LENGTH,
+          required: true,
+        },
+      },
+    ],
+  };
+}
+
+function apiKey(submission: ModalSubmission, context: CommandContext): Answer {
+  const userId = submission.userId;
+  if (userId === null) return message(WHO);
+  const wait = waitText(context.keyLimiter, userId, 'keys');
+  if (wait !== null) return message(wait);
+  const result = discordApiKey(context.db, {
+    discordUserId: userId,
+    name: submission.fields[KEY_FORM_FIELD] ?? '',
+    now: (context.now ?? systemClock)(),
+  });
+  switch (result.status) {
+    case 'created':
+      context.keyLimiter.record(`discord:${userId}`);
+      return message(
+        [
+          `Here's your API key "${result.name}". It's shown only this once: paste it into the ${BRANDING.displayName} plugin in RuneLite now.`,
+          `\`\`\`\n${result.key}\n\`\`\``,
+          `It passed through Discord. If anyone else may have seen it, revoke it in ${BRANDING.displayName}: Settings → API keys.`,
+        ].join('\n'),
+      );
+    case 'invalid_name':
+      return message(`${result.message}. Try \`/${COMMAND_NAME} api-key\` again.`);
+    case 'too_many_keys':
+      return message(result.message);
+    default:
+      return message(apiKeyRefusalText(result));
+  }
+}
+
 export const COMMAND_DEFINITIONS: CommandDefinitions = [
   {
     name: COMMAND_NAME,
@@ -272,7 +423,8 @@ export function answerCommand(
 
 /** The answer to a form, or `null` for a form the bot doesn't have. */
 export function answerForm(submission: ModalSubmission, context: CommandContext): Answer | null {
-  if (submission.formId !== LINK_FORM_ID) return null;
+  if (submission.formId !== LINK_FORM_ID && submission.formId !== KEY_FORM_ID) return null;
   rememberNames(submission, context);
+  if (submission.formId === KEY_FORM_ID) return apiKey(submission, context);
   return linkWithCode(submission, submission.fields[LINK_FORM_FIELD] ?? '', context);
 }

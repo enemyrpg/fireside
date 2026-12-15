@@ -1,0 +1,16 @@
+{
+  "invites": [
+    {
+      "id": "R3SETD5C",
+      "type": "password_reset",
+      "targetUser": { "id": 2, "username": "ola" },
+      "createdBy": { "id": 2, "username": "ola" },
+      "createdAt": "2026-12-15T12:00:00.000Z",
+      "expiresAt": "2026-12-15T13:00:00.000Z",
+      "status": "active",
+      "usedAt": null,
+      "revokedAt": null,
+      "via": "discord"
+    }
+  ]
+}

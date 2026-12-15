@@ -10,8 +10,16 @@ import type {
   Interaction,
   ModalDefinition,
 } from './client.js';
-import { COMMAND_DEFINITIONS, COMMAND_NAME, LINK_FORM_FIELD, LINK_FORM_ID } from './commands.js';
+import {
+  COMMAND_DEFINITIONS,
+  COMMAND_NAME,
+  KEY_FORM_FIELD,
+  KEY_FORM_ID,
+  LINK_FORM_FIELD,
+  LINK_FORM_ID,
+} from './commands.js';
 import { createLinkCode } from './links.js';
+import { updateDiscordSettings } from './settings.js';
 
 const GUILD = '123456789012345678';
 const OTHER_GUILD = '876543210987654321';
@@ -330,6 +338,31 @@ describe('startDiscordBot', () => {
     expect(client.replies.at(-1)?.content).toMatch(/^Linked to the user `admin`/);
     client.events.command(interaction());
     expect(client.replies.at(-1)?.content).toMatch(/You're linked to the user `admin`\.$/);
+  });
+
+  it('shows a new API key only in the answer, never in the log', async () => {
+    const { bot, client, db, lines } = setup();
+    await bot.started;
+    updateDiscordSettings(
+      db,
+      { apiKeyCommand: true },
+      { actorUserId: FIRST_USER_ID, now: new Date() },
+    );
+    const { code } = createLinkCode(db, FIRST_USER_ID);
+    client.events.command(interaction({ subcommand: 'link', options: { code } }));
+    client.events.command(interaction({ subcommand: 'api-key' }));
+    expect(client.forms.at(-1)?.custom_id).toBe(KEY_FORM_ID);
+    client.events.modalSubmit({
+      ...interaction(),
+      formId: KEY_FORM_ID,
+      fields: { [KEY_FORM_FIELD]: 'Secret laptop' },
+    });
+    const key = /\n```\n(\S+)\n```\n/.exec(client.replies.at(-1)?.content ?? '')?.[1];
+    expect(key).toBeDefined();
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(key);
+    expect(logged).not.toContain('Secret laptop');
+    expect(logged).not.toContain(code);
   });
 
   it('refuses forms from other servers', async () => {

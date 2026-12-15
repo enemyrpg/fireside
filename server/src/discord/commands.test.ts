@@ -1,17 +1,21 @@
 import { BRANDING } from '@fireside/shared';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { createApiKey, ownKey } from '../auth/api-keys.js';
 import { HardLimiter } from '../auth/login-limiter.js';
-import { invites, users } from '../db/schema.js';
+import { apiKeys, invites, users } from '../db/schema.js';
 import { testDatabase } from '../test-utils.js';
 import { createUser, FIRST_USER_ID } from '../users/users.js';
 import { SERVER_VERSION } from '../version.js';
-import { JOIN_LINKS_PER_HOUR, LINK_RULE } from './bot.js';
+import { API_KEYS_PER_HOUR, JOIN_LINKS_PER_HOUR, LINK_RULE, RESET_LINKS_PER_HOUR } from './bot.js';
 import type { CommandInteraction, ModalSubmission } from './client.js';
 import {
   answerCommand,
   answerForm,
   COMMAND_DEFINITIONS,
   COMMAND_NAME,
+  KEY_FORM_FIELD,
+  KEY_FORM_ID,
   LINK_FORM_FIELD,
   LINK_FORM_ID,
   linkCodeHint,
@@ -40,6 +44,8 @@ function setup(publicUrl: string | null = null) {
     publicUrl,
     linkLimiter: new HardLimiter(LINK_RULE, { now: clock }),
     joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, 60 * 60 * 1000, clock),
+    resetLimiter: new WindowLimiter(RESET_LINKS_PER_HOUR, 60 * 60 * 1000, clock),
+    keyLimiter: new WindowLimiter(API_KEYS_PER_HOUR, 60 * 60 * 1000, clock),
     maxUsers: null,
     now: clock,
   };
@@ -93,6 +99,8 @@ describe('command definitions', () => {
       'status',
       'link',
       'join',
+      'reset-password',
+      'api-key',
       'unlink',
     ]);
   });
@@ -307,5 +315,167 @@ describe('unknown commands and forms', () => {
     expect(answerCommand(command(null), context)).toBeNull();
     expect(answerCommand({ ...command('status'), command: 'other' }, context)).toBeNull();
     expect(answerForm({ ...form('x'), formId: 'other' }, context)).toBeNull();
+  });
+});
+
+describe('reset-password', () => {
+  const PUBLIC = 'https://dashboard.example.com';
+
+  /** Login mode, a public address, and ola (a member) linked to `DISCORD_USER`. */
+  function linked() {
+    const setUp = setup(PUBLIC);
+    const { db } = setUp;
+    db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    const ola = createUser(db, 'ola', { now: NOW });
+    answerForm(form(createLinkCode(db, ola, clock).code), setUp.context);
+    return { ...setUp, ola };
+  }
+  const resets = (db: ReturnType<typeof setup>['db']) =>
+    db
+      .select()
+      .from(invites)
+      .all()
+      .filter((row) => row.type === 'password_reset');
+
+  it('is off without a public address or in local mode, and needs a link', () => {
+    expect(text(answerCommand(command('reset-password'), setup(PUBLIC).context))).toMatch(
+      /^Password reset links through Discord aren't turned on/,
+    );
+    const { context, db } = setup(PUBLIC);
+    db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    expect(text(answerCommand(command('reset-password'), context))).toMatch(/^You're not linked\./);
+  });
+
+  it('gives a link for your own user, for an hour, made by you through Discord', () => {
+    const { context, db, ola } = linked();
+    const answer = text(answerCommand(command('reset-password'), context)) ?? '';
+    expect(answer).toMatch(/^Here's a link to choose a new password for `ola`\./);
+    expect(answer).toMatch(/\nhttps:\/\/dashboard\.example\.com\/reset-password#[\w-]{20,}\n/);
+    expect(answer).toContain(`<t:${String(NOW.getTime() / 1000 + 3600)}:f>`);
+    expect(answer).not.toContain('authenticator');
+    expect(resets(db)).toEqual([
+      expect.objectContaining({
+        targetUserId: ola,
+        createdBy: ola,
+        via: 'discord',
+        expiresAt: new Date(NOW.getTime() + 60 * 60 * 1000).toISOString(),
+      }),
+    ]);
+  });
+
+  it('replaces the earlier link, and stops after 3 links an hour', () => {
+    const { context, db } = linked();
+    answerCommand(command('reset-password'), context);
+    expect(text(answerCommand(command('reset-password'), context))).toMatch(
+      /The link you got before no longer works\.$/,
+    );
+    answerCommand(command('reset-password'), context);
+    expect(text(answerCommand(command('reset-password'), context))).toMatch(
+      /^You've asked for several links in the last hour\. Try again in 60 minutes\./,
+    );
+    expect(resets(db).filter((row) => row.revokedAt === null)).toHaveLength(1);
+  });
+
+  it('says a code is needed with two-factor on, and refuses an admin without it', () => {
+    const { context, db, ola } = linked();
+    db.update(users).set({ totpEnabledAt: NOW.toISOString() }).where(eq(users.id, ola)).run();
+    expect(text(answerCommand(command('reset-password'), context))).toContain(
+      'You also need a code from your authenticator app.',
+    );
+    db.update(users).set({ role: 'admin', totpEnabledAt: null }).where(eq(users.id, ola)).run();
+    expect(text(answerCommand(command('reset-password'), context))).toMatch(
+      /^Admins only get a reset link here with two-factor authentication on\./,
+    );
+  });
+
+  it('refuses a deactivated user', () => {
+    const { context, db, ola } = linked();
+    db.update(users).set({ disabledAt: NOW.toISOString() }).where(eq(users.id, ola)).run();
+    expect(text(answerCommand(command('reset-password'), context))).toBe(
+      'Your user is deactivated. Ask the admin.',
+    );
+    expect(resets(db)).toEqual([]);
+  });
+});
+
+describe('api-key', () => {
+  /** Login mode, ola linked to `DISCORD_USER`, and the command on. */
+  function allowed() {
+    const setUp = setup();
+    const { db } = setUp;
+    db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    const ola = createUser(db, 'ola', { now: NOW });
+    answerForm(form(createLinkCode(db, ola, clock).code), setUp.context);
+    updateDiscordSettings(db, { apiKeyCommand: true }, { actorUserId: 1, now: NOW });
+    return { ...setUp, ola };
+  }
+  const keyForm = (name: string): ModalSubmission => ({
+    ...form(''),
+    formId: KEY_FORM_ID,
+    fields: { [KEY_FORM_FIELD]: name },
+  });
+  const keysOf = (db: ReturnType<typeof setup>['db'], userId: number) =>
+    db.select().from(apiKeys).where(eq(apiKeys.userId, userId)).all();
+
+  it('is off until the admin turns it on', () => {
+    const { context, db } = allowed();
+    updateDiscordSettings(db, { apiKeyCommand: false }, { actorUserId: 1, now: NOW });
+    expect(text(answerCommand(command('api-key'), context))).toMatch(
+      /^The admin hasn't turned on API keys through Discord\./,
+    );
+    // A form opened before still checks.
+    expect(text(answerForm(keyForm('Main PC'), context))).toMatch(/^The admin hasn't turned on/);
+  });
+
+  it('asks for a name, then shows the key once, for your own user', () => {
+    const { context, db, ola } = allowed();
+    const opened = answerCommand(command('api-key'), context);
+    if (opened?.kind !== 'form') throw new Error('Expected a form');
+    expect(opened.form.custom_id).toBe(KEY_FORM_ID);
+    expect(JSON.stringify(opened.form)).toContain('"value":"Discord 2026-12-15"');
+
+    const answer = text(answerForm(keyForm('  Main PC '), context)) ?? '';
+    expect(answer).toMatch(/^Here's your API key "Main PC"\./);
+    const [key] = keysOf(db, ola);
+    expect(key).toMatchObject({ name: 'Main PC', createdByUserId: ola, revokedAt: null });
+    const shown = new RegExp(`\\n\`\`\`\\n(${BRANDING.apiKeyPrefix}\\w+)\\n\`\`\`\\n`).exec(
+      answer,
+    )?.[1];
+    expect(shown?.startsWith(key?.prefix ?? 'x')).toBe(true);
+  });
+
+  it('follows the key permission, the name rules and the key limit', () => {
+    const { context, db, ola } = allowed();
+    expect(text(answerForm(keyForm('   '), context))).toMatch(/^Give the key a name/);
+    expect(text(answerForm(keyForm('x'.repeat(101)), context))).toMatch(/^Name is too long/);
+    for (let index = 0; index < 10; index += 1) {
+      createApiKey(db, ownKey(ola), `Key ${String(index)}`, NOW);
+    }
+    expect(text(answerForm(keyForm('One more'), context))).toMatch(
+      /^You already have 10 active API keys\./,
+    );
+    db.update(users).set({ canCreateApiKeys: false }).where(eq(users.id, ola)).run();
+    expect(text(answerCommand(command('api-key'), context))).toBe(
+      "Your user isn't allowed to create API keys. Ask the admin.",
+    );
+  });
+
+  it('stops after 3 keys an hour, and refuses unlinked and deactivated users', () => {
+    const { context, db, ola } = allowed();
+    for (let index = 0; index < 3; index += 1) {
+      expect(text(answerForm(keyForm(`PC ${String(index)}`), context))).toMatch(/^Here's your/);
+    }
+    expect(text(answerCommand(command('api-key'), context))).toMatch(
+      /^You've asked for several keys in the last hour\./,
+    );
+    expect(text(answerForm(keyForm('PC 4'), context))).toMatch(/^You've asked for several keys/);
+    expect(keysOf(db, ola)).toHaveLength(3);
+
+    const other = { ...command('api-key'), userId: OTHER_DISCORD_USER };
+    expect(text(answerCommand(other, context))).toMatch(/^You're not linked\./);
+    db.update(users).set({ disabledAt: NOW.toISOString() }).where(eq(users.id, ola)).run();
+    expect(text(answerCommand(command('api-key'), context))).toBe(
+      'Your user is deactivated. Ask the admin.',
+    );
   });
 });

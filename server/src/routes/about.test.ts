@@ -115,6 +115,7 @@ describe('default instance text', () => {
     expect(discord).toContain(
       'removed when you unlink your Discord account or your user is deleted',
     );
+    expect(discord).toContain('password reset links you ask the bot for, and API keys');
   });
 });
 

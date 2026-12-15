@@ -100,15 +100,17 @@ Discord bot settings (since 1.45.0), admin only
 `lastError` and `lastErrorAt` (the bot's last problem, or `null`),
 `joinAvailable` (login mode and `PUBLIC_URL` are set) and `settings`:
 `joinMode` (`roles` or `everyone`), `joinRoleIds` (Discord role IDs, at most
-25), `joinDays` (1–7) and `joinCanCreateApiKeys`. `PATCH /admin/discord`
+25), `joinDays` (1–7), `joinCanCreateApiKeys` and `apiKeyCommand` (is
+`/fireside api-key` on). `PATCH /admin/discord`
 takes any of the settings, answers with the same body as `GET`, and is `400`
 when none is given. The settings can be changed while the bot is off.
 `GET /admin/discord/roles` lists the Discord server's `serverName` and
 `roles` (`id`, `name`, highest first, without `@everyone` and roles managed
 by an integration). It is `409` while the bot isn't connected or Discord
-doesn't answer. Invites in `GET /invites` have `via` (`dashboard`, or
-`discord` for those made with `/fireside join`, which have no `createdBy`
-and no label).
+doesn't answer. Invites and reset links in `GET /invites` have `via`
+(`dashboard`, or `discord` for invites made with `/fireside join`, which have
+no `createdBy` and no label, and reset links made with
+`/fireside reset-password`, whose `createdBy` is the user themself).
 
 Sessions without heartbeats (since 1.44.0): a new event `session.summary`
 (`startedAt`, `endedAt`, `activeSeconds`, `afkSeconds`, `recovered`) is sent

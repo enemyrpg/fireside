@@ -91,7 +91,8 @@ function discordParagraph(config: Config): string[] {
     'Discord: this server has its own Discord bot. ' +
       'If you link your Discord account to your user, or join through Discord, the server stores your Discord user ID, your Discord username and your name in the Discord server, and updates the names each time you use the bot. ' +
       'The admin can see the names. They are removed when you unlink your Discord account or your user is deleted. ' +
-      "The bot's answers are only visible to you, but Discord stores them.",
+      "The bot's answers are only visible to you, but Discord stores them. " +
+      'That includes password reset links you ask the bot for, and API keys if the admin lets the bot make them.',
   ];
 }
 

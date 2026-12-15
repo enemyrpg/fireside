@@ -150,12 +150,19 @@ describe('Discord link routes', () => {
       lastErrorAt: null,
       // Local mode: no invites.
       joinAvailable: false,
-      settings: { joinMode: 'roles', joinRoleIds: [], joinDays: 1, joinCanCreateApiKeys: true },
+      settings: {
+        joinMode: 'roles',
+        joinRoleIds: [],
+        joinDays: 1,
+        joinCanCreateApiKeys: true,
+        apiKeyCommand: false,
+      },
     });
     const changed = await send('PATCH', '', '/api/v1/admin/discord', {
       joinMode: 'everyone',
       joinRoleIds: [ROLE, ROLE],
       joinDays: 7,
+      apiKeyCommand: true,
     });
     expect(changed.statusCode, changed.body).toBe(200);
     expect(adminDiscordResponseSchema.parse(changed.json()).settings).toEqual({
@@ -163,6 +170,7 @@ describe('Discord link routes', () => {
       joinRoleIds: [ROLE],
       joinDays: 7,
       joinCanCreateApiKeys: true,
+      apiKeyCommand: true,
     });
     expect(
       db
@@ -174,6 +182,7 @@ describe('Discord link routes', () => {
       { action: 'settings.update', target: 'setting:discord_join_mode' },
       { action: 'settings.update', target: 'setting:discord_join_role_ids' },
       { action: 'settings.update', target: 'setting:discord_join_days' },
+      { action: 'settings.update', target: 'setting:discord_api_key_command' },
     ]);
     expect((await send('PATCH', '', '/api/v1/admin/discord', {})).statusCode).toBe(400);
     expect((await send('PATCH', '', '/api/v1/admin/discord', { joinDays: 8 })).statusCode).toBe(
