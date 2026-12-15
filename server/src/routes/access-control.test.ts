@@ -99,6 +99,14 @@ const CASES: Record<string, Case> = {
   'GET /api/v1/admin/discord': { kind: 'admin' },
   'PATCH /api/v1/admin/discord': { kind: 'admin', body: { joinMode: 'everyone' } },
   'GET /api/v1/admin/discord/roles': { kind: 'admin', okStatus: 409 },
+  'GET /api/v1/admin/discord/channels': { kind: 'admin', okStatus: 409 },
+  'POST /api/v1/admin/discord/routes': {
+    kind: 'admin',
+    body: { channelId: '10000000000000010', type: 'valuable_drop', minValue: 1 },
+  },
+  'PATCH /api/v1/admin/discord/routes/:routeId': { kind: 'admin', body: { enabled: false } },
+  'DELETE /api/v1/admin/discord/routes/:routeId': { kind: 'admin' },
+  'POST /api/v1/admin/discord/routes/:routeId/test': { kind: 'admin' },
   'PATCH /api/v1/admin/settings': {
     kind: 'admin',
     body: { defaultInviteCanCreateApiKeys: false },
@@ -115,6 +123,8 @@ const CASES: Record<string, Case> = {
     why: 'makes a link code for the caller only',
   },
   'DELETE /api/v1/auth/discord/link': { kind: 'self', why: 'removes only the caller’s link' },
+  'GET /api/v1/auth/discord/posts': { kind: 'self', why: 'lists only the caller’s accounts' },
+  'PUT /api/v1/auth/discord/posts/:accountId': { kind: 'owned', body: { enabled: true } },
   'POST /api/v1/auth/totp/setup': { kind: 'self', why: 'sets up 2FA for the caller' },
   'POST /api/v1/auth/totp/enable': { kind: 'self', why: 'turns on the caller’s 2FA' },
   'POST /api/v1/auth/totp/disable': { kind: 'self', why: 'turns off the caller’s 2FA' },

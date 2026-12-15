@@ -239,6 +239,13 @@
       "when": 1797346101861,
       "tag": "0033_discord_join",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797351295201,
+      "tag": "0034_discord_posts",
+      "breakpoints": true
     }
   ]
 }

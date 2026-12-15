@@ -21,6 +21,7 @@ import {
 import { ApiError, notFoundHandler } from '../errors.js';
 import { logSecurityEvent } from '../auth/security-log.js';
 import { findMissingIcons, findMissingNamedIcons, storeIcons } from '../icons/store.js';
+import { queueDiscordPosts } from '../discord/posts/queue.js';
 import { storeEvents } from '../ingest/store.js';
 import { validateBatch } from '../ingest/validate.js';
 import { PROJECTIONS, projectEvents, type Projection } from '../projections/index.js';
@@ -42,6 +43,8 @@ export interface IngestRoutesOptions extends IngestAuthOptions {
   rateLimit?: { max: number; timeWindowMs: number };
   /** Overrides `PROJECTIONS`. Used by tests. */
   projections?: readonly Projection[];
+  /** `DISCORD_ENABLED`: new drops go to the Discord outbox (docs/discord.md). */
+  discordPosts?: boolean;
 }
 
 /** The key set by the auth hook. Missing means the hook didn't run, which is a bug. */
@@ -94,6 +97,7 @@ export const ingestRoutes: FastifyPluginCallback<IngestRoutesOptions> = (app, op
   void app.register(ingestEndpoints, {
     now: options.now ?? systemClock,
     projections: options.projections ?? PROJECTIONS,
+    discordPosts: options.discordPosts ?? false,
   });
   done();
 };
@@ -101,11 +105,12 @@ export const ingestRoutes: FastifyPluginCallback<IngestRoutesOptions> = (app, op
 interface IngestEndpointsOptions {
   now: Clock;
   projections: readonly Projection[];
+  discordPosts: boolean;
 }
 
 const ingestEndpoints: FastifyPluginCallback<IngestEndpointsOptions> = (
   app,
-  { now, projections },
+  { now, projections, discordPosts },
   done,
 ) => {
   // Runs after the scope's auth hook. Unknown paths count against the same
@@ -129,6 +134,7 @@ const ingestEndpoints: FastifyPluginCallback<IngestEndpointsOptions> = (
       userId: apiKey.userId,
       apiKeyId: apiKey.id,
       receivedAt: now().toISOString(),
+      ...(discordPosts ? { onStored: queueDiscordPosts } : {}),
     });
     const { accepted, duplicates, foreignDuplicates, storedIds } = stored;
     const rejected = [...validated.rejected, ...stored.rejected].sort((a, b) => a.index - b.index);

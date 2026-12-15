@@ -30,6 +30,7 @@ is. [architecture.md](../architecture.md) describes how it works.
 | [0022](0022-batched-sending-without-heartbeats.md)           | Batched sending without heartbeats              | 2026-12-11 |
 | [0023](0023-discord-bot-through-one-gateway-module.md)       | Discord bot through one gateway module          | 2026-12-15 |
 | [0024](0024-one-contract-release-per-fireside-release.md)    | One contract release per Fireside release       | 2026-12-15 |
+| [0025](0025-discord-posts-only-with-consent.md)              | Discord posts only with consent per account     | 2026-12-15 |
 
 ## Adding a decision
 

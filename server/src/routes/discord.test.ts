@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import {
   adminDiscordResponseSchema,
+  discordPostsResponseSchema,
   discordLinkCodeResponseSchema,
   discordLinkStatusResponseSchema,
   errorResponseSchema,
@@ -9,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import type { Database } from '../db/index.js';
-import { auditLog, discordLinks } from '../db/schema.js';
+import { accountIds, auditLog, discordLinks } from '../db/schema.js';
 import { useLinkCode } from '../discord/links.js';
 import { testConfig, testDatabase } from '../test-utils.js';
 import { FIRST_USER_ID } from '../users/users.js';
@@ -50,7 +51,7 @@ function start(enabled: boolean) {
   });
   const server = app;
   const send = (
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
     base = '/api/v1/auth/discord',
     payload?: object,
@@ -156,13 +157,19 @@ describe('Discord link routes', () => {
         joinDays: 1,
         joinCanCreateApiKeys: true,
         apiKeyCommand: false,
+        postNames: 'osrs',
+        skipOldDrops: true,
       },
+      routes: [],
+      outbox: { waiting: 0, lastError: null, lastErrorAt: null },
     });
     const changed = await send('PATCH', '', '/api/v1/admin/discord', {
       joinMode: 'everyone',
       joinRoleIds: [ROLE, ROLE],
       joinDays: 7,
       apiKeyCommand: true,
+      postNames: 'both',
+      skipOldDrops: false,
     });
     expect(changed.statusCode, changed.body).toBe(200);
     expect(adminDiscordResponseSchema.parse(changed.json()).settings).toEqual({
@@ -171,6 +178,8 @@ describe('Discord link routes', () => {
       joinDays: 7,
       joinCanCreateApiKeys: true,
       apiKeyCommand: true,
+      postNames: 'both',
+      skipOldDrops: false,
     });
     expect(
       db
@@ -183,10 +192,45 @@ describe('Discord link routes', () => {
       { action: 'settings.update', target: 'setting:discord_join_role_ids' },
       { action: 'settings.update', target: 'setting:discord_join_days' },
       { action: 'settings.update', target: 'setting:discord_api_key_command' },
+      { action: 'settings.update', target: 'setting:discord_post_names' },
+      { action: 'settings.update', target: 'setting:discord_skip_old_drops' },
     ]);
     expect((await send('PATCH', '', '/api/v1/admin/discord', {})).statusCode).toBe(400);
     expect((await send('PATCH', '', '/api/v1/admin/discord', { joinDays: 8 })).statusCode).toBe(
       400,
     );
+  });
+
+  it('let a user turn posts on and off for their own accounts only', async () => {
+    const { db, send } = start(true);
+    const own = db
+      .insert(accountIds)
+      .values({ userId: FIRST_USER_ID, accountHash: 'own' })
+      .returning({ id: accountIds.id })
+      .get().id;
+    const posts = async () =>
+      discordPostsResponseSchema.parse((await send('GET', '/posts')).json());
+    expect(await posts()).toEqual({
+      available: false,
+      accounts: [{ accountId: own, name: null, enabled: false }],
+    });
+    const on = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {
+      enabled: true,
+    });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(discordPostsResponseSchema.parse(on.json()).accounts[0]?.enabled).toBe(true);
+    expect(
+      (await send('PUT', '/posts/999', '/api/v1/auth/discord', { enabled: true })).statusCode,
+    ).toBe(404);
+    expect(
+      (await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {})).statusCode,
+    ).toBe(400);
+    expect(
+      db
+        .select({ action: auditLog.action, target: auditLog.target })
+        .from(auditLog)
+        .all()
+        .filter(({ action }) => action === 'discord.posts.update'),
+    ).toEqual([{ action: 'discord.posts.update', target: `account:${String(own)}` }]);
   });
 });

@@ -16,7 +16,10 @@ import { setClogSource } from '../clog/sync.js';
 import { openDatabase, type Database } from '../db/index.js';
 import {
   apiKeys,
+  discordAccountPosts,
   discordLinks,
+  discordOutbox,
+  discordRoutes,
   externalSnapshots,
   invites,
   raidDropChoices,
@@ -60,6 +63,8 @@ const SHARED_TABLES = [
   'price_day_hours',
   'external_sources',
   'server_settings',
+  // Where the Discord bot posts: the admin's choice for the instance.
+  'discord_routes',
   // The rules version of each projection: one row per projection, for the instance.
   'projection_versions',
 ];
@@ -261,6 +266,38 @@ async function setUpUser(database: Database, userId: number): Promise<void> {
       userId,
       discordUserId: String(900_000_000_000_000_000n + BigInt(userId)),
       linkedAt: NOW.toISOString(),
+    })
+    .run();
+  // Discord posts allowed for the first account, and one waiting post.
+  const route =
+    database.db.select({ id: discordRoutes.id }).from(discordRoutes).get()?.id ??
+    database.db
+      .insert(discordRoutes)
+      .values({
+        channelId: '10000000000000001',
+        channelName: 'drops',
+        type: 'valuable_drop',
+        minValue: 1,
+        enabled: true,
+        createdAt: NOW.toISOString(),
+      })
+      .returning({ id: discordRoutes.id })
+      .get().id;
+  database.db
+    .insert(discordAccountPosts)
+    .values({ accountId: first, userId, enabled: true, updatedAt: NOW.toISOString() })
+    .run();
+  database.db
+    .insert(discordOutbox)
+    .values({
+      userId,
+      accountId: first,
+      eventId: event,
+      routeId: route,
+      payload: '{}',
+      status: 'pending',
+      nextAttemptAt: NOW.toISOString(),
+      createdAt: NOW.toISOString(),
     })
     .run();
   audit(database.db, {

@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-imports -- the one place the server may reach Discord (docs/decisions/0023-discord-bot-through-one-gateway-module.md) */
 import {
   ButtonStyle,
+  ChannelType,
   Client,
   ComponentType as CoreComponentType,
   GatewayDispatchEvents,
@@ -124,10 +125,38 @@ export interface DiscordClient {
   /** Answers a button press by deleting the message the button is on. */
   deletePressedMessage(applicationId: string, press: ButtonPress): Promise<void>;
   leaveGuild(guildId: string): Promise<void>;
+  /** The server's text and announcement channels, in Discord's order. */
+  fetchTextChannels(guildId: string): Promise<DiscordChannel[]>;
+  /** Posts a message in a channel. Never pings anyone. */
+  postMessage(channelId: string, post: ChannelPost): Promise<void>;
   /** The server's name and roles, as Discord has them now. */
   fetchServer(guildId: string): Promise<DiscordServer>;
   /** Closes the connection. Safe to call more than once. */
   destroy(): Promise<void>;
+}
+
+/** A channel the bot can be told to post in. */
+export interface DiscordChannel {
+  id: string;
+  name: string;
+}
+
+/** A post in a channel: one embed, and maybe one image it shows. */
+export interface ChannelPost {
+  embed: PostEmbed;
+  /** A PNG the embed shows as its thumbnail (`attachment://<name>`). */
+  image?: { name: string; png: Buffer };
+}
+
+/** The parts of a Discord embed the bot uses. */
+export interface PostEmbed {
+  title?: string;
+  description: string;
+  /** 0xRRGGBB. */
+  color: number;
+  /** ISO 8601: Discord shows it in each reader's own time. */
+  timestamp?: string;
+  footer?: string;
 }
 
 /** A Discord server, for the admin's settings. */
@@ -351,6 +380,40 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     },
     async leaveGuild(guildId) {
       await client.api.users.leaveGuild(guildId);
+    },
+    async fetchTextChannels(guildId) {
+      const channels = await client.api.guilds.getChannels(guildId);
+      return channels
+        .filter(
+          (channel) =>
+            channel.type === ChannelType.GuildText ||
+            channel.type === ChannelType.GuildAnnouncement,
+        )
+        .map((channel) => ({
+          channel,
+          position:
+            'position' in channel && typeof channel.position === 'number' ? channel.position : 0,
+        }))
+        .sort((a, b) => a.position - b.position)
+        .map(({ channel }) => channel)
+        .map((channel) => ({ id: channel.id, name: channel.name }));
+    },
+    async postMessage(channelId, { embed, image }) {
+      await client.api.channels.createMessage(channelId, {
+        embeds: [
+          {
+            ...(embed.title !== undefined ? { title: embed.title } : {}),
+            description: embed.description,
+            color: embed.color,
+            ...(embed.timestamp !== undefined ? { timestamp: embed.timestamp } : {}),
+            ...(embed.footer !== undefined ? { footer: { text: embed.footer } } : {}),
+            ...(image ? { thumbnail: { url: `attachment://${image.name}` } } : {}),
+          },
+        ],
+        // A mention shows the name but never pings anyone.
+        allowed_mentions: { parse: [] },
+        ...(image ? { files: [{ name: image.name, data: image.png }] } : {}),
+      });
     },
     async fetchServer(guildId) {
       const guild = await client.api.guilds.get(guildId);

@@ -311,8 +311,19 @@ answers are only visible to the person who asked.
   `/fireside api-key` are stored like the ones from the dashboard (only a
   hash), marked as made through Discord. The link or key itself passes
   through Discord in the answer.
-- **The log** has no Discord user IDs, names, link codes, tokens or command
-  content.
+- **Posts.** A user's choice, per OSRS account, to let the bot post about
+  it (off until they turn it on), and the posts waiting to be sent, are
+  stored. A waiting post holds what it shows: the items, their GE prices,
+  where the drop came from, the kill count and when it happened. Sent,
+  failed and cancelled posts are deleted after 30 days. Discord keeps the
+  posts it got: everyone in the channel sees the account's name (or the
+  Discord user, as the admin chose), the drop and the item icon. Posts
+  already in Discord stay there when posts are turned off or the user is
+  deleted. See [discord.md](discord.md#posts).
+- **Settings → Discord** also stores the routes: channel IDs and names, and
+  the minimum values.
+- **The log** has no Discord user IDs, names, link codes, tokens, command
+  content, channels or post content.
 
 `/fireside unlink` in Discord, **Unlink Discord account** in Settings →
 Profile, or deleting the user removes the link and the names.
@@ -327,6 +338,9 @@ Profile, or deleting the user removes the link and the names.
 - **Raid split nicknames and notes** can be changed or cleared in the raid
   split tracker, and drops you added by hand can be deleted there.
 - **Discord link:** unlink in Discord or in **Settings → Profile → Discord**.
+- **Discord posts:** turn them off per account in **Settings → Profile →
+  Discord**; waiting posts are dropped. Posts already in Discord are deleted
+  in Discord.
 - **RuneProfile:** turning it off for an account stops the lookups and keeps
   what was already fetched; deleting the user removes it.
 - **Backups:** deleted data stays in older backups until they age out (6

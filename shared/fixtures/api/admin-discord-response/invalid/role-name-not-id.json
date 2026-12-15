@@ -9,6 +9,14 @@
     "joinRoleIds": ["Members"],
     "joinDays": 1,
     "joinCanCreateApiKeys": true,
-    "apiKeyCommand": false
+    "apiKeyCommand": false,
+    "postNames": "osrs",
+    "skipOldDrops": true
+  },
+  "routes": [],
+  "outbox": {
+    "waiting": 0,
+    "lastError": null,
+    "lastErrorAt": null
   }
 }

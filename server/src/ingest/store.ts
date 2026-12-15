@@ -1,6 +1,7 @@
 import type { IngestResponse } from '@fireside/shared';
 import { eq } from 'drizzle-orm';
-import type { Db } from '../db/index.js';
+import type { Event } from '@fireside/shared';
+import type { Db, Queryable } from '../db/index.js';
 import { events } from '../db/schema.js';
 import type { ValidEvent } from './validate.js';
 
@@ -15,6 +16,21 @@ export interface StoreContext {
   userId: number;
   apiKeyId: number;
   /** ISO 8601 UTC, the same for every event in the batch. */
+  receivedAt: string;
+  /**
+   * Called for each newly stored event (never a duplicate), in the same
+   * transaction. Only live ingest comes here, never a rebuild: the Discord
+   * outbox is filled this way (docs/discord.md).
+   */
+  onStored?: (tx: Queryable, stored: StoredEvent) => void;
+}
+
+/** A newly stored event, as `onStored` gets it. */
+export interface StoredEvent {
+  userId: number;
+  event: Event;
+  /** Lower case, as stored. */
+  eventId: string;
   receivedAt: string;
 }
 
@@ -57,7 +73,7 @@ export interface StoreResult {
 export function storeEvents(
   db: Db,
   validEvents: readonly ValidEvent[],
-  { userId, apiKeyId, receivedAt }: StoreContext,
+  { userId, apiKeyId, receivedAt, onStored }: StoreContext,
 ): StoreResult {
   const accepted: string[] = [];
   const duplicates: string[] = [];
@@ -113,6 +129,7 @@ export function storeEvents(
         if (changes === 1) {
           accepted.push(event.eventId);
           storedIds.push(eventId);
+          onStored?.(tx, { userId, event, eventId, receivedAt });
         } else {
           duplicates.push(event.eventId);
         }

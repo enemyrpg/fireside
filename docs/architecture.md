@@ -573,9 +573,31 @@ module, because it keeps a connection open instead of making requests.
   it; otherwise a timer in `bot.ts` deletes it after 5 minutes (timers live
   in memory and are lost on restart; Discord drops a private answer on reload
   anyway).
+- **Posts** ([ADR 0025](decisions/0025-discord-posts-only-with-consent.md)):
+  the admin's routes (`discord_routes`: channel, type, minimum value) and
+  each user's choice per account (`discord_account_posts`, off without a
+  row). `storeEvents` takes an `onStored` hook that the ingest route sets
+  only with `DISCORD_ENABLED`: for each newly stored `loot` event it adds a
+  row to `discord_outbox` per enabled route with an item worth the minimum,
+  in the same transaction (`server/src/discord/posts/queue.ts`). The
+  projections never come here, so `rebuild`, `reprocess`, startup and
+  recomputes post nothing, and the unique (event, route) key keeps a drop
+  from being posted twice. With `skipOldDrops` (default on) drops over 6
+  hours old on arrival are skipped. While connected, the bot runs the sender
+  every 5 seconds (`server/src/discord/posts/sender.ts`): oldest first, it
+  checks consent and the route again (cancelled otherwise), expires posts
+  over 6 hours old, waits up to 2 minutes for a missing item icon from
+  `item_icons`, builds the embed (`posts/message.ts`) with the account's
+  current name, and posts it through `client.ts` with the icon attached.
+  Network errors and 5xx are retried after 30 s, 2, 10 and 30 minutes; 4xx
+  fails at once. Finished rows are deleted after 30 days. All three tables
+  are state, not derived; deleting a user removes their rows. Audit actions:
+  `discord.route.create`, `discord.route.update`, `discord.route.delete`
+  (the admin), `discord.posts.update` (the user, target `account:<id>`).
 - **Logs** start with "Discord" and hold only a status or error code, never
   the token, an interaction token, command options, link codes, invite or
-  reset links, API keys or their names, Discord user IDs or names.
+  reset links, API keys or their names, Discord user IDs or names, channels
+  or post content.
 
 ## Local mode, login mode and remote access
 

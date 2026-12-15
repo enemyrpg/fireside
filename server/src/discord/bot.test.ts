@@ -6,6 +6,8 @@ import { testDatabase } from '../test-utils.js';
 import { FIRST_USER_ID } from '../users/users.js';
 import type {
   ButtonPress,
+  ChannelPost,
+  DiscordChannel,
   CommandInteraction,
   DiscordClient,
   DiscordClientEvents,
@@ -81,6 +83,19 @@ class FakeClient implements DiscordClient {
     const failure = this.deleteFailures.shift();
     if (failure !== undefined) return Promise.reject(failure);
     this.deleted.push(`${applicationId} ${interactionToken}`);
+    return Promise.resolve();
+  }
+  posts: { channelId: string; post: ChannelPost }[] = [];
+  postFailures: Error[] = [];
+  channels: DiscordChannel[] = [{ id: '10000000000000010', name: 'drops' }];
+  fetchTextChannels(guildId: string) {
+    this.calls.push(`fetchTextChannels ${guildId}`);
+    return Promise.resolve(this.channels);
+  }
+  postMessage(channelId: string, post: ChannelPost) {
+    const failure = this.postFailures.shift();
+    if (failure !== undefined) return Promise.reject(failure);
+    this.posts.push({ channelId, post });
     return Promise.resolve();
   }
   deletePressedMessage(_applicationId: string, press: ButtonPress) {

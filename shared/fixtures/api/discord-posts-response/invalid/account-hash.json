@@ -1,0 +1,10 @@
+{
+  "available": true,
+  "accounts": [
+    {
+      "accountId": "1234567890",
+      "name": "Zezima",
+      "enabled": true
+    }
+  ]
+}
