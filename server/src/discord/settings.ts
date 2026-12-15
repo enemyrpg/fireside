@@ -27,6 +27,8 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   skipOldDrops: true,
   // With one or two players a total says too much about each of them.
   weeklyMinPlayers: DISCORD_WEEKLY_MIN_PLAYERS,
+  // Skill, boss and coin icons as emojis: the admin's own icons on their own bot.
+  emojis: true,
 };
 
 type Key = keyof DiscordSettings;
@@ -40,6 +42,7 @@ const STORAGE_KEYS: Record<Key, string> = {
   postNames: 'discord_post_names',
   skipOldDrops: 'discord_skip_old_drops',
   weeklyMinPlayers: 'discord_weekly_min_players',
+  emojis: 'discord_emojis',
 };
 
 const KEYS = Object.keys(STORAGE_KEYS) as Key[];
@@ -78,6 +81,7 @@ export function getDiscordSettings(db: Queryable): DiscordSettings {
     postNames: parse('postNames', stored.get(STORAGE_KEYS.postNames)),
     skipOldDrops: parse('skipOldDrops', stored.get(STORAGE_KEYS.skipOldDrops)),
     weeklyMinPlayers: parse('weeklyMinPlayers', stored.get(STORAGE_KEYS.weeklyMinPlayers)),
+    emojis: parse('emojis', stored.get(STORAGE_KEYS.emojis)),
   };
 }
 

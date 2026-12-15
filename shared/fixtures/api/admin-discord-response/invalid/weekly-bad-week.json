@@ -12,7 +12,8 @@
     "apiKeyCommand": false,
     "postNames": "osrs",
     "skipOldDrops": true,
-    "weeklyMinPlayers": 3
+    "weeklyMinPlayers": 3,
+    "emojis": true
   },
   "routes": [],
   "outbox": {
@@ -25,5 +26,6 @@
     "status": "skipped",
     "players": 2,
     "minPlayers": 3
-  }
+  },
+  "emojiCount": 0
 }

@@ -12,6 +12,7 @@ import { getBossIcon, getIcon, getSkillIcon } from '../../icons/store.js';
 import type { JobLogger } from '../../jobs/session-timeout.js';
 import { describeFailure, type DiscordClient } from '../client.js';
 import { getDiscordSettings } from '../settings.js';
+import type { EmojiMaker } from './emojis.js';
 import { buildPost, sortedLevels, type PostImages } from './message.js';
 import { OLD_DROP_MS, type PostPayload } from './queue.js';
 import { weeklyDeadline } from './weekly.js';
@@ -89,6 +90,7 @@ export function createPostSender({
   log,
   now,
   timeZone,
+  emojis,
 }: {
   db: Db;
   client: Pick<DiscordClient, 'postMessage'>;
@@ -96,6 +98,8 @@ export function createPostSender({
   now: Clock;
   /** `TZ`: when a weekly summary is too late to send. */
   timeZone: string;
+  /** Icons as emojis; without it, posts have none. */
+  emojis?: Pick<EmojiMaker, 'forPost'>;
 }): PostSender {
   let running = false;
 
@@ -187,7 +191,7 @@ export function createPostSender({
         payload,
         { osrsName: row.osrsName, discordUserId: row.discordUserId },
         settings.postNames,
-        images,
+        { ...images, emojis: emojis ? await emojis.forPost(payload) : new Map() },
       );
       try {
         await client.postMessage(row.channelId, post);

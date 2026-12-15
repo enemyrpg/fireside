@@ -260,6 +260,28 @@ export const discordOutbox = sqliteTable(
 );
 
 /**
+ * Emojis the bot made on its own Discord application from skill and boss
+ * icons (docs/discord.md, docs/decisions/0026-icons-as-discord-emojis.md).
+ * One per icon image: an updated icon gets a new emoji. Not derived from
+ * events, and `rebuild` never touches it. Rows of another application (a new
+ * bot token) are forgotten, since that bot can't use or delete them.
+ */
+export const discordEmojis = sqliteTable(
+  'discord_emojis',
+  {
+    applicationId: text('application_id').notNull(),
+    /** SHA-256 (hex) of the icon as stored in `named_icons`. */
+    sha256: text('sha256').notNull(),
+    /** The emoji's ID at Discord. */
+    emojiId: text('emoji_id').notNull(),
+    /** Its name at Discord: `fireside_vorkath_1a2b`. */
+    name: text('name').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.applicationId, table.sha256] })],
+);
+
+/**
  * What users and admins did. Never holds
  * secrets: no passwords, tokens, keys or invite links.
  */

@@ -328,6 +328,11 @@ answers are only visible to the person who asked.
   [discord.md](discord.md#posts).
 - **Settings → Discord** also stores the routes: channel IDs and names, and
   what each route posts, and the minimum values of drop routes.
+- **Emojis.** With **Show skill, boss and coin icons as emojis** on (the
+  default), the bot uploads those icons as emojis to its own Discord
+  application, and the server stores each emoji's ID and name with the
+  icon's hash. Discord keeps the icons until the emojis are deleted: turning
+  the switch off deletes them. No data about a player.
 - **The log** has no Discord user IDs, names, link codes, tokens, command
   content, channels or post content.
 

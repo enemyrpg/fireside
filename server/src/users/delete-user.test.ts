@@ -65,6 +65,8 @@ const SHARED_TABLES = [
   'server_settings',
   // Where the Discord bot posts: the admin's choice for the instance.
   'discord_routes',
+  // Emojis the bot made from icons, for the instance.
+  'discord_emojis',
   // The rules version of each projection: one row per projection, for the instance.
   'projection_versions',
 ];

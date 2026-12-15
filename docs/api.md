@@ -115,7 +115,8 @@ Discord bot settings (since 1.45.0), admin only
 `/fireside api-key` on), `postNames` (`osrs`, `discord` or `both`: the name
 in posts), `skipOldDrops` (skip events over 6 hours old on arrival) and
 `weeklyMinPlayers` (2–100, default 3: players the shared weekly summary
-needs). It
+needs) and `emojis` (show skill, boss and coin icons as emojis, default
+`true`). It
 also has `routes` (`id`, `channelId`, `channelName`, `type`, `minValue` in
 coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
 `valuable_drop`, `raid_purple`, `pet`, `level_up`, `kc_milestone`,
@@ -124,7 +125,8 @@ coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
 `lastError`/`lastErrorAt` of the last post that failed, or `null`) and
 `weekly`: the last shared weekly summary (`week`, `status` `waiting`,
 `sent`, `failed`, `expired` or `skipped`, `players` and `minPlayers`), or
-`null` before the first. `PATCH /admin/discord`
+`null` before the first, and `emojiCount` (emojis the bot has made, at most
+2,000). `PATCH /admin/discord`
 takes any of the settings, answers with the same body as `GET`, and is `400`
 when none is given. The settings can be changed while the bot is off.
 `GET /admin/discord/roles` lists the Discord server's `serverName` and

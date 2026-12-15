@@ -126,6 +126,16 @@ class FakeClient implements DiscordClient {
     this.posts.push({ channelId, post });
     return Promise.resolve();
   }
+  emojis: { name: string; png: Buffer }[] = [];
+  deletedEmojis: string[] = [];
+  createEmoji(_applicationId: string, name: string, png: Buffer) {
+    this.emojis.push({ name, png });
+    return Promise.resolve(`30000000000000000${String(this.emojis.length)}`);
+  }
+  deleteEmoji(_applicationId: string, emojiId: string) {
+    this.deletedEmojis.push(emojiId);
+    return Promise.resolve();
+  }
   deletePressedMessage(_applicationId: string, press: ButtonPress) {
     this.pressed.push(press);
     return Promise.resolve();

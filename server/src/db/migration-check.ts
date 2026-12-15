@@ -123,6 +123,9 @@ export const TABLES_ADDED_BY_DISCORD_POSTS_MIGRATION: readonly string[] = [
   'discord_outbox',
 ];
 
+/** Tables the Discord emojis migration (0037) added, empty. */
+export const TABLES_ADDED_BY_DISCORD_EMOJIS_MIGRATION: readonly string[] = ['discord_emojis'];
+
 /** Tables a migration adds empty. */
 const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_LOGIN_MIGRATION,
@@ -134,6 +137,7 @@ const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_PRICE_HOURS_MIGRATION,
   ...TABLES_ADDED_BY_DISCORD_LINKS_MIGRATION,
   ...TABLES_ADDED_BY_DISCORD_POSTS_MIGRATION,
+  ...TABLES_ADDED_BY_DISCORD_EMOJIS_MIGRATION,
 ];
 
 /**

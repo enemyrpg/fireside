@@ -1,5 +1,6 @@
 import {
   BRANDING,
+  DISCORD_EMOJI_LIMIT,
   DISCORD_OLD_DROP_HOURS,
   DISCORD_ROUTE_DETAILS,
   DISCORD_ROUTE_LABELS,
@@ -45,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { formatInt } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import { parseGp } from '@/lib/gp-input';
 import { routeText } from './discordRoutes';
@@ -623,6 +625,22 @@ function PostsCard({ state }: { state: AdminDiscordResponse }) {
         <p className="-mt-2 mb-0 text-xs text-text-3">
           The plugin keeps what it collects while the server is away and sends it later. With this
           off, those drops and milestones are posted too, with the time they happened.
+        </p>
+        <Switch
+          label="Show skill, boss and coin icons as emojis"
+          checked={settings.emojis}
+          disabled={update.isPending}
+          onChange={(emojis) => {
+            update.mutate({ emojis });
+          }}
+        />
+        <p className="-mt-2 mb-0 text-xs text-text-3">
+          The bot makes the icons the plugin sent into emojis on its own Discord application, so
+          Discord keeps a copy of them. Turning this off deletes them. In use:{' '}
+          <span className="tabular-nums">
+            {formatInt(state.emojiCount)} of {formatInt(DISCORD_EMOJI_LIMIT)}
+          </span>
+          .
         </p>
         {routes.some((route) => route.type === 'weekly_shared') && <WeeklySection state={state} />}
         <Row label="Waiting to be posted">

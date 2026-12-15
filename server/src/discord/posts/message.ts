@@ -6,6 +6,7 @@ import {
 } from '@fireside/shared';
 import type { ChannelPost } from '../client.js';
 import { banner } from './banner.js';
+import { emojiBefore, type PostEmojis } from './emoji-keys.js';
 import { scaleIcon } from './icon-scale.js';
 import {
   isPurpleFrom,
@@ -120,6 +121,8 @@ export interface PostImages {
    * source stays in the description (remove this and `bossFooter` to drop it).
    */
   footerIcon?: Buffer | null;
+  /** Emojis for the post's skill, boss and coin icons (emojis.ts). */
+  emojis?: PostEmojis;
 }
 
 /** A drop's source as the footer, with the boss's icon. */
@@ -194,9 +197,10 @@ export function dropPost(
   payload: DropPostPayload,
   author: PostAuthor,
   names: DiscordPostNames,
-  { icon, footerIcon = null }: PostImages,
+  { icon, footerIcon = null, emojis }: PostImages,
 ): ChannelPost {
   const { items } = payload;
+  const coins = emojiBefore(emojis, { kind: 'COINS' });
   const first = items[0];
   const purple =
     payload.kind === 'raid_purple' ||
@@ -205,13 +209,13 @@ export function dropPost(
   const source = sourceText(payload, purple, inFooter);
   const { author: authorLine, lines } = start(author, names);
   if (items.length === 1 && first) {
-    lines.push(`**${formatGp(itemValue(first))}**${source === '' ? '' : ` ${source}`}`);
+    lines.push(`${coins}**${formatGp(itemValue(first))}**${source === '' ? '' : ` ${source}`}`);
   } else {
     lines.push(
       ...listLines(items.map((item) => `${itemLabel(item)} · **${formatGp(itemValue(item))}**`)),
     );
     const total = items.reduce((sum, item) => sum + itemValue(item), 0);
-    lines.push(`**${formatGp(total)}** in total${source === '' ? '' : `, ${source}`}`);
+    lines.push(`${coins}**${formatGp(total)}** in total${source === '' ? '' : `, ${source}`}`);
   }
   return {
     embed: {
@@ -231,7 +235,7 @@ export function petPost(
   payload: PetPostPayload,
   author: PostAuthor,
   names: DiscordPostNames,
-  { icon }: PostImages,
+  { icon, emojis }: PostImages,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
   const { source } = payload;
@@ -239,8 +243,8 @@ export function petPost(
     source === null
       ? 'New pet'
       : source.type === 'SKILL'
-        ? `New pet while training ${skillLabel(source.name)}`
-        : `New pet from ${escapeMarkdown(source.name)}`,
+        ? `New pet while training ${emojiBefore(emojis, { kind: 'SKILL', name: source.name })}${skillLabel(source.name)}`
+        : `New pet from ${emojiBefore(emojis, { kind: 'BOSS', name: source.name })}${escapeMarkdown(source.name)}`,
   );
   return {
     embed: {
@@ -264,13 +268,21 @@ export function levelPost(
   payload: LevelPostPayload,
   author: PostAuthor,
   names: DiscordPostNames,
-  { icon }: PostImages,
+  { icon, emojis }: PostImages,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
-  const levels = sortedLevels(payload).map(
+  const sorted = sortedLevels(payload);
+  const levels = sorted.map(
     ({ skill, level }) => `Level ${String(level)} ${escapeMarkdown(skillLabel(skill))}`,
   );
-  lines.push(...(levels.length > 1 ? listLines(levels) : ['Level milestone']));
+  // Discord shows custom emojis in the description, not in the title.
+  const skillEmoji = (skill: string | undefined) =>
+    skill === undefined ? '' : emojiBefore(emojis, { kind: 'SKILL', name: skill });
+  lines.push(
+    ...(levels.length > 1
+      ? listLines(levels.map((label, i) => `${skillEmoji(sorted[i]?.skill)}${label}`))
+      : [`${skillEmoji(sorted[0]?.skill)}Level milestone`]),
+  );
   return {
     embed: {
       ...authorLine,
@@ -288,10 +300,10 @@ export function kcPost(
   payload: KcPostPayload,
   author: PostAuthor,
   names: DiscordPostNames,
-  { icon }: PostImages,
+  { icon, emojis }: PostImages,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
-  lines.push('Kill count milestone');
+  lines.push(`${emojiBefore(emojis, { kind: 'BOSS', name: payload.boss })}Kill count milestone`);
   return {
     embed: {
       ...authorLine,
@@ -309,7 +321,7 @@ export function pbPost(
   payload: PbPostPayload,
   author: PostAuthor,
   names: DiscordPostNames,
-  { icon }: PostImages,
+  { icon, emojis }: PostImages,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
   const team =
@@ -317,7 +329,7 @@ export function pbPost(
       ? ''
       : ` · team of ${String(payload.teamSize)}`;
   lines.push(
-    `New personal best: **${formatDuration(payload.seconds)}**${team} · KC ${count(payload.killCount)}`,
+    `${emojiBefore(emojis, { kind: 'BOSS', name: payload.boss })}New personal best: **${formatDuration(payload.seconds)}**${team} · KC ${count(payload.killCount)}`,
   );
   return {
     embed: {
@@ -422,7 +434,7 @@ export function weekChange(now: number, before: number | null): string | null {
  * rows of three. Never a name, a mention
  * or a number per player (docs/discord.md).
  */
-export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
+export function weeklySharedPost(payload: WeeklySharedPayload, emojis?: PostEmojis): ChannelPost {
   const { totals } = payload;
   const week = String(Number(payload.week.slice(6)));
   const fields: NonNullable<ChannelPost['embed']['fields']> = [];
@@ -459,7 +471,10 @@ export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
       fields.push({
         name: 'Top skills',
         value: totals.topSkills
-          .map(({ skill, xp }) => `${skillLabel(skill)} **${formatGp(xp)}**`)
+          .map(
+            ({ skill, xp }) =>
+              `${emojiBefore(emojis, { kind: 'SKILL', name: skill })}${skillLabel(skill)} **${formatGp(xp)}**`,
+          )
           .join(' · '),
       });
     }
@@ -467,7 +482,10 @@ export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
       fields.push({
         name: 'Top bosses',
         value: totals.topBosses
-          .map(({ boss, kills }) => `${escapeMarkdown(boss)} **${count(kills)}**`)
+          .map(
+            ({ boss, kills }) =>
+              `${emojiBefore(emojis, { kind: 'BOSS', name: boss })}${escapeMarkdown(boss)} **${count(kills)}**`,
+          )
           .join(' · '),
       });
     }
@@ -520,7 +538,7 @@ export function buildPost(
     case 'diary':
       return diaryPost(payload, author, names);
     case 'weekly_shared':
-      return weeklySharedPost(payload);
+      return weeklySharedPost(payload, images.emojis);
   }
 }
 

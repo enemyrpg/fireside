@@ -12,7 +12,8 @@
     "apiKeyCommand": true,
     "postNames": "both",
     "skipOldDrops": true,
-    "weeklyMinPlayers": 3
+    "weeklyMinPlayers": 3,
+    "emojis": true
   },
   "routes": [
     {
@@ -39,5 +40,6 @@
     "lastError": "Discord answered 403 (50013)",
     "lastErrorAt": "2026-12-15T12:30:00.000Z"
   },
-  "weekly": null
+  "weekly": null,
+  "emojiCount": 0
 }

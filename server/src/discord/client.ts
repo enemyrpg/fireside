@@ -165,6 +165,10 @@ export interface DiscordClient {
   fetchTextChannels(guildId: string): Promise<DiscordChannel[]>;
   /** Posts a message in a channel. Never pings anyone. */
   postMessage(channelId: string, post: ChannelPost): Promise<void>;
+  /** Makes an emoji on the bot's own application from a PNG. Resolves to its ID. */
+  createEmoji(applicationId: string, name: string, png: Buffer): Promise<string>;
+  /** Deletes one of the application's own emojis. */
+  deleteEmoji(applicationId: string, emojiId: string): Promise<void>;
   /** The server's name and roles, as Discord has them now. */
   fetchServer(guildId: string): Promise<DiscordServer>;
   /** Closes the connection. Safe to call more than once. */
@@ -502,6 +506,17 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
         allowed_mentions: { parse: [] },
         ...(files.length > 0 ? { files } : {}),
       });
+    },
+    async createEmoji(applicationId, name, png) {
+      const emoji = await client.api.applications.createEmoji(applicationId, {
+        name,
+        image: `data:image/png;base64,${png.toString('base64')}`,
+      });
+      if (!emoji.id) throw new Error('Discord made an emoji without an ID');
+      return emoji.id;
+    },
+    async deleteEmoji(applicationId, emojiId) {
+      await client.api.applications.deleteEmoji(applicationId, emojiId);
     },
     async fetchServer(guildId) {
       const guild = await client.api.guilds.get(guildId);

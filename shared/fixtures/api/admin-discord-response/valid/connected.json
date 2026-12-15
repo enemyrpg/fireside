@@ -12,7 +12,8 @@
     "apiKeyCommand": true,
     "postNames": "both",
     "skipOldDrops": true,
-    "weeklyMinPlayers": 3
+    "weeklyMinPlayers": 3,
+    "emojis": true
   },
   "routes": [
     {
@@ -53,5 +54,6 @@
     "status": "sent",
     "players": 4,
     "minPlayers": 3
-  }
+  },
+  "emojiCount": 24
 }

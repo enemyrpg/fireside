@@ -73,3 +73,9 @@ export const DISCORD_WEEKLY_DROP_VALUE = 1_000_000;
 export const DISCORD_WEEKLY_POST_HOUR = 12;
 /** Days after that a summary may still go out (the bot was down): until Wednesday noon. */
 export const DISCORD_WEEKLY_POST_DAYS = 2;
+
+/**
+ * Custom emojis an application can have (Discord's limit). The bot makes skill
+ * and boss icons into emojis on its own application, and stops at this.
+ */
+export const DISCORD_EMOJI_LIMIT = 2000;

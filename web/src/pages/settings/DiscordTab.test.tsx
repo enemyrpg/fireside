@@ -256,4 +256,22 @@ describe('Settings → Discord', () => {
       expect(patches(fetchMock)).toEqual([{ skipOldDrops: false }]);
     });
   });
+
+  it('shows how many emojis the bot made, and turns them off', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': { body: connected },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'PATCH /api/v1/admin/discord': connectedWith({ emojis: false }),
+    });
+    renderApp('/settings/discord');
+    const toggle = await screen.findByRole('switch', {
+      name: 'Show skill, boss and coin icons as emojis',
+    });
+    expect(screen.getByText('24 of 2,000')).toBeTruthy();
+    await userEvent.setup().click(toggle);
+    await waitFor(() => {
+      expect(patches(fetchMock)).toEqual([{ emojis: false }]);
+    });
+  });
 });
