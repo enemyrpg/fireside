@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, lte } from 'drizzle-orm';
+import { and, asc, eq, lte } from 'drizzle-orm';
 import type { Clock } from '../../auth/api-keys.js';
 import type { Db } from '../../db/index.js';
 import {
@@ -7,9 +7,11 @@ import {
   discordLinks,
   discordOutbox,
   discordRoutes,
+  users,
 } from '../../db/schema.js';
 import { getBossIcon, getIcon, getSkillIcon } from '../../icons/store.js';
 import type { JobLogger } from '../../jobs/session-timeout.js';
+import { cleanUpOutbox } from '../cleanup.js';
 import { describeFailure, type DiscordClient } from '../client.js';
 import { getDiscordSettings } from '../settings.js';
 import type { EmojiMaker } from './emojis.js';
@@ -29,8 +31,6 @@ import { weeklyDeadline } from './weekly.js';
 export const ICON_WAIT_MS = 2 * 60 * 1000;
 /** Waits before trying a post again. After the last one it has failed. */
 export const RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000] as const;
-/** Finished posts (sent, failed, cancelled, expired) are deleted after this long. */
-export const KEEP_FINISHED_MS = 30 * 24 * 60 * 60 * 1000;
 /** Posts handled per run. Discord's rate limits are handled by the library. */
 const BATCH = 20;
 
@@ -128,12 +128,14 @@ export function createPostSender({
         weeklyConsent: discordAccountPosts.weekly,
         osrsName: accounts.displayName,
         discordUserId: discordLinks.discordUserId,
+        userDisabledAt: users.disabledAt,
       })
       .from(discordOutbox)
       .innerJoin(discordRoutes, eq(discordRoutes.id, discordOutbox.routeId))
       .leftJoin(discordAccountPosts, eq(discordAccountPosts.accountId, discordOutbox.accountId))
       .leftJoin(accounts, eq(accounts.id, discordOutbox.accountId))
       .leftJoin(discordLinks, eq(discordLinks.userId, discordOutbox.userId))
+      .leftJoin(users, eq(users.id, discordOutbox.userId))
       .where(
         and(
           eq(discordOutbox.status, 'pending'),
@@ -144,20 +146,10 @@ export function createPostSender({
       .limit(BATCH)
       .all();
 
-  const cleanUp = (at: Date) => {
-    db.delete(discordOutbox)
-      .where(
-        and(
-          inArray(discordOutbox.status, ['sent', 'failed', 'cancelled', 'expired', 'skipped']),
-          lt(discordOutbox.finishedAt, new Date(at.getTime() - KEEP_FINISHED_MS).toISOString()),
-        ),
-      )
-      .run();
-  };
-
   const sendDue = async () => {
     const start = now();
-    cleanUp(start);
+    // Also done every hour by the cleanup job, which runs with the bot off too.
+    cleanUpOutbox(db, start);
     const settings = getDiscordSettings(db);
     for (const row of due(start)) {
       const at = now();
@@ -170,8 +162,9 @@ export function createPostSender({
       const consent =
         shared ||
         (row.consent === true && (payload.kind !== 'weekly_account' || row.weeklyConsent === true));
-      // The user turned posts off, or the admin turned the route off.
-      if (!consent || !row.routeEnabled) {
+      // The user turned posts off or was deactivated, or the admin turned the
+      // route off.
+      if (!consent || row.userDisabledAt !== null || !row.routeEnabled) {
         finish(row.id, 'cancelled', at);
         continue;
       }

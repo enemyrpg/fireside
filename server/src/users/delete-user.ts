@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { audit, keyTarget, userTarget } from '../audit/audit.js';
+import { accountTarget, audit, keyTarget, userTarget } from '../audit/audit.js';
 import type { Db, Queryable } from '../db/index.js';
 import {
   accountClogSources,
@@ -221,8 +221,13 @@ export function deleteUser(
         auditLog,
         and(
           eq(auditLog.actorUserId, userId),
-          // The user's own activity: on themselves, and on their own keys.
-          inArray(auditLog.target, [userTarget(userId), ...ownKeyTargets]),
+          // The user's own activity: on themselves, their own keys and their
+          // own accounts (Discord post choices).
+          inArray(auditLog.target, [
+            userTarget(userId),
+            ...ownKeyTargets,
+            ...ids.map((id) => accountTarget(id)),
+          ]),
         ),
       );
       // The foreign keys set `created_by`, `used_by`, `revoked_by` and

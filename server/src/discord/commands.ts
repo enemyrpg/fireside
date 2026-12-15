@@ -70,7 +70,7 @@ export interface CommandContext {
 
 export type Answer =
   /**
-   * `secret`: holds a reset link or an API key. It gets an "I've copied it"
+   * `secret`: holds an invite link, a reset link or an API key. It gets an "I've copied it"
    * button and is deleted after `SECRET_ANSWER_MINUTES` (bot.ts).
    * `components`: a menu or buttons under the message.
    */
@@ -295,7 +295,7 @@ function join(interaction: CommandInteraction, context: CommandContext): Answer 
     case 'created': {
       context.joinLimiter.record(key);
       const replaced = result.replaced ? '\nThe link you got before no longer works.' : '';
-      return message(
+      return secret(
         [
           `Here's your invite link. It's only for you: anyone with it can make a user, so don't share it.`,
           inviteUrl(publicUrl, 'invite', result.token),
@@ -305,7 +305,7 @@ function join(interaction: CommandInteraction, context: CommandContext): Answer 
     }
     case 'already_linked':
       return message(
-        `You already have a user: ${name(result.username)}. Log in at ${publicUrl}. Forgot your password? Ask the admin.`,
+        `You already have a user: ${name(result.username)}. Log in at ${publicUrl}. Forgot your password? Use \`/${COMMAND_NAME} reset-password\`.`,
       );
     case 'no_roles_chosen':
       return message(`${JOIN_OFF} The admin hasn't chosen who can join yet.`);

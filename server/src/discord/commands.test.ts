@@ -251,8 +251,12 @@ describe('join', () => {
 
   it('gives a link for the asker only, a member invite made through Discord', () => {
     const { context, db } = joinable();
-    const answer = text(answerCommand(join(), context)) ?? '';
+    const reply = answerCommand(join(), context);
+    // Like a reset link: deleted from Discord after a few minutes.
+    expect(reply).toMatchObject({ kind: 'message', secret: true });
+    const answer = text(reply) ?? '';
     expect(answer).toMatch(/^Here's your invite link\./);
+    expect(answer).toContain('This message disappears in 5 minutes');
     expect(answer).toMatch(/\nhttps:\/\/dashboard\.example\.com\/invite#[\w-]{20,}\n/);
     // Discord shows the time in each reader's own time zone.
     expect(answer).toContain(`<t:${String(NOW.getTime() / 1000 + 86_400)}:f>`);
@@ -273,7 +277,7 @@ describe('join', () => {
     const { context, db } = joinable();
     answerCommand(join(), context);
     expect(text(answerCommand(join(), context))).toMatch(
-      /The link you got before no longer works\.$/,
+      /The link you got before no longer works\.\n/,
     );
     answerCommand(join(), context);
     expect(text(answerCommand(join(), context))).toBe(
@@ -288,7 +292,7 @@ describe('join', () => {
     const { context, db } = joinable();
     answerForm(form(createLinkCode(db, FIRST_USER_ID, clock).code), context);
     expect(text(answerCommand(join(), context))).toBe(
-      `You already have a user: \`admin\`. Log in at ${PUBLIC}. Forgot your password? Ask the admin.`,
+      `You already have a user: \`admin\`. Log in at ${PUBLIC}. Forgot your password? Use \`/${COMMAND_NAME} reset-password\`.`,
     );
   });
 
