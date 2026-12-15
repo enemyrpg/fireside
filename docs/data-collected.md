@@ -251,12 +251,13 @@ describes it on `/about` (linked from the login page and the footer).
 | Sessions                                                | A hash of the session token, times, the browser's user agent (200 characters). No IP                                                                                                                                                          | 30 days after last use, at most 90 days. Also deleted on logout, password change and deletion                          |
 | Remembered browsers                                     | A hash of the device token and times. No IP or user agent                                                                                                                                                                                     | Up to 365 days, at most 20 per user                                                                                    |
 | API keys                                                | The name you gave it, a hash, a short prefix, when it was last used                                                                                                                                                                           | Revoked keys are kept until the user is deleted                                                                        |
-| Invites                                                 | The admin's label, who created it and who used it                                                                                                                                                                                             | Kept. When a user is deleted, the invite they came from loses its label and its link to them                           |
-| Audit log                                               | Time, the acting user's ID, the action (logins, password and 2FA changes, invites, reset links, key changes, admin actions) and its target ID. No IP, names or secrets                                                                        | Kept. When a user is deleted, their own entries about themselves and their keys go; other entries keep only the old ID |
+| Invites                                                 | The admin's label, who created it and who used it, and whether it was made through Discord                                                                                                                                                    | Kept. When a user is deleted, the invite they came from loses its label and its link to them                           |
+| Audit log                                               | Time, the acting user's ID, the action (logins, password and 2FA changes, invites, reset links, key changes, Discord links and post choices, admin actions) and its target ID. No IP, names or secrets                                        | Kept. When a user is deleted, their own entries about themselves and their keys go; other entries keep only the old ID |
 | Game data (raw events and everything derived from them) | Per OSRS account: account hash, account type, display names and their history, sessions and play time (world, AFK, and region from plugins before 0.2.0), XP, loot, kill counts, PBs, bank and storage, quests, diaries, collection log, pets | Until the user is deleted                                                                                              |
 | Raid split tracker                                      | Nicknames and notes you type yourself for raid drops. Never sent by the plugin                                                                                                                                                                | Until you delete them, their drop is gone after a rebuild, or the user is deleted                                      |
 | RuneProfile data                                        | The raw RuneProfile response, only for accounts you turned it on for                                                                                                                                                                          | Until the user is deleted                                                                                              |
 | Memory (login limits)                                   | IP addresses (IPv6 per /64), usernames typed in failed logins, user IDs                                                                                                                                                                       | An hour after the last failure, or until restart                                                                       |
+| Memory (Discord limits)                                 | Discord user IDs of people who used `/fireside link`, `join`, `reset-password` or `api-key`, for their limits                                                                                                                                 | Up to an hour, or until restart                                                                                        |
 | Memory (2FA step)                                       | User ID and password hash between the password and the code                                                                                                                                                                                   | 5 minutes, or until restart                                                                                            |
 | Server log                                              | IP addresses only for security events: failed logins (never the username), wrong codes, invalid links, too many attempts, an IP blocked for requests without a valid key                                                                      | Depends on how the server is run. Docker rotates it (10 MB × 5 files); with systemd the journal's settings decide      |
 | Backups                                                 | Full copies of the database                                                                                                                                                                                                                   | 7 daily, 4 weekly and 6 monthly by default, and no file older than the longest level (6 months)                        |
@@ -287,7 +288,9 @@ service is called.
 The optional Discord bot (`DISCORD_ENABLED`, off by default; see
 [discord.md](discord.md)) keeps one connection to Discord, with the admin's own
 bot. Discord sees the server's IP address and the bot's token. The bot's
-answers are only visible to the person who asked.
+answers are only visible to the person who asked, and Discord stores them.
+They can show your username, your OSRS account names and the channels posts
+go to.
 
 - **Links.** A user who links their Discord account (`/fireside link`, or
   `/fireside join`; see [discord.md](discord.md#link-your-discord-account))
@@ -307,10 +310,11 @@ answers are only visible to the person who asked.
   when the server starts).
   Roles are checked when the command arrives and never stored.
 - **Settings → Discord** stores the role IDs the admin chose, not their names.
-- **Reset links and API keys** asked for with `/fireside reset-password` and
-  `/fireside api-key` are stored like the ones from the dashboard (only a
-  hash), marked as made through Discord. The link or key itself passes
-  through Discord in the answer.
+- **Invite links, reset links and API keys** asked for with `/fireside join`,
+  `/fireside reset-password` and `/fireside api-key` are stored like the ones
+  from the dashboard (only a hash). Invites and reset links are marked as
+  made through Discord; keys are not. The link or key itself passes through
+  Discord in the answer.
 - **Posts.** A user's choice, per OSRS account, to let the bot post about
   it (off until they turn it on), and the posts waiting to be sent, are
   stored. A waiting post holds what it shows: for a drop the items, their
@@ -320,9 +324,10 @@ answers are only visible to the person who asked.
   summary holds only totals for everyone together and the number of
   players, never a user, account or name. An account's own weekly summary
   (only when its user said yes to it) holds that account's numbers for the
-  week: play time, XP and levels, top skills and bosses, loot value and the
-  best drop, pets, collection log items, quests and diary tiers. Sent, failed, cancelled and
-  skipped posts are deleted after 30 days. Discord keeps the
+  week: play time and the week before's, XP and levels, top skills and
+  bosses, boss kills, loot value, drops worth 1M or more and the best drop,
+  pets, collection log items, quests and diary tiers. Sent, failed,
+  cancelled, expired and skipped posts are deleted after 30 days. Discord keeps the
   posts it got: everyone in the channel sees the account's name (or the
   Discord user, as the admin chose), the drop or milestone and its icon. Posts
   already in Discord stay there when posts are turned off or the user is
@@ -353,8 +358,9 @@ Profile, or deleting the user removes the link and the names.
   split tracker, and drops you added by hand can be deleted there.
 - **Discord link:** unlink in Discord or in **Settings → Profile → Discord**.
 - **Discord posts:** turn them off per account in **Settings → Profile →
-  Discord** or with `/fireside posts` in Discord; waiting posts are dropped. Posts already in Discord are deleted
-  in Discord.
+  Discord** or with `/fireside posts` in Discord; waiting posts are dropped.
+  Posts already in Discord stay there; a moderator of the Discord server can
+  delete them.
 - **RuneProfile:** turning it off for an account stops the lookups and keeps
   what was already fetched; deleting the user removes it.
 - **Backups:** deleted data stays in older backups until they age out (6

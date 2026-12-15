@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import type { Database } from '../db/index.js';
-import { auditLog, serverSettings } from '../db/schema.js';
+import { auditLog, discordLinks, serverSettings } from '../db/schema.js';
 import { defaultInstanceText, normalizeInstanceText } from '../settings/instance-text.js';
 import { testConfig, testDatabase } from '../test-utils.js';
 import { loginApp, type LoginApp } from '../users/testing.js';
@@ -18,6 +18,7 @@ import { FIRST_USER_ID } from '../users/users.js';
 
 const ABOUT = '/api/v1/about';
 const SETTINGS = '/api/v1/admin/settings';
+const NOW = '2026-12-15T12:00:00.000Z';
 
 describe('default instance text', () => {
   const paragraphs = (text: string) => text.split('\n\n');
@@ -115,9 +116,27 @@ describe('default instance text', () => {
     expect(discord).toContain(
       'removed when you unlink your Discord account or your user is deleted',
     );
-    expect(discord).toContain('password reset links you ask the bot for, and API keys');
+    expect(discord).toContain(
+      'invite links and password reset links you ask the bot for, and API keys',
+    );
     expect(discord).toContain('whose user turned posts on in Settings → Profile');
+    expect(discord).toContain('with the OSRS name, your Discord name or both, as the admin chose');
+    expect(discord).toContain('each post until it is sent or dropped and for 30 days after');
+    expect(discord).toContain('link or unlink your Discord account and change your choices');
     expect(discord).toContain('Posts stay in Discord when you turn posts off');
+  });
+
+  it('says that Discord names are still stored after the bot is turned off', () => {
+    const off = paragraphs(defaultInstanceText(testConfig(), { discordLinks: true }));
+    // The bot is off, so nothing goes to Discord any more.
+    expect(off).toContain(
+      'No external sources are used: the server sends nothing about you to other services.',
+    );
+    const discord = off.find((paragraph) => paragraph.startsWith('Discord:'));
+    expect(discord).toContain('this server had a Discord bot');
+    expect(discord).toContain('still stores their Discord user ID');
+    expect(discord).toContain('unlink your Discord account in Settings → Profile');
+    expect(discord).not.toContain('posts');
   });
 });
 
@@ -186,6 +205,22 @@ describe('GET /about and the instance text setting', () => {
     );
     expect(settings.instanceText).toBeNull();
     expect(settings.defaultInstanceText).toBe(shown.text);
+  });
+
+  it('says so while a user is still linked to Discord with the bot off', async () => {
+    expect((await about()).text).not.toContain('Discord');
+    database.db
+      .insert(discordLinks)
+      .values({ userId: member.id, discordUserId: '2'.repeat(18), linkedAt: NOW })
+      .run();
+    const shown = await about();
+    expect(shown.text).toContain('this server had a Discord bot');
+    const settings = serverSettingsSchema.parse(
+      (await t.send('GET', SETTINGS, { token: t.adminToken })).json(),
+    );
+    expect(settings.defaultInstanceText).toBe(shown.text);
+    database.db.delete(discordLinks).run();
+    expect((await about()).text).not.toContain('Discord');
   });
 
   it('holds no user or account data, also with a session', async () => {

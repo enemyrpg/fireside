@@ -2,6 +2,8 @@ import type { FastifyPluginCallback } from 'fastify';
 import { systemClock, type Clock } from '../auth/api-keys.js';
 import { loadConfig, type Config } from '../config.js';
 import { defaultInstanceText } from '../settings/instance-text.js';
+import type { Db } from '../db/index.js';
+import { hasDiscordLinks } from '../discord/links.js';
 import { createPasswordHasher } from '../users/password.js';
 import { isSourceActive } from '../external/sources.js';
 import { addDashboardAuth } from '../auth/dashboard-auth.js';
@@ -130,8 +132,13 @@ export const dashboardRoutes: FastifyPluginCallback<
   });
   void app.register(keyRoutes, options.now ? { now: options.now } : {});
   void app.register(adminKeyRoutes, options.now ? { now: options.now } : {});
-  // Built once: the config doesn't change while the server runs.
-  const defaultText = defaultInstanceText(options.config ?? loadConfig({}));
+  // The config doesn't change while the server runs; whether anyone is still
+  // linked to Discord with the bot off does, so that is read each time.
+  const instanceConfig = options.config ?? loadConfig({});
+  const defaultText = (db: Db) =>
+    defaultInstanceText(instanceConfig, {
+      discordLinks: !instanceConfig.discord.enabled && hasDiscordLinks(db),
+    });
   void app.register(settingsRoutes, {
     defaultInstanceText: defaultText,
     ...(options.now ? { now: options.now } : {}),

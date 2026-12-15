@@ -127,7 +127,8 @@ coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
 `valuable_drop` has a `minValue`. It also has `outbox` (`waiting`, and
 `lastError`/`lastErrorAt` of the last post that failed, or `null`) and
 `weekly`: the last shared weekly summary (`week`, `status` `waiting`,
-`sent`, `failed`, `expired` or `skipped`, `players` and `minPlayers`), or
+`sent`, `failed`, `expired` (not sent by Wednesday noon, or dropped because
+its route was turned off) or `skipped`, `players` and `minPlayers`), or
 `null` before the first, and `emojiCount` (emojis the bot has made, at most
 2,000). `PATCH /admin/discord`
 takes any of the settings, answers with the same body as `GET`, and is `400`

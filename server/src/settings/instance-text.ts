@@ -85,25 +85,42 @@ function externalParagraph(config: Config): string {
 }
 
 /** The optional Discord bot (docs/discord.md, docs/data-collected.md#discord). */
-function discordParagraph(config: Config): string[] {
-  if (!config.discord.enabled) return [];
+function discordParagraph(config: Config, state: InstanceState): string[] {
+  if (!config.discord.enabled) {
+    // The bot is off, but links made while it was on are still stored.
+    return state.discordLinks
+      ? [
+          'Discord: this server had a Discord bot. ' +
+            'For users who linked their Discord account, the server still stores their Discord user ID, Discord username and name in the Discord server, and the admin can see the names. ' +
+            'They are removed when you unlink your Discord account in Settings → Profile or your user is deleted.',
+        ]
+      : [];
+  }
   return [
     'Discord: this server has its own Discord bot. ' +
       'If you link your Discord account to your user, or join through Discord, the server stores your Discord user ID, your Discord username and your name in the Discord server, and updates the names each time you use the bot. ' +
       'The admin can see the names. They are removed when you unlink your Discord account or your user is deleted. ' +
       "The bot's answers are only visible to you, but Discord stores them. " +
-      'That includes password reset links you ask the bot for, and API keys if the admin lets the bot make them. ' +
-      'The bot only posts in the Discord server about OSRS accounts whose user turned posts on in Settings → Profile: then everyone in the channel sees the drops and milestones of those accounts, a weekly total for all of them together, without names, and the weekly summary of accounts whose user also said yes to that. ' +
+      'That includes invite links and password reset links you ask the bot for, and API keys if the admin lets the bot make them. ' +
+      'The bot only posts in the Discord server about OSRS accounts whose user turned posts on in Settings → Profile: then everyone in the channel sees the drops and milestones of those accounts, with the OSRS name, your Discord name or both, as the admin chose, a weekly total for all of them together, without names, and the weekly summary of accounts whose user also said yes to that. ' +
+      'The server stores your choice for each account, and each post until it is sent or dropped and for 30 days after. ' +
+      'The audit log also records when you link or unlink your Discord account and change your choices. ' +
       'Posts stay in Discord when you turn posts off or your user is deleted.',
   ];
+}
+
+/** What the default text needs from the database, besides the config. */
+export interface InstanceState {
+  /** Some user is still linked to a Discord account (only asked while the bot is off). */
+  discordLinks?: boolean;
 }
 
 /**
  * The text shown until the admin writes their own, built from `config` so the
  * backup times, the Cloudflare sentence, the external sources and the Discord
- * bot match this server.
+ * bot match this server. `state` holds what can change while it runs.
  */
-export function defaultInstanceText(config: Config): string {
+export function defaultInstanceText(config: Config, state: InstanceState = {}): string {
   const sessionDays = Math.round(SESSION_TTL_MS / DAY_MS);
   const sessionMaxDays = Math.round(SESSION_MAX_AGE_MS / DAY_MS);
   const deviceDays = Math.round(DEVICE_TTL_MS / DAY_MS);
@@ -142,7 +159,7 @@ export function defaultInstanceText(config: Config): string {
 
     externalParagraph(config),
 
-    ...discordParagraph(config),
+    ...discordParagraph(config, state),
 
     'You can delete your user and all its data yourself under Settings → Profile → Delete my account.',
   ];

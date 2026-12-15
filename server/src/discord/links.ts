@@ -71,6 +71,11 @@ export function linkStatus(db: Db, userId: number, now: Clock = systemClock): Li
   };
 }
 
+/** Whether any user is linked to a Discord account (for `/about` while the bot is off). */
+export function hasDiscordLinks(db: Queryable): boolean {
+  return db.select({ userId: discordLinks.userId }).from(discordLinks).limit(1).get() !== undefined;
+}
+
 /** The Discord account of every linked user, by Fireside user ID. For admins only. */
 export function discordAccounts(db: Queryable): Map<number, DiscordAccount> {
   return new Map(

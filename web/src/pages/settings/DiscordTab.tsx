@@ -510,7 +510,7 @@ const STATUS_TEXT: Record<DiscordWeeklyStatus['status'], string> = {
   waiting: 'waiting to be posted',
   sent: 'posted',
   failed: 'failed',
-  expired: 'not posted: the bot was offline until Wednesday noon',
+  expired: 'not posted: the bot was offline until Wednesday noon, or the route was turned off',
   skipped: 'not posted: too few players',
 };
 

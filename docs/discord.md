@@ -120,8 +120,9 @@ Restart Fireside (`docker compose up -d` with Docker). The server log shows
 `Discord bot connected`. In Discord, type `/fireside status`: the answer is
 only visible to you.
 
-If the log says `Discord bot not started`, it also says why (the token file
-is missing, empty or readable by others). The rest of Fireside works as usual
+If the log says `Discord bot not started`, it also says why: the token file
+is missing, empty, not a file, readable by others, can't be read by
+Fireside's user, or holds more than the token. The rest of Fireside works as usual
 either way.
 
 ## Who can use the commands
@@ -216,6 +217,12 @@ an admin only gets a link with two-factor authentication on; without it, use
 the dashboard or `pnpm cli users set-password`. It needs login mode and
 `PUBLIC_URL`, and a deactivated user gets no link.
 
+Without two-factor authentication, a member's linked Discord account is
+enough to choose a new password for their user. That is a choice: it is how
+someone who forgot their password gets back in without the admin. Members
+who want Discord alone not to be enough turn two-factor authentication on in
+**Settings → Profile**.
+
 **`/fireside api-key`** is **off by default**. The admin turns it on in
 **Settings → Discord**. It opens a form for the key's name (filled in with
 "Discord" and the date), then shows the key once, only to you. The same
@@ -308,7 +315,8 @@ already in Discord stay there.
 **Users see what is shared.** Above the switches, **What is shared** shows
 what the admin chose, read-only: each route that is on (what it posts, the
 minimum value for drops, and the channel name, never channel IDs), which
-name posts show, and whether late events are posted. Users only choose yes or no per account.
+name posts show, whether late events are posted, and how many players the
+shared weekly summary needs. Users only choose yes or no per account.
 
 **`/fireside posts` in Discord** does the same for a linked user. Without
 options it answers with a message only they see: what is shared, the status
@@ -364,13 +372,15 @@ emojis per application; past that, posts show plain text. A post never
 waits for an emoji: if one can't be made, the post goes without it, and the
 bot tries that icon again an hour later. **Show skill, boss and coin icons
 as emojis** in **Settings → Discord** is on by default and shows how many
-there are; turning it off deletes them all. With a new bot token, the old
+there are; turning it off deletes them all, a few a minute while the bot is
+connected. With a new bot token, the old
 bot's emojis stay with the old application
 ([ADR 0026](decisions/0026-icons-as-discord-emojis.md)).
 
-**When posts are made.** Only when a new event arrives from the plugin. A
-`rebuild`, `reprocess` or restart never posts anything, and nothing is
-posted twice. The plugin keeps what it collects while the server is away and
+**When posts are made.** Drops and milestones only when a new event arrives
+from the plugin; weekly summaries on their own schedule (above). A
+`rebuild`, `reprocess` or restart never posts a drop or milestone again,
+and nothing is posted twice. The plugin keeps what it collects while the server is away and
 sends it later; events more than 6 hours old when they arrive are skipped.
 The admin can turn **Skip posts about events older than 6 hours** off to
 post them too, with the time they happened. Posts wait while the bot isn't
@@ -386,15 +396,19 @@ deleted after 30 days.
 ## What is sent to Discord
 
 Discord stores what the bot sends: the answers to commands, which only the
-person who asked can see, and posts. Answers can hold an invite link, a
+person who asked can see, posts, and the skill, boss and coin icons the bot
+uploads as emojis. Answers can hold an invite link, a
 password reset link or an API key; the bot deletes answers with a reset link
 or a key after 5 minutes, or when you press **I've copied it**. Posts show
-drops and milestones of the accounts whose users turned posts on (with the
-item, skill or boss icon), to everyone in the channel. Fireside stores the
+drops, milestones and weekly summaries of the accounts whose users turned
+posts on (with the item, skill or boss icon), and the shared weekly total,
+to everyone in the channel. Fireside stores the
 Discord user ID and names (username and server name) of linked users, and of
-people with an open invite from `/fireside join`. Nothing else from Discord
-is stored: no avatars, roles or messages. Roles are checked when a command
-arrives and never stored. See [data-collected.md](data-collected.md#discord).
+people with an open invite from `/fireside join`. Nothing else about people
+on Discord is stored: no avatars, member roles or messages. Roles are
+checked when a command arrives and never stored. Settings → Discord stores
+the role IDs the admin chose, the channels of the routes, and the IDs of the
+emojis the bot made. See [data-collected.md](data-collected.md#discord).
 
 With the bot on, the default instance text on `/about` tells your users this.
 If you have written your own instance text (Settings → Server), add it there
@@ -437,7 +451,9 @@ and get in each other's way.
   than 10 minutes old, or replaced by a newer one. Make a new one in Settings
   → Profile → Discord.
 - **"Joining through Discord isn't turned on":** set a password (login
-  mode) and `PUBLIC_URL`, and restart.
+  mode) and `PUBLIC_URL` (restart after setting `PUBLIC_URL`). If the answer
+  adds that the admin hasn't chosen who can join, turn on at least one role
+  in Settings → Discord, or choose **Everyone in the server**.
 - **"You don't have a role that can join":** turn on one of their roles in
   Settings → Discord, or give them one of the chosen roles in Discord. A role
   the bot can't see (managed by an integration) can't be chosen.
