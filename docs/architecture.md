@@ -569,6 +569,10 @@ module, because it keeps a connection open instead of making requests.
   included, and only while the admin's `apiKeyCommand` setting is on; it is
   checked again when the name form arrives. 3 of each an hour per Discord
   user, in memory. Audit actions as in the dashboard, with the user as actor.
+  The answer with the link or key has an "I've copied it" button that deletes
+  it; otherwise a timer in `bot.ts` deletes it after 5 minutes (timers live
+  in memory and are lost on restart; Discord drops a private answer on reload
+  anyway).
 - **Logs** start with "Discord" and hold only a status or error code, never
   the token, an interaction token, command options, link codes, invite or
   reset links, API keys or their names, Discord user IDs or names.

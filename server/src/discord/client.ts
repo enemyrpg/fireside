@@ -1,6 +1,8 @@
 /* eslint-disable no-restricted-imports -- the one place the server may reach Discord (docs/decisions/0023-discord-bot-through-one-gateway-module.md) */
 import {
+  ButtonStyle,
   Client,
+  ComponentType as CoreComponentType,
   GatewayDispatchEvents,
   GatewayIntentBits,
   InteractionType,
@@ -62,6 +64,15 @@ export interface CommandInteraction extends Interaction {
   options: Record<string, string>;
 }
 
+/** A button someone pressed on one of the bot's answers. */
+export interface ButtonPress extends Interaction {
+  /** The button's ID, as the bot set it. */
+  buttonId: string;
+}
+
+/** The ID of the button that removes an answer holding a secret. */
+export const HIDE_BUTTON_ID = `${BRANDING.shortName}:hide`;
+
 /** A form (modal) someone sent. */
 export interface ModalSubmission extends Interaction {
   /** The form's ID, as the bot set it. */
@@ -77,6 +88,7 @@ export interface DiscordClientEvents {
   guildAvailable(guildId: string): void;
   command(interaction: CommandInteraction): void;
   modalSubmit(submission: ModalSubmission): void;
+  buttonPress(press: ButtonPress): void;
   /** A problem in the connection. The client reconnects by itself unless `fatal`. */
   connectionError(error: DiscordFailure): void;
 }
@@ -94,8 +106,23 @@ export interface DiscordClient {
   connect(): Promise<void>;
   /** Answers a command by opening a form only the person who used it sees. */
   showForm(interaction: CommandInteraction, form: ModalDefinition): Promise<void>;
-  /** Answers a command or form with a message only the person who used it sees. */
-  replyPrivately(interaction: Interaction, content: string): Promise<void>;
+  /**
+   * Answers a command or form with a message only the person who used it
+   * sees. With `hideButton`, the message has an "I've copied it" button
+   * (`HIDE_BUTTON_ID`).
+   */
+  replyPrivately(
+    interaction: Interaction,
+    content: string,
+    options?: { hideButton?: boolean },
+  ): Promise<void>;
+  /**
+   * Deletes the bot's answer to an interaction, by the interaction's token.
+   * Discord allows it for 15 minutes after the interaction.
+   */
+  deleteAnswer(applicationId: string, interactionToken: string): Promise<void>;
+  /** Answers a button press by deleting the message the button is on. */
+  deletePressedMessage(applicationId: string, press: ButtonPress): Promise<void>;
   leaveGuild(guildId: string): Promise<void>;
   /** The server's name and roles, as Discord has them now. */
   fetchServer(guildId: string): Promise<DiscordServer>;
@@ -261,6 +288,8 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
           ),
         ),
       });
+    } else if (data.type === InteractionType.MessageComponent) {
+      events.buttonPress({ ...interactionBase(data), buttonId: data.data.custom_id });
     } else if (data.type === InteractionType.ModalSubmit) {
       events.modalSubmit({
         ...interactionBase(data),
@@ -287,13 +316,38 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     async showForm(interaction, form) {
       await client.api.interactions.createModal(interaction.id, interaction.token, form);
     },
-    async replyPrivately(interaction, content) {
+    async replyPrivately(interaction, content, { hideButton = false } = {}) {
       await client.api.interactions.reply(interaction.id, interaction.token, {
         content,
         flags: MessageFlags.Ephemeral,
         // Never ping anyone, whatever the content.
         allowed_mentions: { parse: [] },
+        ...(hideButton
+          ? {
+              components: [
+                {
+                  type: CoreComponentType.ActionRow,
+                  components: [
+                    {
+                      type: CoreComponentType.Button,
+                      style: ButtonStyle.Secondary,
+                      label: "I've copied it",
+                      custom_id: HIDE_BUTTON_ID,
+                    },
+                  ],
+                },
+              ],
+            }
+          : {}),
       });
+    },
+    async deleteAnswer(applicationId, interactionToken) {
+      await client.api.interactions.deleteReply(applicationId, interactionToken);
+    },
+    async deletePressedMessage(applicationId, press) {
+      // For a button, '@original' is the message the button is on.
+      await client.api.interactions.deferMessageUpdate(press.id, press.token);
+      await client.api.interactions.deleteReply(applicationId, press.token);
     },
     async leaveGuild(guildId) {
       await client.api.users.leaveGuild(guildId);

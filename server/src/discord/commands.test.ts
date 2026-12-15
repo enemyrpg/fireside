@@ -348,8 +348,13 @@ describe('reset-password', () => {
 
   it('gives a link for your own user, for an hour, made by you through Discord', () => {
     const { context, db, ola } = linked();
-    const answer = text(answerCommand(command('reset-password'), context)) ?? '';
+    const reply = answerCommand(command('reset-password'), context);
+    expect(reply).toMatchObject({ kind: 'message', secret: true });
+    const answer = text(reply) ?? '';
     expect(answer).toMatch(/^Here's a link to choose a new password for `ola`\./);
+    expect(answer).toMatch(
+      /\nThis message disappears in 5 minutes, or when you press "I've copied it"\.$/,
+    );
     expect(answer).toMatch(/\nhttps:\/\/dashboard\.example\.com\/reset-password#[\w-]{20,}\n/);
     expect(answer).toContain(`<t:${String(NOW.getTime() / 1000 + 3600)}:f>`);
     expect(answer).not.toContain('authenticator');
@@ -367,7 +372,7 @@ describe('reset-password', () => {
     const { context, db } = linked();
     answerCommand(command('reset-password'), context);
     expect(text(answerCommand(command('reset-password'), context))).toMatch(
-      /The link you got before no longer works\.$/,
+      /The link you got before no longer works\.\n/,
     );
     answerCommand(command('reset-password'), context);
     expect(text(answerCommand(command('reset-password'), context))).toMatch(
@@ -434,8 +439,13 @@ describe('api-key', () => {
     expect(opened.form.custom_id).toBe(KEY_FORM_ID);
     expect(JSON.stringify(opened.form)).toContain('"value":"Discord 2026-12-15"');
 
-    const answer = text(answerForm(keyForm('  Main PC '), context)) ?? '';
+    const reply = answerForm(keyForm('  Main PC '), context);
+    expect(reply).toMatchObject({ kind: 'message', secret: true });
+    const answer = text(reply) ?? '';
     expect(answer).toMatch(/^Here's your API key "Main PC"\./);
+    expect(answer).toMatch(
+      /\nThis message disappears in 5 minutes, or when you press "I've copied it"\.$/,
+    );
     const [key] = keysOf(db, ola);
     expect(key).toMatchObject({ name: 'Main PC', createdByUserId: ola, revokedAt: null });
     const shown = new RegExp(`\\n\`\`\`\\n(${BRANDING.apiKeyPrefix}\\w+)\\n\`\`\`\\n`).exec(

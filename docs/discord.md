@@ -219,6 +219,11 @@ rules apply as in the dashboard: your user must be allowed to create keys,
 and has at most 10 active keys. The key passes through Discord's servers, so
 revoke it in **Settings → API keys** if anyone else may have seen it.
 
+An answer with a reset link or a key has an **I've copied it** button. Press
+it and the bot deletes the message at once; otherwise the bot deletes it
+after 5 minutes. Deleting the message doesn't end the link: it still works
+until it is used or its hour is up.
+
 Each Discord account gets at most 3 reset links and 3 keys an hour. Both show
 up for the admin like the ones from the dashboard: reset links in **Settings
 → Users** as "by <user> via Discord", keys under the user's API keys.
@@ -227,7 +232,9 @@ up for the admin like the ones from the dashboard: reset links in **Settings
 
 Discord stores what the bot sends. Today that is only the answers to
 commands, which only the person who asked can see. Those answers can hold an
-invite link, a password reset link or an API key. Fireside stores the
+invite link, a password reset link or an API key; the bot deletes answers
+with a reset link or a key after 5 minutes, or when you press **I've copied
+it**. Fireside stores the
 Discord user ID and names (username and server name) of linked users, and of
 people with an open invite from `/fireside join`. Nothing else from Discord
 is stored: no avatars, roles or messages. Roles are checked when a command

@@ -63,7 +63,22 @@ export interface CommandContext {
   now?: Clock;
 }
 
-export type Answer = { kind: 'message'; content: string } | { kind: 'form'; form: ModalDefinition };
+export type Answer =
+  /**
+   * `secret`: holds a reset link or an API key. It gets an "I've copied it"
+   * button and is deleted after `SECRET_ANSWER_MINUTES` (bot.ts).
+   */
+  { kind: 'message'; content: string; secret?: boolean } | { kind: 'form'; form: ModalDefinition };
+
+/** How long an answer with a secret stays in Discord. */
+export const SECRET_ANSWER_MINUTES = 5;
+const DISAPPEARS = `This message disappears in ${String(SECRET_ANSWER_MINUTES)} minutes, or when you press "I've copied it".`;
+
+const secret = (content: string): Answer => ({
+  kind: 'message',
+  content: `${content}\n${DISAPPEARS}`,
+  secret: true,
+});
 
 const message = (content: string): Answer => ({ kind: 'message', content });
 
@@ -302,7 +317,7 @@ function resetPassword(interaction: CommandInteraction, context: CommandContext)
       ];
       if (result.twoFactor) lines.push('You also need a code from your authenticator app.');
       if (result.replaced) lines.push('The link you got before no longer works.');
-      return message(lines.join('\n'));
+      return secret(lines.join('\n'));
     }
     case 'not_linked':
       return message(NOT_LINKED);
@@ -368,7 +383,7 @@ function apiKey(submission: ModalSubmission, context: CommandContext): Answer {
   switch (result.status) {
     case 'created':
       context.keyLimiter.record(`discord:${userId}`);
-      return message(
+      return secret(
         [
           `Here's your API key "${result.name}". It's shown only this once: paste it into the ${BRANDING.displayName} plugin in RuneLite now.`,
           `\`\`\`\n${result.key}\n\`\`\``,
