@@ -158,7 +158,8 @@ One Discord account links to one Fireside user, and the other way around. To
 link another one, unlink first: `/fireside unlink` in Discord or **Unlink
 Discord account** in Settings → Profile. After 5 wrong codes, Fireside waits
 before it tries more codes from that Discord account (up to 15 minutes). A
-deactivated user can't be linked.
+deactivated user can't be linked. If the admin turns the bot off, links stay, and a
+linked user still sees the card in Settings → Profile, only to unlink.
 
 ## Join through Discord
 
@@ -186,7 +187,8 @@ How it works for the member:
 1. They type `/fireside join`. Fireside checks their roles in Discord at that
    moment, every time.
 2. The answer, only visible to them, has an invite link and when it stops
-   working. It works once.
+   working. It works once. The bot deletes the answer after 5 minutes, or
+   when they press **I've copied it**, like a reset link.
 3. They open the link, choose a username and password, and have a member
    user. It is linked to their Discord account at once, so they can skip
    [Link your Discord account](#link-your-discord-account).
@@ -194,7 +196,8 @@ How it works for the member:
 The usual limits still apply: `MAX_USERS`, and at most 20 open invites. Each
 Discord account has at most one open invite: asking again replaces the old
 link. After 3 links in an hour, the bot asks them to wait. Someone who is
-already linked gets the name of their user instead of a link.
+already linked gets the name of their user instead of a link, and is
+pointed to `/fireside reset-password` if they forgot their password.
 
 The invites show up in **Settings → Users** as "Invite from Discord", and you
 can revoke them there like any other invite. Used ones stay under **Used,
@@ -230,10 +233,10 @@ rules apply as in the dashboard: your user must be allowed to create keys,
 and has at most 10 active keys. The key passes through Discord's servers, so
 revoke it in **Settings → API keys** if anyone else may have seen it.
 
-An answer with a reset link or a key has an **I've copied it** button. Press
-it and the bot deletes the message at once; otherwise the bot deletes it
-after 5 minutes. Deleting the message doesn't end the link: it still works
-until it is used or its hour is up.
+An answer with an invite link, a reset link or a key has an **I've copied
+it** button. Press it and the bot deletes the message at once; otherwise the
+bot deletes it after 5 minutes. Deleting the message doesn't end the link: it
+still works until it is used or it expires.
 
 Each Discord account gets at most 3 reset links and 3 keys an hour. Both show
 up for the admin like the ones from the dashboard: reset links in **Settings
@@ -391,15 +394,17 @@ dropped.
 minutes, then gives up. When Discord refuses (no access to the channel, or
 the channel is gone), it gives up at once. **Settings → Discord** shows how
 many posts are waiting and why the last one failed. Finished posts are
-deleted after 30 days.
+deleted after 30 days, and posts never sent (the bot was off) 30 days after
+they were made, also while the bot is off. A deactivated user's waiting posts
+are dropped.
 
 ## What is sent to Discord
 
 Discord stores what the bot sends: the answers to commands, which only the
 person who asked can see, posts, and the skill, boss and coin icons the bot
 uploads as emojis. Answers can hold an invite link, a
-password reset link or an API key; the bot deletes answers with a reset link
-or a key after 5 minutes, or when you press **I've copied it**. Posts show
+password reset link or an API key; the bot deletes those answers after 5
+minutes, or when you press **I've copied it**. Posts show
 drops, milestones and weekly summaries of the accounts whose users turned
 posts on (with the item, skill or boss icon), and the shared weekly total,
 to everyone in the channel. Fireside stores the

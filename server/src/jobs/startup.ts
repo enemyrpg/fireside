@@ -1,6 +1,6 @@
 import { systemClock, type Clock } from '../auth/api-keys.js';
 import type { Db } from '../db/index.js';
-import { clearInactiveDiscordUsers } from '../discord/join.js';
+import { startDiscordCleanupJob } from '../discord/cleanup.js';
 import { PROJECTIONS, projectPending, type Projection } from '../projections/index.js';
 import { startSessionTimeoutJob, type JobLogger, type RunningJob } from './session-timeout.js';
 
@@ -20,8 +20,9 @@ export interface BackgroundJobOptions {
  *    next start;
  * 2. start the session timeout job. It runs after step 1, so it never closes
  *    a session whose newer heartbeats are still pending;
- * 3. clear Discord user IDs from invites that expired while the server was
- *    running or stopped (docs/data-collected.md#discord).
+ * 3. start the Discord cleanup: Discord user IDs on invites that are no
+ *    longer active, expired link codes and old posts, every hour, whether or
+ *    not the bot is on (docs/data-collected.md#discord).
  */
 export function startBackgroundJobs({
   db,
@@ -37,11 +38,10 @@ export function startBackgroundJobs({
   } catch (error) {
     log.error({ err: error }, 'Could not project pending events');
   }
-  const job = startSessionTimeoutJob({ db, log, now });
-  try {
-    clearInactiveDiscordUsers(db, now());
-  } catch (error) {
-    log.error({ err: error }, 'Could not clear Discord user IDs from old invites');
-  }
-  return job;
+  const jobs = [startSessionTimeoutJob({ db, log, now }), startDiscordCleanupJob({ db, log, now })];
+  return {
+    stop() {
+      for (const job of jobs) job.stop();
+    },
+  };
 }

@@ -36,6 +36,26 @@ describe('Settings → Profile → Discord', () => {
     expect(screen.queryByRole('heading', { name: 'Discord' })).toBeNull();
   });
 
+  it('lets a linked user unlink while the bot is off', async () => {
+    let status: unknown = { ...linked, enabled: false };
+    const fetchMock = mockApi({
+      '/api/v1/auth/discord': () => Response.json(status),
+      'DELETE /api/v1/auth/discord/link': () => {
+        status = off;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp('/settings');
+    const user = userEvent.setup();
+    await card();
+    await screen.findByText(/The Discord bot is off on this server\./);
+    await user.click(screen.getByRole('button', { name: 'Unlink Discord account' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Discord' })).toBeNull();
+    });
+    expect(calls(fetchMock, 'DELETE', '/auth/discord/link')).toHaveLength(1);
+  });
+
   it('makes a code and shows it with the command to copy', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00.000Z') });
     let status: unknown = notLinked.body;

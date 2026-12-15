@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BRANDING, eventSchema, type Event } from '@fireside/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rebuildDerivedTables } from '../admin/rebuild.js';
-import { audit, inviteTarget, userTarget } from '../audit/audit.js';
+import { accountTarget, audit, inviteTarget, userTarget } from '../audit/audit.js';
 import { createApiKey, ownKey } from '../auth/api-keys.js';
 import { SESSION_COOKIE } from '../auth/cookie.js';
 import { rememberDevice } from '../auth/devices.js';
@@ -308,6 +308,12 @@ async function setUpUser(database: Database, userId: number): Promise<void> {
     target: userTarget(userId),
     now: NOW,
   });
+  audit(database.db, {
+    actorUserId: userId,
+    action: 'discord.posts.update',
+    target: accountTarget(first),
+    now: NOW,
+  });
   await readWeeks(database, userId);
 }
 
@@ -480,6 +486,13 @@ describe('deleting a user with all their data', () => {
     expect(
       rows.find((row) => row.action === 'auth.login' && row.target === userTarget(a)),
     ).toBeUndefined();
+    // A's choices for their own accounts go; B's stay.
+    const postChoices = (database: Database) =>
+      database.sqlite
+        .prepare("SELECT target FROM audit_log WHERE action = 'discord.posts.update'")
+        .all();
+    expect(postChoices(full)).toEqual(postChoices(solo));
+    expect(postChoices(solo)).toHaveLength(1);
     const text = JSON.stringify(full.sqlite.prepare('SELECT * FROM audit_log').all());
     expect(text).not.toContain('ola');
   });

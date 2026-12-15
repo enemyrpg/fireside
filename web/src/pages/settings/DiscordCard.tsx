@@ -141,9 +141,11 @@ export function DiscordCard() {
   const status = useDiscordLink(waiting);
   const makeCode = useDiscordLinkCode();
   const unlink = useDiscordUnlink();
-  if (!status.data?.enabled) return null;
+  // With the bot off, a user who is still linked can unlink (their Discord
+  // names stay stored until then; docs/data-collected.md#discord).
+  if (!status.data || (!status.data.enabled && status.data.linkedAt === null)) return null;
 
-  const { linkedAt, account } = status.data;
+  const { enabled, linkedAt, account } = status.data;
   // Shown only while the server still has it: a code used in Discord (and
   // perhaps unlinked since) or replaced elsewhere is gone there.
   const code =
@@ -165,8 +167,10 @@ export function DiscordCard() {
               <b className="font-semibold text-text">@{account.username}</b>
             </>
           ) : null}{' '}
-          since {format.dateTime(linkedAt)}. The bot knows you are this {BRANDING.displayName} user
-          when you use {COMMAND} commands.
+          since {format.dateTime(linkedAt)}.{' '}
+          {enabled
+            ? `The bot knows you are this ${BRANDING.displayName} user when you use ${COMMAND} commands.`
+            : 'The Discord bot is off on this server. Unlink to remove your Discord names from it.'}
         </p>
         <Button
           variant="outline"

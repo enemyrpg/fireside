@@ -5,7 +5,14 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../../app.js';
 import { createApiKey } from '../../auth/api-keys.js';
-import { discordLinks, discordOutbox, events, itemIcons, namedIcons } from '../../db/schema.js';
+import {
+  discordLinks,
+  discordOutbox,
+  events,
+  itemIcons,
+  namedIcons,
+  users,
+} from '../../db/schema.js';
 import { storeEvents } from '../../ingest/store.js';
 import {
   projectPending,
@@ -39,7 +46,8 @@ import {
 } from './message.js';
 import { queueDiscordPosts, type DropPostPayload, type PostPayload } from './queue.js';
 import { createRoute, deleteRoute, outboxStatus, updateRoute } from './routes.js';
-import { createPostSender, ICON_WAIT_MS, KEEP_FINISHED_MS, RETRY_MS } from './sender.js';
+import { KEEP_FINISHED_MS } from '../cleanup.js';
+import { createPostSender, ICON_WAIT_MS, RETRY_MS } from './sender.js';
 
 // Posts in Discord (docs/discord.md): the outbox is filled only when a new
 // drop arrives, for accounts whose user said yes, and sent by the bot.
@@ -496,7 +504,7 @@ describe('sending posts', () => {
     expect(logged).not.toContain('Draconic');
   });
 
-  it('cancels posts when consent or the route is gone, and expires old ones', async () => {
+  it('cancels posts when consent, the user or the route is gone, and expires old ones', async () => {
     const consent = withQueuedDrop({ icon: true });
     setAccountPosts(consent.db, {
       userId: FIRST_USER_ID,
@@ -512,6 +520,17 @@ describe('sending posts', () => {
     updateRoute(routeOff.db, routeOff.route.id, { enabled: false }, admin);
     await routeOff.sender.run();
     expect(outbox(routeOff.run)[0]?.status).toBe('cancelled');
+
+    // A deactivated user's waiting posts don't go out.
+    const disabled = withQueuedDrop({ icon: true });
+    disabled.db
+      .update(users)
+      .set({ disabledAt: START.toISOString() })
+      .where(eq(users.id, FIRST_USER_ID))
+      .run();
+    await disabled.sender.run();
+    expect(disabled.posts).toEqual([]);
+    expect(outbox(disabled.run)[0]?.status).toBe('cancelled');
 
     const deleted = withQueuedDrop({ icon: true });
     deleteRoute(deleted.db, deleted.route.id, admin);
