@@ -212,6 +212,7 @@ describe('Discord link routes', () => {
       discordPostsResponseSchema.parse((await send('GET', '/posts')).json());
     expect(await posts()).toEqual({
       available: false,
+      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true },
       accounts: [{ accountId: own, name: null, enabled: false }],
     });
     const on = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {

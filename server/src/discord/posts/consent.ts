@@ -1,4 +1,4 @@
-import type { DiscordPostsResponse } from '@fireside/shared';
+import type { DiscordPostsResponse, DiscordSharing } from '@fireside/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import { accountTarget, audit } from '../../audit/audit.js';
 import type { Queryable } from '../../db/index.js';
@@ -9,6 +9,7 @@ import {
   discordOutbox,
   discordRoutes,
 } from '../../db/schema.js';
+import { getDiscordSettings } from '../settings.js';
 
 // A user's own choice, per OSRS account, to let the bot post about it. Off
 // unless they turn it on (docs/decisions/0025-discord-posts-only-with-consent.md).
@@ -24,6 +25,25 @@ export function postsAvailable(db: Queryable, botEnabled: boolean): boolean {
       .limit(1)
       .get() !== undefined
   );
+}
+
+/**
+ * What the server posts, for users to see where they turn posts on: the
+ * routes that are on (never channel IDs), and the admin's choices.
+ */
+export function sharing(db: Queryable): DiscordSharing {
+  const { postNames, skipOldDrops } = getDiscordSettings(db);
+  const routes = db
+    .select({
+      type: discordRoutes.type,
+      channelName: discordRoutes.channelName,
+      minValue: discordRoutes.minValue,
+    })
+    .from(discordRoutes)
+    .where(eq(discordRoutes.enabled, true))
+    .orderBy(asc(discordRoutes.id))
+    .all();
+  return { routes, postNames, skipOldDrops };
 }
 
 export function accountPosts(
@@ -45,6 +65,7 @@ export function accountPosts(
     .all();
   return {
     available: postsAvailable(db, botEnabled),
+    sharing: sharing(db),
     accounts: rows.map((row) => ({
       accountId: row.accountId,
       name: row.name === null || row.name === '' ? null : row.name,

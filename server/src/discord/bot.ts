@@ -12,10 +12,13 @@ import {
   type DiscordServer,
   type Interaction,
   type DiscordClientEvents,
+  type MessageComponents,
 } from './client.js';
 import {
+  answerAutocomplete,
   answerCommand,
   answerForm,
+  answerPress,
   COMMAND_DEFINITIONS,
   SECRET_ANSWER_MINUTES,
   type Answer,
@@ -200,9 +203,17 @@ export function startDiscordBot({
     removals.add(timer);
   };
 
-  const reply = (interaction: Interaction, content: string, secret = false) => {
+  const reply = (
+    interaction: Interaction,
+    content: string,
+    secret = false,
+    components?: MessageComponents,
+  ) => {
     client
-      .replyPrivately(interaction, content, { hideButton: secret })
+      .replyPrivately(interaction, content, {
+        hideButton: secret,
+        ...(components ? { components } : {}),
+      })
       .then(() => {
         if (secret) removeLater(interaction.token);
       })
@@ -213,7 +224,12 @@ export function startDiscordBot({
 
   const send = (interaction: Parameters<DiscordClient['showForm']>[0], answer: Answer) => {
     if (answer.kind === 'message') {
-      reply(interaction, answer.content, answer.secret);
+      reply(interaction, answer.content, answer.secret, answer.components);
+      return;
+    }
+    // Only a menu or button can change the message it is on.
+    if (answer.kind === 'update') {
+      reply(interaction, UNKNOWN_COMMAND_ANSWER);
       return;
     }
     client.showForm(interaction, answer.form).catch((error: unknown) => {
@@ -274,12 +290,44 @@ export function startDiscordBot({
         reply(press, NOT_HERE_ANSWER);
         return;
       }
-      if (press.buttonId !== HIDE_BUTTON_ID || applicationId === null) {
-        reply(press, UNKNOWN_COMMAND_ANSWER);
+      if (press.buttonId === HIDE_BUTTON_ID) {
+        if (applicationId === null) {
+          reply(press, UNKNOWN_COMMAND_ANSWER);
+          return;
+        }
+        client.deletePressedMessage(applicationId, press).catch((error: unknown) => {
+          log.warn({ ...describeFailure(error) }, 'Discord bot could not remove an answer');
+        });
         return;
       }
-      client.deletePressedMessage(applicationId, press).catch((error: unknown) => {
-        log.warn({ ...describeFailure(error) }, 'Discord bot could not remove an answer');
+      const answer = answerSafely(() => answerPress(press, context));
+      if (answer.kind === 'update') {
+        client
+          .updatePressedMessage(press, answer.content, answer.components)
+          .catch((error: unknown) => {
+            log.warn({ ...describeFailure(error) }, 'Discord bot could not update a menu');
+          });
+      } else if (answer.kind === 'message') {
+        reply(press, answer.content, answer.secret, answer.components);
+      } else {
+        reply(press, UNKNOWN_COMMAND_ANSWER);
+      }
+    },
+    autocomplete(request) {
+      let choices: ReturnType<typeof answerAutocomplete> = [];
+      // Never suggests anything outside the bot's own server.
+      if (request.guildId === guildId) {
+        try {
+          choices = answerAutocomplete(request, context);
+        } catch (error) {
+          log.error(
+            { err: { name: error instanceof Error ? error.name : 'unknown' } },
+            'Discord command failed',
+          );
+        }
+      }
+      client.suggest(request, choices).catch((error: unknown) => {
+        log.warn({ ...describeFailure(error) }, 'Discord bot could not suggest options');
       });
     },
     connectionError(failure) {

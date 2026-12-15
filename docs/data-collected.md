@@ -319,7 +319,9 @@ answers are only visible to the person who asked.
   posts it got: everyone in the channel sees the account's name (or the
   Discord user, as the admin chose), the drop and the item icon. Posts
   already in Discord stay there when posts are turned off or the user is
-  deleted. See [discord.md](discord.md#posts).
+  deleted. Where a user turns posts on, they see what the admin chose to
+  share (**What is shared**, and `/fireside posts` in Discord). See
+  [discord.md](discord.md#posts).
 - **Settings → Discord** also stores the routes: channel IDs and names, and
   the minimum values.
 - **The log** has no Discord user IDs, names, link codes, tokens, command
@@ -339,7 +341,7 @@ Profile, or deleting the user removes the link and the names.
   split tracker, and drops you added by hand can be deleted there.
 - **Discord link:** unlink in Discord or in **Settings → Profile → Discord**.
 - **Discord posts:** turn them off per account in **Settings → Profile →
-  Discord**; waiting posts are dropped. Posts already in Discord are deleted
+  Discord** or with `/fireside posts` in Discord; waiting posts are dropped. Posts already in Discord are deleted
   in Discord.
 - **RuneProfile:** turning it off for an account stops the lookups and keeps
   what was already fetched; deleting the user removes it.

@@ -1,4 +1,9 @@
 {
   "available": false,
+  "sharing": {
+    "routes": [],
+    "postNames": "osrs",
+    "skipOldDrops": true
+  },
   "accounts": []
 }

@@ -285,6 +285,7 @@ describe('consent per account', () => {
     );
     expect(accountPosts(db, FIRST_USER_ID, true)).toEqual({
       available: false,
+      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true },
       accounts: [{ accountId, name: expect.any(String) as string, enabled: false }],
     });
     createRoute(
@@ -300,6 +301,21 @@ describe('consent per account', () => {
     );
     expect(accountPosts(db, FIRST_USER_ID, true).available).toBe(true);
     expect(accountPosts(db, FIRST_USER_ID, false).available).toBe(false);
+    // Users see the routes that are on, never a channel ID.
+    createRoute(
+      db,
+      {
+        channelId: CHANNEL,
+        channelName: 'off',
+        type: 'valuable_drop',
+        minValue: 5,
+        enabled: false,
+      },
+      admin,
+    );
+    expect(accountPosts(db, FIRST_USER_ID, true).sharing.routes).toEqual([
+      { type: 'valuable_drop', channelName: 'drops', minValue: 1 },
+    ]);
 
     setAccountPosts(db, { userId: FIRST_USER_ID, accountId, enabled: true, now: START });
     receive(run, [f.loot(START.toISOString(), { items: [item(1, 1, 5)] })], START);

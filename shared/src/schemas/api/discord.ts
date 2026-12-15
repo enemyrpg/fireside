@@ -166,12 +166,30 @@ export const discordRouteParamsSchema = z.strictObject({
 });
 
 /**
+ * What the server posts about the accounts whose users turned posts on, as
+ * the admin chose it. Users only see it: they can't change it.
+ */
+export const discordSharingSchema = z.strictObject({
+  /** The routes that are on, in the admin's order. No channel IDs. */
+  routes: z.array(
+    z.strictObject({
+      type: discordRouteTypeSchema,
+      channelName,
+      minValue: routeMinValue,
+    }),
+  ),
+  postNames: discordPostNamesSchema,
+  skipOldDrops: z.boolean(),
+});
+
+/**
  * `GET /api/v1/auth/discord/posts` → `200`: whether the bot may post about
- * each of your own OSRS accounts. Off unless you turn it on.
+ * each of your own OSRS accounts, and what it posts. Off unless you turn it on.
  */
 export const discordPostsResponseSchema = z.strictObject({
   /** The bot is on and the admin has turned on at least one route. */
   available: z.boolean(),
+  sharing: discordSharingSchema,
   accounts: z.array(
     z.strictObject({
       accountId: z.int().positive(),
@@ -199,6 +217,7 @@ export type UpdateDiscordSettingsRequest = z.infer<typeof updateDiscordSettingsR
 export type DiscordRolesResponse = z.infer<typeof discordRolesResponseSchema>;
 export type DiscordPostNames = z.infer<typeof discordPostNamesSchema>;
 export type DiscordRouteType = z.infer<typeof discordRouteTypeSchema>;
+export type DiscordSharing = z.infer<typeof discordSharingSchema>;
 export type DiscordRoute = z.infer<typeof discordRouteSchema>;
 export type DiscordOutboxStatus = z.infer<typeof discordOutboxStatusSchema>;
 export type DiscordChannelsResponse = z.infer<typeof discordChannelsResponseSchema>;

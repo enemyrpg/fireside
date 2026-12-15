@@ -95,8 +95,10 @@ the caller's link and answers `204`, also when there was none and when the
 bot is off. All three work in local mode too and only touch the caller.
 `GET /auth/discord/posts` lists the caller's own OSRS accounts with `accountId`,
 `name` (current name, or `null`) and `enabled` (the bot may post about it;
-`false` until the user turns it on), and `available` (the bot is on and the
-admin has an enabled route). `PUT /auth/discord/posts/:accountId` with
+`false` until the user turns it on), `available` (the bot is on and the
+admin has an enabled route), and `sharing`: what the server posts, for the
+user to see (`routes` that are on, each with `type`, `channelName` and
+`minValue` but no channel ID; `postNames`; `skipOldDrops`). `PUT /auth/discord/posts/:accountId` with
 `{ "enabled": true|false }` changes it and answers with the same body; off
 drops the account's waiting posts. It is `404` for an account that isn't the
 caller's, and works with the bot off, so posts can always be turned off

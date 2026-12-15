@@ -9,11 +9,15 @@ import {
   ApplicationCommandOptionType,
   ComponentType,
   TextInputStyle,
+  type AutocompleteRequest,
+  type ButtonPress,
   type CommandDefinitions,
   type CommandInteraction,
   type Interaction,
+  type MessageComponents,
   type ModalDefinition,
   type ModalSubmission,
+  type OptionChoice,
 } from './client.js';
 import {
   apiKeyRefusal,
@@ -22,6 +26,7 @@ import {
   type ApiKeyRefusal,
 } from './account.js';
 import { createDiscordInvite } from './join.js';
+import { postsCommand, postsMenuPress, postsSuggestions } from './posts-command.js';
 import {
   linkedUser,
   LINK_CODE_TTL_MS,
@@ -67,8 +72,12 @@ export type Answer =
   /**
    * `secret`: holds a reset link or an API key. It gets an "I've copied it"
    * button and is deleted after `SECRET_ANSWER_MINUTES` (bot.ts).
+   * `components`: a menu or buttons under the message.
    */
-  { kind: 'message'; content: string; secret?: boolean } | { kind: 'form'; form: ModalDefinition };
+  | { kind: 'message'; content: string; secret?: boolean; components?: MessageComponents }
+  | { kind: 'form'; form: ModalDefinition }
+  /** Changes the message whose menu or button was used. */
+  | { kind: 'update'; content: string; components: MessageComponents };
 
 /** How long an answer with a secret stays in Discord. */
 export const SECRET_ANSWER_MINUTES = 5;
@@ -93,11 +102,17 @@ export function linkCodeHint(publicUrl: string | null): string {
 /** A username in an answer. Usernames are `a–z`, digits, `.`, `-` and `_`. */
 const name = (username: string) => `\`${username}\``;
 
+/** A text option. Either Discord asks the bot for suggestions, or it has fixed choices (or neither). */
+type SubcommandOption = { name: string; description: string; required: boolean } & (
+  | { /** Suggestions while typing, from `answerAutocomplete`. */ autocomplete: true }
+  | { choices?: OptionChoice[] }
+);
+
 interface Subcommand {
   name: string;
   /** Shown in Discord's command picker. At most 100 characters. */
   description: string;
-  options?: { name: string; description: string; required: boolean }[];
+  options?: SubcommandOption[];
   answer(interaction: CommandInteraction, context: CommandContext): Answer;
 }
 
@@ -154,6 +169,30 @@ const SUBCOMMANDS: readonly Subcommand[] = [
       const wait = waitText(context.keyLimiter, interaction.userId, 'keys');
       if (wait !== null) return message(wait);
       return { kind: 'form', form: keyForm((context.now ?? systemClock)()) };
+    },
+  },
+  {
+    name: 'posts',
+    description: 'Turn posts in Discord on or off for your OSRS accounts, and see what is posted',
+    options: [
+      {
+        name: 'account',
+        description: 'One of your OSRS accounts, or All accounts',
+        required: false,
+        autocomplete: true,
+      },
+      {
+        name: 'enabled',
+        description: 'Turn posts on or off. Leave it out to see the status',
+        required: false,
+        choices: [
+          { name: 'on', value: 'on' },
+          { name: 'off', value: 'off' },
+        ],
+      },
+    ],
+    answer(interaction, context) {
+      return postsCommand(interaction, context);
     },
   },
   {
@@ -434,6 +473,24 @@ export function answerCommand(
     SUBCOMMANDS.find(({ name: n }) => n === interaction.subcommand)?.answer(interaction, context) ??
     null
   );
+}
+
+/**
+ * The answer to a menu choice or button press, or `null` for one the bot
+ * doesn't have. ("I've copied it" is handled in bot.ts.)
+ */
+export function answerPress(press: ButtonPress, context: CommandContext): Answer | null {
+  rememberNames(press, context);
+  return postsMenuPress(press, context);
+}
+
+/** Suggestions for an option being typed. Empty for anything the bot doesn't suggest. */
+export function answerAutocomplete(
+  request: AutocompleteRequest,
+  context: CommandContext,
+): OptionChoice[] {
+  if (request.command !== COMMAND_NAME || request.subcommand !== 'posts') return [];
+  return postsSuggestions(request, context);
 }
 
 /** The answer to a form, or `null` for a form the bot doesn't have. */
