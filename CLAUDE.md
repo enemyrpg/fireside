@@ -66,9 +66,13 @@ which is CC BY-NC-SA 3.0 with its own LICENSE file.
   Never hardcode it: use the constants in `shared/src/branding.ts` (display
   name, short name, API key prefix, Jagex disclaimer text, etc.).
 - The contract lives in `shared/`. Any change to events or API must update the
-  Zod schemas, fixtures, the contract version and the matching documentation
-  in `docs/` in the same PR. Breaking changes need a new API or schema version
-  (see `docs/api.md` and `docs/decisions/0007-contract-package.md`).
+  Zod schemas, fixtures and the matching documentation in `docs/` in the same
+  PR. The contract version is bumped once per Fireside release: by the first
+  contract change after a release, and later only for a bigger bump. The
+  release tags it; never change a published version
+  (`docs/decisions/0024-one-contract-release-per-fireside-release.md`).
+  Breaking changes need a new API or schema version (see `docs/api.md` and
+  `docs/decisions/0007-contract-package.md`).
 - Store raw events unchanged in `events` before processing. Derived tables must
   be rebuildable from raw events. The one exception: deleting a user removes all
   their rows, raw events and `external_snapshots` included (see

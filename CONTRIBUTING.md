@@ -167,14 +167,20 @@ change to events or the API updates, in the same pull request:
 
 - the Zod schemas in `shared/src/schemas/`,
 - the fixtures,
-- `CONTRACT_VERSION` in `shared/src/contract.ts`,
+- `CONTRACT_VERSION` in `shared/src/contract.ts`, if it isn't bumped yet
+  since the last release (see below),
 - and the documentation in `docs/` (for example
   [data-collected.md](docs/data-collected.md)).
 
 `CONTRACT_VERSION` is semver: an addition is a minor version, a field that
 keeps its shape but changes its documented meaning is a patch version, and a
 breaking change needs a new major version and a new API or event schema
-version ([ADR 0007](docs/decisions/0007-contract-package.md)). Raw events are
+version ([ADR 0007](docs/decisions/0007-contract-package.md)). There is one
+contract version per Fireside release: the first pull request after a release
+that changes the contract bumps it, and later ones keep it unless they need a
+bigger bump. CI fails a contract change while `CONTRACT_VERSION` is already
+published ([ADR 0024](docs/decisions/0024-one-contract-release-per-fireside-release.md)).
+Raw events are
 stored unchanged, and everything derived from them must be rebuildable
 (`pnpm cli rebuild`). Events are idempotent by `eventId`.
 
@@ -223,12 +229,15 @@ Releases are made by [release-please](https://github.com/googleapis/release-plea
   linux/arm64).
 - Tags can't be moved or deleted. A bad release is fixed with a new one.
 
-**The contract is released separately.** After a pull request that bumps
-`CONTRACT_VERSION` (major, minor or patch) is merged, a maintainer pushes the
-tag `contract-v<CONTRACT_VERSION>` on `main`, and
-`.github/workflows/release-contract.yml` publishes the contract package
-([architecture.md](docs/architecture.md#the-contract-package)).
-release-please never touches these tags.
+**The contract is released with it.** A release also creates the tag
+`contract-v<CONTRACT_VERSION>` on the release commit, unless that version is
+already published, and `.github/workflows/release-contract.yml` publishes the
+contract package
+([architecture.md](docs/architecture.md#the-contract-package),
+[ADR 0024](docs/decisions/0024-one-contract-release-per-fireside-release.md)).
+A maintainer can still push a `contract-v*` tag by hand between releases when
+the plugin needs a version earlier; the next contract change then bumps
+again.
 
 ### Dependencies
 

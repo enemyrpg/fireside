@@ -1,7 +1,8 @@
 # 0007. The contract package
 
 - **Date:** 2026-11-09
-- **Status:** Accepted
+- **Status:** Accepted. When versions are bumped and tagged: superseded by
+  [ADR 0024](0024-one-contract-release-per-fireside-release.md).
 
 ## Context
 

@@ -267,9 +267,13 @@ replaced through the API anyway
   applies to the dashboard's own endpoints too.
 - The rules and the reasons are in
   [ADR 0007](decisions/0007-contract-package.md).
-- A change to events or the API updates the Zod schemas, the fixtures,
-  `CONTRACT_VERSION` and these docs in the same pull request
-  ([the contract rule](../CONTRIBUTING.md#the-contract-rule)).
+- A change to events or the API updates the Zod schemas, the fixtures and
+  these docs in the same pull request, and bumps `CONTRACT_VERSION` if it
+  isn't bumped yet since the last release
+  ([the contract rule](../CONTRIBUTING.md#the-contract-rule)). Each Fireside
+  release publishes the contract version it has
+  ([ADR 0024](decisions/0024-one-contract-release-per-fireside-release.md)),
+  so a version can hold several pull requests' changes until then.
 
 ## Schemas
 

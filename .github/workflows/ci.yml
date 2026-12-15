@@ -105,7 +105,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
+      # The PR merge commit and its first parent (the base branch), for the
+      # contract check.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # A contract change needs a version that isn't published yet
+      # (docs/decisions/0024-one-contract-release-per-fireside-release.md).
+      - name: Check the contract version
+        if: github.event_name == 'pull_request'
+        run: node scripts/contract-check/check-contract-version.ts HEAD^1
 
       # Uses the pnpm version from "packageManager" in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
