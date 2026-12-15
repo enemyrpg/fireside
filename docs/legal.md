@@ -76,7 +76,11 @@ RuneScape and Old School RuneScape are trademarks of Jagex Limited.
   optional Discord bot attaches the item icon to a drop it posts in the
   instance's own Discord server, only for accounts whose user turned posts
   on; it is the same icon from the user's client, in a non-commercial post
-  about their own drop.
+  about their own drop. It also makes skill, boss and raid icons, and one
+  coin icon, into emojis on the admin's own Discord application, so they can
+  stand in the text. Discord keeps those copies until the admin turns emojis
+  off, which deletes them
+  ([ADR 0026](decisions/0026-icons-as-discord-emojis.md)).
 - Fireside is not what 6.1.3 is meant to stop: it never asks for a Jagex
   login, it is open source, and it is run by the user or someone the user
   trusts. The login page says clearly that a Fireside account is not the

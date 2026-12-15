@@ -1,0 +1,59 @@
+{
+  "enabled": true,
+  "connection": "connected",
+  "lastError": null,
+  "lastErrorAt": null,
+  "joinAvailable": true,
+  "settings": {
+    "joinMode": "roles",
+    "joinRoleIds": ["10000000000000001", "10000000000000002"],
+    "joinDays": 3,
+    "joinCanCreateApiKeys": false,
+    "apiKeyCommand": true,
+    "postNames": "both",
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3,
+    "emojis": true
+  },
+  "routes": [
+    {
+      "id": 1,
+      "channelId": "10000000000000010",
+      "channelName": "drops",
+      "type": "valuable_drop",
+      "minValue": 1000000,
+      "enabled": true,
+      "createdAt": "2026-12-15T12:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "channelId": "10000000000000011",
+      "channelName": "big-drops",
+      "type": "valuable_drop",
+      "minValue": 50000000,
+      "enabled": false,
+      "createdAt": "2026-12-15T12:05:00.000Z"
+    },
+    {
+      "id": 3,
+      "channelId": "10000000000000012",
+      "channelName": "achievements",
+      "type": "level_up",
+      "minValue": null,
+      "enabled": true,
+      "createdAt": "2026-12-15T12:00:00.000Z"
+    }
+  ],
+  "outbox": {
+    "waiting": 2,
+    "lastError": "Discord answered 403 (50013)",
+    "lastErrorAt": "2026-12-15T12:30:00.000Z"
+  },
+  "weekly": {
+    "week": "2026-W50",
+    "status": "sent",
+    "players": 4,
+    "minPlayers": 3
+  },
+  "emojiCount": 2001
+}

@@ -260,6 +260,13 @@
       "when": 1797364345718,
       "tag": "0036_discord_weekly_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797366989639,
+      "tag": "0037_discord_emojis",
+      "breakpoints": true
     }
   ]
 }

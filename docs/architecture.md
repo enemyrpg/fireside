@@ -605,7 +605,13 @@ module, because it keeps a connection open instead of making requests.
   set and no user, account or event (a partial unique index on week and
   route keeps it to one), or a `skipped` row with fewer players than
   `weeklyMinPlayers`. The sender sends it without a consent check and
-  expires it after Wednesday noon. All three tables are state, not derived;
+  expires it after Wednesday noon. Before a post goes, `posts/emojis.ts`
+  finds or makes the emojis for its skill, boss and coin icons on the bot's
+  application (`discord_emojis`: one per application and icon hash, at most
+  3 new per post, a failed icon tried again after an hour) and the sender
+  puts them in the text; the once-a-minute check also deletes emojis of icons
+  that changed, or all of them with `emojis` off, 5 per run
+  ([ADR 0026](decisions/0026-icons-as-discord-emojis.md)). All four tables are state, not derived;
   deleting a user removes their rows (the shared summaries have none). Audit actions:
   `discord.route.create`, `discord.route.update`, `discord.route.delete`
   (the admin), `discord.posts.update` (the user, target `account:<id>`).

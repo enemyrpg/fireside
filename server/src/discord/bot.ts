@@ -24,6 +24,7 @@ import {
   type Answer,
   type CommandContext,
 } from './commands.js';
+import { createEmojiMaker } from './posts/emojis.js';
 import { createPostSender } from './posts/sender.js';
 import { queueWeeklySummaries } from './posts/weekly.js';
 import { testPost } from './posts/message.js';
@@ -352,7 +353,14 @@ export function startDiscordBot({
   const client = createClient(token.token, events);
 
   // Posts from the outbox, only while connected (docs/discord.md).
-  const sender = createPostSender({ db, client, log, now: clock, timeZone });
+  const emojis = createEmojiMaker({
+    db,
+    client,
+    log,
+    now: clock,
+    applicationId: () => applicationId,
+  });
+  const sender = createPostSender({ db, client, log, now: clock, timeZone, emojis });
   let lastWeeklyCheck = 0;
   const postTimer = setInterval(() => {
     if (state.connection !== 'connected' || isStopped()) return;
@@ -368,6 +376,8 @@ export function startDiscordBot({
           'Discord weekly summary failed',
         );
       }
+      // Emojis of icons that changed, or all of them when turned off.
+      void emojis.cleanUp();
     }
     void sender.run();
   }, POST_INTERVAL_MS);

@@ -160,10 +160,12 @@ describe('Discord link routes', () => {
         postNames: 'osrs',
         skipOldDrops: true,
         weeklyMinPlayers: 3,
+        emojis: true,
       },
       routes: [],
       outbox: { waiting: 0, lastError: null, lastErrorAt: null },
       weekly: null,
+      emojiCount: 0,
     });
     const changed = await send('PATCH', '', '/api/v1/admin/discord', {
       joinMode: 'everyone',
@@ -173,6 +175,7 @@ describe('Discord link routes', () => {
       postNames: 'both',
       skipOldDrops: false,
       weeklyMinPlayers: 5,
+      emojis: false,
     });
     expect(changed.statusCode, changed.body).toBe(200);
     expect(adminDiscordResponseSchema.parse(changed.json()).settings).toEqual({
@@ -184,6 +187,7 @@ describe('Discord link routes', () => {
       postNames: 'both',
       skipOldDrops: false,
       weeklyMinPlayers: 5,
+      emojis: false,
     });
     expect(
       db
@@ -199,6 +203,7 @@ describe('Discord link routes', () => {
       { action: 'settings.update', target: 'setting:discord_post_names' },
       { action: 'settings.update', target: 'setting:discord_skip_old_drops' },
       { action: 'settings.update', target: 'setting:discord_weekly_min_players' },
+      { action: 'settings.update', target: 'setting:discord_emojis' },
     ]);
     expect((await send('PATCH', '', '/api/v1/admin/discord', {})).statusCode).toBe(400);
     expect((await send('PATCH', '', '/api/v1/admin/discord', { joinDays: 8 })).statusCode).toBe(

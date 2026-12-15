@@ -348,7 +348,7 @@ function fakeClient() {
   return { client, posts, failures };
 }
 
-function senderFor(run: TestRun) {
+function senderFor(run: TestRun, emojis?: Parameters<typeof createPostSender>[0]['emojis']) {
   const fake = fakeClient();
   const lines: { level: string; obj: object; msg: string }[] = [];
   let now = START;
@@ -363,6 +363,7 @@ function senderFor(run: TestRun) {
     log,
     now: () => now,
     timeZone: 'UTC',
+    ...(emojis ? { emojis } : {}),
   });
   return { ...fake, lines, sender, setNow: (date: Date) => (now = date) };
 }
@@ -913,6 +914,25 @@ describe('more kinds of posts', () => {
       'New personal best: **1:02.40** · team of 2 · KC 413',
     );
     expect(posts[1]?.post.image?.name).toBe('boss.png');
+  });
+
+  it('adds the emojis for a post’s icons as it sends it', async () => {
+    const { run, db, f } = consenting();
+    route(db, 'personal_best');
+    const kc = f.kc(START.toISOString(), { killCount: 413, timeSeconds: 62.4, teamSize: 2 });
+    receive(run, [{ ...kc, payload: { ...kc.payload, personalBest: true } }], START);
+    const asked: PostPayload[] = [];
+    const { sender, posts } = senderFor(run, {
+      forPost(payload) {
+        asked.push(payload);
+        return Promise.resolve(new Map([['BOSS:Vorkath', '<:v:1>']]));
+      },
+    });
+    await sender.run();
+    expect(asked.map((payload) => payload.kind)).toEqual(['personal_best']);
+    expect(posts[0]?.post.embed.description).toBe(
+      '<:v:1> New personal best: **1:02.40** · team of 2 · KC 413',
+    );
   });
 });
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   DISCORD_ROUTE_TYPES,
+  DISCORD_EMOJI_LIMIT,
   DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS,
   DISCORD_WEEKLY_LOWEST_MIN_PLAYERS,
   MAX_DISCORD_ROUTE_VALUE,
@@ -66,6 +67,12 @@ export const discordSettingsSchema = z.strictObject({
     .int()
     .min(DISCORD_WEEKLY_LOWEST_MIN_PLAYERS)
     .max(DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS),
+  /**
+   * Show the skill and boss icons from the plugin as emojis in posts. The bot
+   * makes them on its own Discord application; turning this off deletes them.
+   * Default `true`.
+   */
+  emojis: z.boolean(),
 });
 
 /**
@@ -147,6 +154,8 @@ export const adminDiscordResponseSchema = z.strictObject({
   outbox: discordOutboxStatusSchema,
   /** The last shared weekly summary, or `null` before the first. */
   weekly: discordWeeklyStatusSchema.nullable(),
+  /** Emojis the bot has made from icons, at most `DISCORD_EMOJI_LIMIT`. */
+  emojiCount: z.int().nonnegative().max(DISCORD_EMOJI_LIMIT),
 });
 
 /**

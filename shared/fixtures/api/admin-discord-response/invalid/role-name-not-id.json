@@ -12,7 +12,8 @@
     "apiKeyCommand": false,
     "postNames": "osrs",
     "skipOldDrops": true,
-    "weeklyMinPlayers": 3
+    "weeklyMinPlayers": 3,
+    "emojis": true
   },
   "routes": [],
   "outbox": {
@@ -20,5 +21,6 @@
     "lastError": null,
     "lastErrorAt": null
   },
-  "weekly": null
+  "weekly": null,
+  "emojiCount": 0
 }

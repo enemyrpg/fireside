@@ -244,17 +244,17 @@ qualifies for. **Send test message** checks that the bot may post in the
 channel: give it **View Channel**, **Send Messages**, **Embed Links** and
 **Attach Files** there. What a route can post (the thresholds are fixed):
 
-| Route                   | Posted when                                                                                              |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Valuable drops          | One item in a drop is worth at least the route's minimum value                                           |
-| Raid purples            | A unique from the chest of Chambers of Xeric, Theatre of Blood or Tombs of Amascut, whatever it is worth |
-| Pets                    | A new pet (not a duplicate)                                                                              |
-| Level milestones        | A skill reaches level 50, 60, 70, 80, 90 or 99                                                           |
-| Kill count milestones   | A boss's kill count reaches 100, 500, 1,000, then every 1,000                                            |
-| Personal bests          | The game says a kill was a new personal best                                                             |
-| Quests                  | A quest is completed                                                                                     |
-| Achievement diaries     | A diary tier is completed                                                                                |
-| Weekly summary (shared) | On Mondays: last week's total for everyone with posts on, without names (see below)                      |
+| Route                   | Posted when                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Valuable drops          | One item in a drop is worth at least the route's minimum value                      |
+| Raid purples            | A unique from the chest of a raid on the Raids tab, whatever it is worth            |
+| Pets                    | A new pet (not a duplicate)                                                         |
+| Level milestones        | A skill reaches level 50, 60, 70, 80, 90 or 99                                      |
+| Kill count milestones   | A boss's kill count reaches 100, 500, 1,000, then every 1,000                       |
+| Personal bests          | The game says a kill was a new personal best                                        |
+| Quests                  | A quest is completed                                                                |
+| Achievement diaries     | A diary tier is completed                                                           |
+| Weekly summary (shared) | On Mondays: last week's total for everyone with posts on, without names (see below) |
 
 A valuable drop's value is per item: quantity × the GE price the plugin sent
 with the drop, like the value filter in the dashboard, so 50 cheap items
@@ -314,7 +314,8 @@ when it happened. When the server has the boss's icon, the source and kill
 count move to the footer, next to the icon (on trial). A drop with several items worth the minimum is titled
 "Twisted bow + 1 more" and lists each item (most valuable first, with
 quantity and value) and the total. A unique from a raid's chest (a "purple"
-from Chambers of Xeric, Theatre of Blood or Tombs of Amascut) is purple and
+from any raid the Raids tab knows: Chambers of Xeric, Theatre of Blood, Tombs
+of Amascut and The Fractured Archive) is purple and
 says "raid purple"; other drops are orange. Loot from another player says
 "a player", never a name. The admin chooses the name in posts: the OSRS
 name (default), the Discord user as a mention, or both (the name at the
@@ -331,6 +332,24 @@ icon is missing, the post waits up to 2 minutes for the plugin to upload it,
 then goes without. Skill and boss icons are uploaded once, so a post never
 waits for them; quests and diaries have no icon. The icon is shown 2–3 times its size, with sharp
 pixels, so it doesn't look lost in the corner of the post.
+
+**Emojis.** Skill, boss and raid icons also stand in the text, as emojis:
+before the skill in a level post ("Level milestone"), before the boss in a
+kill count or personal best post, before a pet's source, and before the top
+skills and bosses in the weekly summary. A coin icon stands before a drop's
+value. Discord only shows custom emojis in the text under the title, not in
+the title itself. The bot makes the emojis on its own Discord application
+the first time a post needs one (at most 3 per post), from the icons the
+server has, and reuses them. For coins it uses the largest stack the server
+has an icon for; today the plugin sends a single coin. When an icon changes,
+the bot makes a new emoji and deletes the old one. Discord allows 2,000
+emojis per application; past that, posts show plain text. A post never
+waits for an emoji: if one can't be made, the post goes without it, and the
+bot tries that icon again an hour later. **Show skill, boss and coin icons
+as emojis** in **Settings → Discord** is on by default and shows how many
+there are; turning it off deletes them all. With a new bot token, the old
+bot's emojis stay with the old application
+([ADR 0026](decisions/0026-icons-as-discord-emojis.md)).
 
 **When posts are made.** Only when a new event arrives from the plugin. A
 `rebuild`, `reprocess` or restart never posts anything, and nothing is
