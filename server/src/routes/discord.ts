@@ -18,7 +18,7 @@ import { ADMIN_ROUTE, USER_ROUTE } from '../auth/dashboard-auth.js';
 import type { DiscordBot } from '../discord/bot.js';
 import { describeFailure } from '../discord/client.js';
 import { getDiscordSettings, updateDiscordSettings } from '../discord/settings.js';
-import { accountPosts, setAccountPosts } from '../discord/posts/consent.js';
+import { accountPosts, PostsOffError, setAccountPosts } from '../discord/posts/consent.js';
 import {
   createRoute,
   deleteRoute,
@@ -124,14 +124,27 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
   // Works with the bot off too: a user can always turn posts off.
   app.put('/auth/discord/posts/:accountId', USER_ROUTE, (request): DiscordPostsResponse => {
     const { accountId } = parseRequest(accountParamsSchema, request.params, 'params');
-    const { enabled } = parseRequest(updateDiscordPostsRequestSchema, request.body, 'body');
+    const { enabled, weekly } = parseRequest(updateDiscordPostsRequestSchema, request.body, 'body');
     const user = requestUser(request);
-    const done = app.db.transaction(
-      (tx) => setAccountPosts(tx, { userId: user.id, accountId, enabled, now: now() }),
-      { behavior: 'immediate' },
-    );
+    let done: boolean;
+    try {
+      done = app.db.transaction(
+        (tx) =>
+          setAccountPosts(tx, {
+            userId: user.id,
+            accountId,
+            ...(enabled === undefined ? {} : { enabled }),
+            ...(weekly === undefined ? {} : { weekly }),
+            now: now(),
+          }),
+        { behavior: 'immediate' },
+      );
+    } catch (error) {
+      if (error instanceof PostsOffError) throw new ApiError(409, 'CONFLICT', error.message);
+      throw error;
+    }
     if (!done) throw new ApiError(404, 'NOT_FOUND', 'Account not found');
-    request.log.info({ userId: user.id, accountId, enabled }, 'Discord posts changed');
+    request.log.info({ userId: user.id, accountId, enabled, weekly }, 'Discord posts changed');
     return accountPosts(app.db, user.id, options.enabled);
   });
 

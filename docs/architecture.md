@@ -605,7 +605,11 @@ module, because it keeps a connection open instead of making requests.
   set and no user, account or event (a partial unique index on week and
   route keeps it to one), or a `skipped` row with fewer players than
   `weeklyMinPlayers`. The sender sends it without a consent check and
-  expires it after Wednesday noon. Before a post goes, `posts/emojis.ts`
+  expires it after Wednesday noon. For each `weekly_account` route it also
+  adds a row per account whose `discord_account_posts` has both `enabled`
+  and `weekly`, with the account's own week (a `skipped` row for a week
+  with nothing in it; a partial unique index on week, route and account);
+  the sender checks both again before it goes. Before a post goes, `posts/emojis.ts`
   finds or makes the emojis for its skill, boss and coin icons on the bot's
   application (`discord_emojis`: one per application and icon hash, at most
   3 new per post, a failed icon tried again after an hour) and the sender

@@ -6,6 +6,7 @@ import type {
   DiscordRolesResponse,
   UpdateDiscordRouteRequest,
   UpdateDiscordSettingsRequest,
+  UpdateDiscordPostsRequest,
 } from '@fireside/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiSend } from './client';
@@ -130,9 +131,9 @@ export function useDiscordPosts(enabled: boolean) {
 export function useSetDiscordPosts() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ accountId, enabled }: { accountId: number; enabled: boolean }) =>
+    mutationFn: ({ accountId, ...body }: { accountId: number } & UpdateDiscordPostsRequest) =>
       apiSend<DiscordPostsResponse>('PUT', `/auth/discord/posts/${String(accountId)}`, {
-        body: { enabled },
+        body,
         schema: 'discord-posts-response',
       }),
     onSuccess: (posts) => {

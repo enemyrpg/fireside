@@ -318,7 +318,10 @@ answers are only visible to the person who asked.
   count, personal best, quest or diary the pet, skills and levels, boss,
   time, quests or diary tiers; and when it happened. The shared weekly
   summary holds only totals for everyone together and the number of
-  players, never a user, account or name. Sent, failed, cancelled and
+  players, never a user, account or name. An account's own weekly summary
+  (only when its user said yes to it) holds that account's numbers for the
+  week: play time, XP and levels, top skills and bosses, loot value and the
+  best drop, pets, collection log items, quests and diary tiers. Sent, failed, cancelled and
   skipped posts are deleted after 30 days. Discord keeps the
   posts it got: everyone in the channel sees the account's name (or the
   Discord user, as the admin chose), the drop or milestone and its icon. Posts

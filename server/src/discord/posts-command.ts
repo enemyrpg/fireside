@@ -49,6 +49,8 @@ interface OwnAccount {
   accountId: number;
   name: string | null;
   enabled: boolean;
+  /** The account's own weekly summary (only with `enabled`). */
+  weekly: boolean;
 }
 
 const COMMAND = `/${BRANDING.shortName}`;
@@ -107,9 +109,18 @@ export function sharingText({
   return lines.join('\n');
 }
 
-function statusLines(accounts: readonly OwnAccount[]): string {
+/** Whether the admin posts accounts' own weekly summaries. */
+const weeklyOffered = (sharing: DiscordSharing) =>
+  sharing.routes.some((route) => route.type === 'weekly_account');
+
+function statusLines(accounts: readonly OwnAccount[], weekly = false): string {
   return accounts
-    .map((account) => `- ${escapeMarkdown(accountLabel(account))}: ${onOff(account.enabled)}`)
+    .map(
+      (account) =>
+        `- ${escapeMarkdown(accountLabel(account))}: ${onOff(account.enabled)}${
+          weekly && account.enabled ? `, weekly summary ${onOff(account.weekly)}` : ''
+        }`,
+    )
     .join('\n');
 }
 
@@ -146,6 +157,7 @@ function menu(
   { issued, selected, note }: { issued: number; selected: Selection; note?: string },
 ): { content: string; components: MessageComponents } {
   const several = accounts.length > 1;
+  const offered = weeklyOffered(shared);
   // "All accounts" takes one of the menu's 25 places.
   const shown = accounts.slice(0, several ? MAX_CHOICES - 1 : MAX_CHOICES);
   const chosen = selectedAccounts(shown, selected);
@@ -160,10 +172,22 @@ function menu(
     sharingText(shared),
     '',
     '**Your accounts**',
-    statusLines(accounts),
+    statusLines(accounts, offered),
     '',
-    'Choose an account, then turn posts on or off.',
+    offered
+      ? 'Choose an account, then turn posts, or its weekly summary, on or off.'
+      : 'Choose an account, then turn posts on or off.',
   ].join('\n');
+  const weeklyButton = (on: boolean): MessageComponents[number]['components'][number] => ({
+    type: ComponentType.Button,
+    style: on ? ButtonStyle.Success : ButtonStyle.Secondary,
+    label: on ? 'Weekly summary on' : 'Weekly summary off',
+    custom_id: `${POSTS_ID_PREFIX}weekly-${onOff(on)}:${chosenId}:${String(issued)}`,
+    // The weekly summary needs posts on; only a change that does something.
+    disabled: on
+      ? !chosen.some((account) => account.enabled && !account.weekly)
+      : !chosen.some((account) => account.weekly),
+  });
   const button = (enabled: boolean): MessageComponents[number]['components'][number] => ({
     type: ComponentType.Button,
     style: enabled ? ButtonStyle.Success : ButtonStyle.Secondary,
@@ -195,6 +219,14 @@ function menu(
         ],
       },
       { type: ComponentType.ActionRow, components: [button(true), button(false)] },
+      ...(offered
+        ? [
+            {
+              type: ComponentType.ActionRow as const,
+              components: [weeklyButton(true), weeklyButton(false)],
+            },
+          ]
+        : []),
     ],
   };
 }
@@ -297,7 +329,8 @@ export function postsMenuPress(press: ButtonPress, context: PostsContext): Posts
       ...menu(accounts, own.sharing, { issued, selected: selectionOf(press.values[0]) }),
     };
   }
-  if ((action !== 'on' && action !== 'off') || rest.length !== 2) return null;
+  const weekly = action === 'weekly-on' || action === 'weekly-off';
+  if ((action !== 'on' && action !== 'off' && !weekly) || rest.length !== 2) return null;
   const selected = selectionOf(rest[0]);
   const targets = selectedAccounts(accounts, selected);
   if (targets.length === 0) {
@@ -310,13 +343,41 @@ export function postsMenuPress(press: ButtonPress, context: PostsContext): Posts
       }),
     };
   }
+  if (weekly) {
+    const on = action === 'weekly-on';
+    // Only accounts with posts on can have a weekly summary.
+    const changing = targets.filter((account) => !on || account.enabled);
+    for (const account of changing) {
+      setAccountPosts(context.db, {
+        userId: own.userId,
+        accountId: account.accountId,
+        weekly: on,
+        now,
+      });
+    }
+    const after = ownAccounts(context.db, press.userId);
+    const names = changing.map((account) => escapeMarkdown(accountLabel(account))).join(', ');
+    return {
+      kind: 'update',
+      ...menu('refusal' in after ? accounts : after.accounts, own.sharing, {
+        issued,
+        selected,
+        note:
+          changing.length === 0
+            ? 'Turn posts on for the account first.'
+            : `Weekly summary turned ${onOff(on)} for ${names}.`,
+      }),
+    };
+  }
   const enabled = action === 'on';
   for (const account of targets) {
     setAccountPosts(context.db, { userId: own.userId, accountId: account.accountId, enabled, now });
   }
   const changed = new Set(targets.map((account) => account.accountId));
   const updated = accounts.map((candidate) =>
-    changed.has(candidate.accountId) ? { ...candidate, enabled } : candidate,
+    changed.has(candidate.accountId)
+      ? { ...candidate, enabled, weekly: enabled && candidate.weekly }
+      : candidate,
   );
   const names = targets.map((account) => escapeMarkdown(accountLabel(account))).join(', ');
   return {

@@ -94,15 +94,18 @@ the caller is linked or the bot is off. `DELETE /auth/discord/link` removes
 the caller's link and answers `204`, also when there was none and when the
 bot is off. All three work in local mode too and only touch the caller.
 `GET /auth/discord/posts` lists the caller's own OSRS accounts with `accountId`,
-`name` (current name, or `null`) and `enabled` (the bot may post about it;
-`false` until the user turns it on), `available` (the bot is on and the
+`name` (current name, or `null`), `enabled` (the bot may post about it;
+`false` until the user turns it on) and `weekly` (also post the account's
+own weekly summary; only with `enabled`, `false` until turned on), `available` (the bot is on and the
 admin has an enabled route), and `sharing`: what the server posts, for the
 user to see (`routes` that are on, each with `type`, `channelName` and
 `minValue`, `null` except for `valuable_drop`, but no channel ID;
 `postNames`; `skipOldDrops`; `weeklyMinPlayers`). `PUT /auth/discord/posts/:accountId` with
-`{ "enabled": true|false }` changes it and answers with the same body; off
-drops the account's waiting posts. It is `404` for an account that isn't the
-caller's, and works with the bot off, so posts can always be turned off
+`{ "enabled": true|false, "weekly": true|false }` (either or both) changes
+them and answers with the same body. `enabled` off also turns `weekly` off
+and drops the account's waiting posts; `weekly` off drops its waiting weekly
+summaries; `weekly: true` is `409` while posts are off. It is `404` for an
+account that isn't the caller's, and works with the bot off, so posts can always be turned off
 ([discord.md](discord.md#posts)).
 
 Discord bot settings (since 1.45.0), admin only
@@ -120,7 +123,7 @@ needs) and `emojis` (show skill, boss and coin icons as emojis, default
 also has `routes` (`id`, `channelId`, `channelName`, `type`, `minValue` in
 coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
 `valuable_drop`, `raid_purple`, `pet`, `level_up`, `kc_milestone`,
-`personal_best`, `quest`, `diary` or `weekly_shared`, and only
+`personal_best`, `quest`, `diary`, `weekly_shared` or `weekly_account`, and only
 `valuable_drop` has a `minValue`. It also has `outbox` (`waiting`, and
 `lastError`/`lastErrorAt` of the last post that failed, or `null`) and
 `weekly`: the last shared weekly summary (`week`, `status` `waiting`,

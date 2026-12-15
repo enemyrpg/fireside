@@ -175,6 +175,7 @@ const ROUTE_TYPES = [
   'quest',
   'diary',
   'weekly_shared',
+  'weekly_account',
 ] as const satisfies readonly DiscordRouteType[];
 
 export const discordRoutes = sqliteTable('discord_routes', {
@@ -207,6 +208,8 @@ export const discordAccountPosts = sqliteTable('discord_account_posts', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  /** Also post the account's own weekly summary. Only with `enabled`. */
+  weekly: integer('weekly', { mode: 'boolean' }).notNull().default(false),
   updatedAt: text('updated_at').notNull(),
 });
 
@@ -214,7 +217,8 @@ export const discordAccountPosts = sqliteTable('discord_account_posts', {
  * Posts waiting for the bot, and what became of them (docs/discord.md). A
  * row is only ever added when a new event arrives, or for a weekly summary
  * by the bot's weekly check, never by a rebuild, so nothing is posted twice:
- * one row per event and route, and one per week and route. Not derived, and
+ * one row per event and route, one per week and route for the shared weekly
+ * summary, and one per week, route and account for an account's own. Not derived, and
  * `rebuild` never touches it. Finished rows are deleted after 30 days, and
  * all of a user's rows with the user.
  */
@@ -253,6 +257,10 @@ export const discordOutbox = sqliteTable(
     uniqueIndex('discord_outbox_week_route_idx')
       .on(table.week, table.routeId)
       .where(sql`account_id IS NULL`),
+    // An account's own weekly summary: once per week, route and account.
+    uniqueIndex('discord_outbox_week_route_account_idx')
+      .on(table.week, table.routeId, table.accountId)
+      .where(sql`week IS NOT NULL AND account_id IS NOT NULL`),
     index('discord_outbox_status_idx').on(table.status, table.nextAttemptAt),
     index('discord_outbox_user_idx').on(table.userId),
     index('discord_outbox_account_idx').on(table.accountId),

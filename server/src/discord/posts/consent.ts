@@ -1,5 +1,5 @@
 import type { DiscordPostsResponse, DiscordSharing } from '@fireside/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { accountTarget, audit } from '../../audit/audit.js';
 import type { Queryable } from '../../db/index.js';
 import {
@@ -56,6 +56,7 @@ export function accountPosts(
       accountId: accountIds.id,
       name: accounts.displayName,
       enabled: discordAccountPosts.enabled,
+      weekly: discordAccountPosts.weekly,
     })
     .from(accountIds)
     .leftJoin(accounts, eq(accounts.id, accountIds.id))
@@ -70,13 +71,25 @@ export function accountPosts(
       accountId: row.accountId,
       name: row.name === null || row.name === '' ? null : row.name,
       enabled: row.enabled ?? false,
+      weekly: (row.enabled ?? false) && (row.weekly ?? false),
     })),
   };
 }
 
+/** `weekly: true` for an account whose posts are off. */
+export class PostsOffError extends Error {
+  constructor() {
+    super('Turn posts on for the account first');
+    this.name = 'PostsOffError';
+  }
+}
+
 /**
- * Turns posts on or off for one of the user's own accounts. Off drops the
- * account's posts still waiting. `false` when the account isn't theirs.
+ * Turns posts, or the account's own weekly summary, on or off for one of the
+ * user's own accounts. Posts off turns the weekly summary off too and drops
+ * the account's posts still waiting; the weekly summary off drops its own
+ * that are still waiting. `false` when the account isn't theirs; throws
+ * `PostsOffError` for a weekly summary without posts.
  */
 export function setAccountPosts(
   db: Queryable,
@@ -84,8 +97,9 @@ export function setAccountPosts(
     userId,
     accountId,
     enabled,
+    weekly,
     now,
-  }: { userId: number; accountId: number; enabled: boolean; now: Date },
+  }: { userId: number; accountId: number; enabled?: boolean; weekly?: boolean; now: Date },
 ): boolean {
   const own = db
     .select({ id: accountIds.id })
@@ -95,16 +109,25 @@ export function setAccountPosts(
   if (!own) return false;
   const at = now.toISOString();
   const current = db
-    .select({ enabled: discordAccountPosts.enabled })
+    .select({ enabled: discordAccountPosts.enabled, weekly: discordAccountPosts.weekly })
     .from(discordAccountPosts)
     .where(eq(discordAccountPosts.accountId, accountId))
     .get();
-  if ((current?.enabled ?? false) === enabled) return true;
+  const wasEnabled = current?.enabled ?? false;
+  const wasWeekly = wasEnabled && (current?.weekly ?? false);
+  const nextEnabled = enabled ?? wasEnabled;
+  if (weekly === true && !nextEnabled) throw new PostsOffError();
+  const nextWeekly = nextEnabled && (weekly ?? wasWeekly);
+  if (nextEnabled === wasEnabled && nextWeekly === (current?.weekly ?? false)) return true;
   db.insert(discordAccountPosts)
-    .values({ accountId, userId, enabled, updatedAt: at })
-    .onConflictDoUpdate({ target: discordAccountPosts.accountId, set: { enabled, updatedAt: at } })
+    .values({ accountId, userId, enabled: nextEnabled, weekly: nextWeekly, updatedAt: at })
+    .onConflictDoUpdate({
+      target: discordAccountPosts.accountId,
+      set: { enabled: nextEnabled, weekly: nextWeekly, updatedAt: at },
+    })
     .run();
-  if (!enabled) cancelWaitingPosts(db, { accountId, now });
+  if (!nextEnabled) cancelWaitingPosts(db, { accountId, now });
+  else if (!nextWeekly) cancelWaitingWeekly(db, { accountId, now });
   audit(db, {
     actorUserId: userId,
     action: 'discord.posts.update',
@@ -112,6 +135,20 @@ export function setAccountPosts(
     now,
   });
   return true;
+}
+
+/** Drops an account's own weekly summaries still waiting. */
+function cancelWaitingWeekly(db: Queryable, { accountId, now }: { accountId: number; now: Date }) {
+  db.update(discordOutbox)
+    .set({ status: 'cancelled', finishedAt: now.toISOString() })
+    .where(
+      and(
+        eq(discordOutbox.accountId, accountId),
+        eq(discordOutbox.status, 'pending'),
+        isNotNull(discordOutbox.week),
+      ),
+    )
+    .run();
 }
 
 /** Drops the posts still waiting for an account (or, without one, for a user). */
