@@ -66,11 +66,6 @@ function imagesFor(db: Db, payload: PostPayload): PostImages {
     return { icon, footerIcon };
   }
   switch (payload.kind) {
-    case 'weekly_shared': {
-      // The drop was last week: its icon is there by now, or won't come.
-      const best = payload.totals?.bestDrop;
-      return { icon: best ? png(getIcon(db, best.itemId)) : null };
-    }
     case 'level_up': {
       const [highest] = sortedLevels(payload);
       return { icon: highest ? png(getSkillIcon(db, highest.skill)) : null };

@@ -417,37 +417,35 @@ export function weekChange(now: number, before: number | null): string | null {
 }
 
 /**
- * Last week's total for everyone with posts on, as a grid of numbers. Never
- * a name, a mention or a number per player (docs/discord.md). `icon` is the
- * best drop's item icon, when the server has it.
+ * Last week's total for everyone with posts on, as a grid of numbers in
+ * full rows of three, so it fills the post's width. Never a name, a mention
+ * or a number per player (docs/discord.md).
  */
-export function weeklySharedPost(payload: WeeklySharedPayload, icon: Buffer | null): ChannelPost {
+export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
   const { totals } = payload;
   const week = String(Number(payload.week.slice(6)));
   const fields: NonNullable<ChannelPost['embed']['fields']> = [];
-  const lines: string[] = [];
+  const stat = (name: string, value: string) => {
+    fields.push({ name, value, inline: true });
+  };
   if (totals) {
-    lines.push(
-      totals.playedSeconds > 0
-        ? `${plural(payload.players, 'player', 'players')} played **${formatHours(totals.playedSeconds)}** together`
-        : `${plural(payload.players, 'player', 'players')} together`,
-    );
     const change = weekChange(totals.playedSeconds, totals.previousPlayedSeconds);
-    if (change !== null) lines.push(`${change} play time vs the week before`);
-
-    const stat = (name: string, value: number, text = count(value)) => {
-      if (value > 0) fields.push({ name, value: `**${text}**`, inline: true });
-    };
-    stat('XP gained', totals.xpGained, formatGp(totals.xpGained));
-    stat('Levels gained', totals.levelsGained);
-    stat('Boss kills', totals.bossKills);
-    stat('Loot value', totals.lootValue, formatGp(totals.lootValue));
-    stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, totals.bigDrops);
-    stat('Pets', totals.pets);
-    stat('Collection log', totals.clogItems);
-    stat('Quests', totals.quests);
-    stat('Diary tiers', totals.diaryTiers);
-
+    stat(
+      'Played',
+      `**${formatHours(totals.playedSeconds)}**${change === null ? '' : `\n${change} vs the week before`}`,
+    );
+    stat('XP gained', `**${formatGp(totals.xpGained)}**`);
+    stat('Levels gained', `**${count(totals.levelsGained)}**`);
+    stat('Loot value', `**${formatGp(totals.lootValue)}**`);
+    stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
+    stat('Boss kills', `**${count(totals.bossKills)}**`);
+    // A third row only when there is something in it.
+    const questsAndDiaries = totals.quests + totals.diaryTiers;
+    if (totals.pets + totals.clogItems + questsAndDiaries > 0) {
+      stat('Pets', `**${count(totals.pets)}**`);
+      stat('Collection log', `**${count(totals.clogItems)}**`);
+      stat('Quests & diaries', `**${count(questsAndDiaries)}**`);
+    }
     if (totals.topSkills.length > 0) {
       fields.push({
         name: 'Top skills',
@@ -476,17 +474,15 @@ export function weeklySharedPost(payload: WeeklySharedPayload, icon: Buffer | nu
       });
     }
   }
-  const best = totals?.bestDrop;
   return {
     embed: {
       author: 'Weekly summary',
       title: `Week ${week} · ${dayRange(payload.firstDay, payload.lastDay)}`,
-      description: lines.join('\n'),
+      description: `${plural(payload.players, 'player', 'players')} with posts on, together`,
       color: POST_COLOR,
       ...(fields.length > 0 ? { fields } : {}),
     },
-    footer: { text: 'Everyone with posts on, together' },
-    ...(best ? thumbnail(`item-${String(best.itemId)}.png`, icon) : {}),
+    footer: { text: `${BRANDING.displayName} · no names, only totals` },
   };
 }
 
@@ -514,7 +510,7 @@ export function buildPost(
     case 'diary':
       return diaryPost(payload, author, names);
     case 'weekly_shared':
-      return weeklySharedPost(payload, images.icon);
+      return weeklySharedPost(payload);
   }
 }
 
