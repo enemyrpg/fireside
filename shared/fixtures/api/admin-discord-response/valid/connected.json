@@ -31,6 +31,15 @@
       "minValue": 50000000,
       "enabled": false,
       "createdAt": "2026-12-15T12:05:00.000Z"
+    },
+    {
+      "id": 3,
+      "channelId": "10000000000000012",
+      "channelName": "achievements",
+      "type": "level_up",
+      "minValue": null,
+      "enabled": true,
+      "createdAt": "2026-12-15T12:00:00.000Z"
     }
   ],
   "outbox": {

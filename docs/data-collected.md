@@ -313,17 +313,19 @@ answers are only visible to the person who asked.
   through Discord in the answer.
 - **Posts.** A user's choice, per OSRS account, to let the bot post about
   it (off until they turn it on), and the posts waiting to be sent, are
-  stored. A waiting post holds what it shows: the items, their GE prices,
-  where the drop came from, the kill count and when it happened. Sent,
+  stored. A waiting post holds what it shows: for a drop the items, their
+  GE prices, where it came from and the kill count; for a pet, level, kill
+  count, personal best, quest or diary the pet, skills and levels, boss,
+  time, quests or diary tiers; and when it happened. Sent,
   failed and cancelled posts are deleted after 30 days. Discord keeps the
   posts it got: everyone in the channel sees the account's name (or the
-  Discord user, as the admin chose), the drop and the item icon. Posts
+  Discord user, as the admin chose), the drop or milestone and its icon. Posts
   already in Discord stay there when posts are turned off or the user is
   deleted. Where a user turns posts on, they see what the admin chose to
   share (**What is shared**, and `/fireside posts` in Discord). See
   [discord.md](discord.md#posts).
 - **Settings → Discord** also stores the routes: channel IDs and names, and
-  the minimum values.
+  what each route posts, and the minimum values of drop routes.
 - **The log** has no Discord user IDs, names, link codes, tokens, command
   content, channels or post content.
 

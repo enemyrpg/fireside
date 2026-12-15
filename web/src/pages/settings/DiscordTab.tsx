@@ -1,14 +1,19 @@
 import {
   BRANDING,
   DISCORD_OLD_DROP_HOURS,
+  DISCORD_ROUTE_DETAILS,
+  DISCORD_ROUTE_LABELS,
+  DISCORD_ROUTE_TYPES,
   MAX_DISCORD_JOIN_DAYS,
   MAX_DISCORD_ROUTE_VALUE,
   MAX_DISCORD_ROUTES,
   type AdminDiscordResponse,
+  type CreateDiscordRouteRequest,
   type DiscordConnection,
   type DiscordJoinMode,
   type DiscordPostNames,
   type DiscordRoute,
+  type DiscordRouteType,
 } from '@fireside/shared';
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import {
@@ -38,13 +43,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { formatGp } from '@/format';
 import { useFormat } from '@/hooks/useFormat';
 import { parseGp } from '@/lib/gp-input';
+import { routeText } from './discordRoutes';
 import { SettingsLayout } from './SettingsLayout';
 
 // Settings → Discord (admin): the bot's state, who may make a user with
-// `/fireside join`, and where the bot posts valuable drops (docs/discord.md).
+// `/fireside join`, and where the bot posts drops and milestones (docs/discord.md).
 // Each change is saved at once.
 
 const COMMAND_ROOT = `/${BRANDING.shortName}`;
@@ -323,9 +328,7 @@ function RouteRow({ route }: { route: DiscordRoute }) {
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <span className="font-medium">#{route.channelName}</span>
-          <span className="block text-xs text-text-2">
-            Valuable drops: an item worth {formatGp(route.minValue)} or more
-          </span>
+          <span className="block text-xs text-text-2">{routeText(route)}</span>
         </div>
         <Switch
           label={`Post in #${route.channelName}`}
@@ -376,6 +379,7 @@ function AddRouteForm({ connected }: { connected: boolean }) {
   const channels = useDiscordChannels(connected);
   const create = useCreateDiscordRoute();
   const [channelId, setChannelId] = useState('');
+  const [type, setType] = useState<DiscordRouteType>('valuable_drop');
   const [minValue, setMinValue] = useState('1M');
   const [invalid, setInvalid] = useState(false);
   const valueId = useId();
@@ -411,17 +415,21 @@ function AddRouteForm({ connected }: { connected: boolean }) {
       : undefined;
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // Only valuable drops have a minimum value.
     const value = parseGp(minValue, MAX_DISCORD_ROUTE_VALUE);
-    setInvalid(value === undefined);
-    if (value === undefined || channelId === '' || create.isPending) return;
-    create.mutate(
-      { channelId, type: 'valuable_drop', minValue: value },
-      {
-        onSuccess: () => {
-          setChannelId('');
-        },
+    const request: CreateDiscordRouteRequest | undefined =
+      type !== 'valuable_drop'
+        ? { channelId, type }
+        : value === undefined
+          ? undefined
+          : { channelId, type, minValue: value };
+    setInvalid(request === undefined);
+    if (request === undefined || channelId === '' || create.isPending) return;
+    create.mutate(request, {
+      onSuccess: () => {
+        setChannelId('');
       },
-    );
+    });
   };
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2.5">
@@ -439,26 +447,49 @@ function AddRouteForm({ connected }: { connected: boolean }) {
             ))}
           </SelectContent>
         </Select>
-        <div className="flex items-center gap-2">
-          <Label htmlFor={valueId} className="text-xs font-normal whitespace-nowrap text-text-2">
-            Item worth at least
-          </Label>
-          <Input
-            id={valueId}
-            value={minValue}
-            autoComplete="off"
-            className="w-28 bg-page"
-            aria-invalid={invalid}
-            onChange={(event) => {
-              setMinValue(event.target.value);
-              setInvalid(false);
-            }}
-          />
-        </div>
+        <Select
+          value={type}
+          onValueChange={(value) => {
+            setType(value as DiscordRouteType);
+            setInvalid(false);
+          }}
+        >
+          <SelectTrigger aria-label="What to post" className="min-w-40 flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DISCORD_ROUTE_TYPES.map((option) => (
+              <SelectItem key={option} value={option} textValue={DISCORD_ROUTE_LABELS[option]}>
+                {DISCORD_ROUTE_LABELS[option]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {type === 'valuable_drop' && (
+          <div className="flex items-center gap-2">
+            <Label htmlFor={valueId} className="text-xs font-normal whitespace-nowrap text-text-2">
+              Item worth at least
+            </Label>
+            <Input
+              id={valueId}
+              value={minValue}
+              autoComplete="off"
+              className="w-28 bg-page"
+              aria-invalid={invalid}
+              onChange={(event) => {
+                setMinValue(event.target.value);
+                setInvalid(false);
+              }}
+            />
+          </div>
+        )}
         <Button type="submit" disabled={channelId === '' || create.isPending}>
           {create.isPending ? 'Adding…' : 'Add route'}
         </Button>
       </div>
+      {type !== 'valuable_drop' && (
+        <p className="m-0 text-xs text-text-2">Posts {DISCORD_ROUTE_DETAILS[type]}.</p>
+      )}
       {channels.data.channels.length === 0 && (
         <p className="m-0 text-xs text-text-2">The Discord server has no text channels.</p>
       )}
@@ -481,9 +512,10 @@ function PostsCard({ state }: { state: AdminDiscordResponse }) {
       <CardHeader title="Posts" />
       <div className="flex flex-col gap-4">
         <p className="m-0 text-sm text-text-2">
-          The bot posts valuable drops in the channels below, for the OSRS accounts whose users
-          turned posts on in Settings → Profile. Nobody&apos;s drops are posted until they do. Give
-          the bot View Channel, Send Messages, Embed Links and Attach Files in each channel.
+          The bot posts drops and milestones in the channels below, each route one kind, for the
+          OSRS accounts whose users turned posts on in Settings → Profile. Nothing about an account
+          is posted until they do. Give the bot View Channel, Send Messages, Embed Links and Attach
+          Files in each channel.
         </p>
         {routes.length > 0 ? (
           <ul aria-label="Routes" className="m-0 list-none p-0">
@@ -519,7 +551,7 @@ function PostsCard({ state }: { state: AdminDiscordResponse }) {
           />
         </div>
         <Switch
-          label={`Skip drops older than ${String(DISCORD_OLD_DROP_HOURS)} hours`}
+          label={`Skip posts about events older than ${String(DISCORD_OLD_DROP_HOURS)} hours`}
           checked={settings.skipOldDrops}
           disabled={update.isPending}
           onChange={(skipOldDrops) => {
@@ -528,7 +560,7 @@ function PostsCard({ state }: { state: AdminDiscordResponse }) {
         />
         <p className="-mt-2 mb-0 text-xs text-text-3">
           The plugin keeps what it collects while the server is away and sends it later. With this
-          off, those drops are posted too, with the time they happened.
+          off, those drops and milestones are posted too, with the time they happened.
         </p>
         <Row label="Waiting to be posted">
           <span className="tabular-nums">{outbox.waiting}</span>

@@ -577,17 +577,22 @@ module, because it keeps a connection open instead of making requests.
   the admin's routes (`discord_routes`: channel, type, minimum value) and
   each user's choice per account (`discord_account_posts`, off without a
   row). `storeEvents` takes an `onStored` hook that the ingest route sets
-  only with `DISCORD_ENABLED`: for each newly stored `loot` event it adds a
-  row to `discord_outbox` per enabled route with an item worth the minimum,
-  in the same transaction (`server/src/discord/posts/queue.ts`). The
+  only with `DISCORD_ENABLED`: for each newly stored event it adds a row to
+  `discord_outbox` per enabled route of a type that takes it (a `loot`
+  event with an item worth the minimum or a raid purple, a new `pet.drop`, a
+  `kc` milestone or personal best, a level milestone, quest or diary), in
+  the same transaction (`server/src/discord/posts/queue.ts`). Levels,
+  quests and diaries compare the snapshot with the account's previous one,
+  read from `events`, since the projections only run after this
+  transaction; a snapshot with a newer one already stored never posts. The
   projections never come here, so `rebuild`, `reprocess`, startup and
   recomputes post nothing, and the unique (event, route) key keeps a drop
-  from being posted twice. With `skipOldDrops` (default on) drops over 6
+  from being posted twice. With `skipOldDrops` (default on) events over 6
   hours old on arrival are skipped. While connected, the bot runs the sender
   every 5 seconds (`server/src/discord/posts/sender.ts`): oldest first, it
   checks consent and the route again (cancelled otherwise), expires posts
   over 6 hours old, waits up to 2 minutes for a missing item icon from
-  `item_icons`, builds the embed (`posts/message.ts`) with the account's
+  `item_icons` (skill and boss icons from `named_icons` never wait), builds the embed (`posts/message.ts`) with the account's
   current name, and posts it through `client.ts` with the icon attached,
   scaled up 2–3× with nearest neighbour (`posts/icon-scale.ts`, with
   `pngjs`) because Discord shows small thumbnails at their own size.

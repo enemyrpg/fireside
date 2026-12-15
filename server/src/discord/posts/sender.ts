@@ -8,19 +8,22 @@ import {
   discordOutbox,
   discordRoutes,
 } from '../../db/schema.js';
-import { getIcon } from '../../icons/store.js';
+import { getBossIcon, getIcon, getSkillIcon } from '../../icons/store.js';
 import type { JobLogger } from '../../jobs/session-timeout.js';
 import { describeFailure, type DiscordClient } from '../client.js';
 import { getDiscordSettings } from '../settings.js';
-import { dropPost } from './message.js';
-import { OLD_DROP_MS, type DropPostPayload } from './queue.js';
+import { buildPost, sortedLevels, type PostImages } from './message.js';
+import { OLD_DROP_MS, type PostPayload } from './queue.js';
 
 // Sends the posts in the Discord outbox, oldest first (docs/discord.md). Run
 // by the bot every few seconds while it is connected. Each post is checked
 // again before it goes: the user must still let the bot post about the
 // account, and the route must still be on.
 
-/** How long a post waits for its item icon, which the plugin uploads after a sync. */
+/**
+ * How long a post waits for its item icon, which the plugin uploads after a
+ * sync. Skill and boss icons are uploaded once, so a post never waits for them.
+ */
 export const ICON_WAIT_MS = 2 * 60 * 1000;
 /** Waits before trying a post again. After the last one it has failed. */
 export const RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000] as const;
@@ -34,6 +37,45 @@ const BATCH = 20;
  * channel, or the channel is gone.
  */
 const PERMANENT = new Set([400, 401, 403, 404]);
+
+/** The item whose icon a post shows, or `null` when it shows none or a named one. */
+function itemIconFor(payload: PostPayload): number | null {
+  switch (payload.kind) {
+    case 'valuable_drop':
+    case 'raid_purple':
+      return payload.items[0]?.itemId ?? null;
+    case 'pet':
+      return payload.pet?.itemId ?? null;
+    default:
+      return null;
+  }
+}
+
+const png = (icon: { png: Uint8Array } | undefined) => (icon ? Buffer.from(icon.png) : null);
+
+/** The icons the server has for a post: from the plugin's uploads. */
+function imagesFor(db: Db, payload: PostPayload): PostImages {
+  const itemId = itemIconFor(payload);
+  if (itemId !== null) {
+    const icon = png(getIcon(db, itemId));
+    if (payload.kind !== 'valuable_drop' && payload.kind !== 'raid_purple') return { icon };
+    // On trial: the boss's icon next to its name (docs/discord.md).
+    const { source } = payload;
+    const footerIcon = source.type === 'PLAYER' ? null : png(getBossIcon(db, source.name));
+    return { icon, footerIcon };
+  }
+  switch (payload.kind) {
+    case 'level_up': {
+      const [highest] = sortedLevels(payload);
+      return { icon: highest ? png(getSkillIcon(db, highest.skill)) : null };
+    }
+    case 'kc_milestone':
+    case 'personal_best':
+      return { icon: png(getBossIcon(db, payload.boss)) };
+    default:
+      return { icon: null };
+  }
+}
 
 export interface PostSender {
   /** Sends what is due. Never throws; a run already going is not repeated. */
@@ -115,15 +157,15 @@ export function createPostSender({
         finish(row.id, 'cancelled', at);
         continue;
       }
-      const payload = JSON.parse(row.payload) as DropPostPayload;
+      const payload = JSON.parse(row.payload) as PostPayload;
       if (settings.skipOldDrops && at.getTime() - Date.parse(payload.occurredAt) > OLD_DROP_MS) {
         finish(row.id, 'expired', at);
         continue;
       }
-      const first = payload.items[0];
-      const icon = first ? (getIcon(db, first.itemId)?.png ?? null) : null;
+      const itemId = itemIconFor(payload);
+      const images = imagesFor(db, payload);
       const iconDeadline = Date.parse(row.createdAt) + ICON_WAIT_MS;
-      if (icon === null && first && at.getTime() < iconDeadline) {
+      if (images.icon === null && itemId !== null && at.getTime() < iconDeadline) {
         // The plugin uploads icons right after a sync: wait a little for it.
         db.update(discordOutbox)
           .set({ nextAttemptAt: new Date(iconDeadline).toISOString() })
@@ -131,11 +173,11 @@ export function createPostSender({
           .run();
         continue;
       }
-      const post = dropPost(
+      const post = buildPost(
         payload,
         { osrsName: row.osrsName, discordUserId: row.discordUserId },
         settings.postNames,
-        icon === null ? null : Buffer.from(icon),
+        images,
       );
       try {
         await client.postMessage(row.channelId, post);

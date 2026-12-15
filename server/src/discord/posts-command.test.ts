@@ -325,14 +325,30 @@ describe(`/${COMMAND_NAME} posts`, () => {
       },
       admin,
     );
+    createRoute(
+      db,
+      {
+        channelId: '10000000000000011',
+        channelName: 'pets',
+        type: 'pet',
+        minValue: null,
+        enabled: true,
+      },
+      admin,
+    );
     updateDiscordSettings(db, { postNames: 'both', skipOldDrops: false }, admin);
     expect(sharingText(shared())).toBe(
       [
         '**What this server posts in Discord**, for accounts you turn on:',
         '- Valuable drops: one item worth at least 50M, in #big\\_drops',
+        '- Pets: a new pet (not a duplicate), in #pets',
         'Posts show your OSRS name and your Discord name as a mention, which never pings.',
-        'Drops that reach the server late are posted too, with the time they happened.',
+        'Events that reach the server late are posted too, with the time they happened.',
       ].join('\n'),
+    );
+    updateDiscordSettings(db, { skipOldDrops: true }, admin);
+    expect(sharingText(shared())).toContain(
+      'Events that reach the server more than 6 hours late are not posted.',
     );
   });
 });

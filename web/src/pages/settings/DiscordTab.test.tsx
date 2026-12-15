@@ -98,7 +98,7 @@ describe('Settings → Discord', () => {
     renderApp('/settings/discord');
     const list = await screen.findByRole('list', { name: 'Routes' });
     expect(within(list).getByText('#drops')).toBeTruthy();
-    expect(within(list).getByText('Valuable drops: an item worth 1M gp or more')).toBeTruthy();
+    expect(within(list).getByText('Valuable drops: one item worth at least 1M gp')).toBeTruthy();
     expect(
       within(list).getByRole('switch', { name: 'Post in #big-drops' }).getAttribute('aria-checked'),
     ).toBe('false');
@@ -137,6 +137,33 @@ describe('Settings → Discord', () => {
           )
           .map(([, init]) => JSON.parse(init?.body as string) as unknown),
       ).toEqual([{ channelId: '10000000000000011', type: 'valuable_drop', minValue: 2_500_000 }]);
+    });
+  });
+
+  it('adds a route of another kind, without a minimum value', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': { body: { ...connected, routes: [] } },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'POST /api/v1/admin/discord/routes': { body: connected },
+    });
+    renderApp('/settings/discord');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: 'Channel' }));
+    await user.click(await screen.findByRole('option', { name: '#drops' }));
+    await user.click(screen.getByRole('combobox', { name: 'What to post' }));
+    await user.click(await screen.findByRole('option', { name: 'Pets' }));
+    expect(screen.queryByLabelText('Item worth at least')).toBeNull();
+    expect(screen.getByText('Posts a new pet (not a duplicate).')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Add route' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls
+          .filter(
+            ([url, init]) => url === '/api/v1/admin/discord/routes' && init?.method === 'POST',
+          )
+          .map(([, init]) => JSON.parse(init?.body as string) as unknown),
+      ).toEqual([{ channelId: '10000000000000010', type: 'pet' }]);
     });
   });
 
@@ -184,7 +211,9 @@ describe('Settings → Discord', () => {
     renderApp('/settings/discord');
     await userEvent
       .setup()
-      .click(await screen.findByRole('switch', { name: 'Skip drops older than 6 hours' }));
+      .click(
+        await screen.findByRole('switch', { name: 'Skip posts about events older than 6 hours' }),
+      );
     await waitFor(() => {
       expect(patches(fetchMock)).toEqual([{ skipOldDrops: false }]);
     });

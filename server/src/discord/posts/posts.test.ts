@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { makeSolidPng, type Event, type LootItem } from '@fireside/shared';
+import { makeSolidPng, type DiscordRouteType, type Event, type LootItem } from '@fireside/shared';
 import { PNG } from 'pngjs';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../../app.js';
 import { createApiKey } from '../../auth/api-keys.js';
-import { discordLinks, discordOutbox, events, itemIcons } from '../../db/schema.js';
+import { discordLinks, discordOutbox, events, itemIcons, namedIcons } from '../../db/schema.js';
 import { storeEvents } from '../../ingest/store.js';
 import {
   projectPending,
@@ -28,8 +28,16 @@ import type { ChannelPost, DiscordClient } from '../client.js';
 import { updateDiscordSettings } from '../settings.js';
 import { accountPosts, setAccountPosts } from './consent.js';
 import { scaleIcon } from './icon-scale.js';
-import { dropPost, formatGp, POST_COLOR, postPeople, PURPLE_COLOR } from './message.js';
-import { queueDiscordPosts, type DropPostPayload } from './queue.js';
+import {
+  buildPost,
+  dropPost,
+  formatDuration,
+  formatGp,
+  POST_COLOR,
+  postPeople,
+  PURPLE_COLOR,
+} from './message.js';
+import { queueDiscordPosts, type DropPostPayload, type PostPayload } from './queue.js';
 import { createRoute, deleteRoute, outboxStatus, updateRoute } from './routes.js';
 import { createPostSender, ICON_WAIT_MS, KEEP_FINISHED_MS, RETRY_MS } from './sender.js';
 
@@ -549,6 +557,7 @@ describe('sending posts', () => {
 });
 
 describe('what a post looks like', () => {
+  const NO_IMAGES = { icon: null };
   const payload: DropPostPayload = {
     kind: 'valuable_drop',
     occurredAt: START.toISOString(),
@@ -558,7 +567,12 @@ describe('what a post looks like', () => {
   };
 
   it('never names another player, escapes markdown and never shows a bare mention', () => {
-    const post = dropPost(payload, { osrsName: 'Zezima_', discordUserId: null }, 'discord', null);
+    const post = dropPost(
+      payload,
+      { osrsName: 'Zezima_', discordUserId: null },
+      'discord',
+      NO_IMAGES,
+    );
     // An author line shows plain text: the name needs no escaping there.
     expect(post.embed.author).toBe('Zezima_');
     expect(post.embed.title).toBe('Item\\_\\*1\\* ×1,000');
@@ -590,7 +604,7 @@ describe('what a post looks like', () => {
         { itemId: 21047, name: 'Torn prayer scroll', quantity: 2, gePrice: 1_000_000 },
       ],
     };
-    const post = dropPost(raid, { osrsName: 'Zezima', discordUserId: null }, 'osrs', null);
+    const post = dropPost(raid, { osrsName: 'Zezima', discordUserId: null }, 'osrs', NO_IMAGES);
     expect(post.embed.title).toBe('Twisted bow + 1 more');
     expect(post.embed.description).toBe(
       'Twisted bow · **1.35B**\nTorn prayer scroll ×2 · **2M**\n' +
@@ -602,7 +616,7 @@ describe('what a post looks like', () => {
       { ...raid, source: { type: 'NPC', name: 'Vorkath' }, items: raid.items.slice(0, 1) },
       { osrsName: 'Zezima', discordUserId: null },
       'osrs',
-      null,
+      NO_IMAGES,
     );
     expect(elsewhere.embed.color).toBe(POST_COLOR);
     expect(elsewhere.embed.description).toBe('**1.35B** from Vorkath · KC 87');
@@ -625,5 +639,391 @@ describe('what a post looks like', () => {
     expect(
       [8866, 26_700, 175_000, 999_999, 12_080_000, 333_100_000, 2_130_000_000].map(formatGp),
     ).toEqual(['8,866', '26.7K', '175K', '1M', '12.08M', '333.1M', '2.13B']);
+  });
+});
+
+describe('more kinds of posts', () => {
+  const route = (db: TestRun['database']['db'], type: DiscordRouteType, channelId = CHANNEL) =>
+    createRoute(
+      db,
+      {
+        channelId,
+        channelName: type,
+        type,
+        minValue: type === 'valuable_drop' ? 1_000_000 : null,
+        enabled: true,
+      },
+      admin,
+    );
+
+  function consenting() {
+    const context = setup();
+    setAccountPosts(context.db, {
+      userId: FIRST_USER_ID,
+      accountId: context.accountId,
+      enabled: true,
+      now: START,
+    });
+    return context;
+  }
+
+  const payloads = (run: TestRun) =>
+    outbox(run).map((row) => JSON.parse(row.payload) as PostPayload);
+
+  const namedIcon = (db: TestRun['database']['db'], kind: 'SKILL' | 'BOSS', key: string) => {
+    const png = Buffer.from(makeSolidPng(20, 20, [1, 2, 3, 255]));
+    db.insert(namedIcons)
+      .values({
+        kind,
+        key,
+        png,
+        sha256: createHash('sha256').update(png).digest('hex'),
+        width: 20,
+        height: 20,
+        updatedAt: START.toISOString(),
+      })
+      .run();
+  };
+
+  it('posts a raid purple whatever it is worth, once per channel instead of a valuable drop', () => {
+    const { run, db, f } = consenting();
+    const purples = route(db, 'raid_purple');
+    const drops = route(db, 'valuable_drop', OTHER_CHANNEL);
+    // A cheap purple (Dexterous prayer scroll) and an expensive non-purple.
+    receive(
+      run,
+      [
+        f.loot(START.toISOString(), {
+          source: { type: 'EVENT', name: 'Chambers of Xeric' },
+          items: [item(21034, 1, 500_000, 'Dexterous prayer scroll'), item(1, 1, 3_000_000)],
+        }),
+      ],
+      START,
+    );
+    expect(outbox(run).map((row) => row.routeId)).toEqual([purples.id, drops.id]);
+    expect(payloads(run)[0]).toMatchObject({ kind: 'raid_purple', items: [{ itemId: 21034 }] });
+
+    // Both routes in one channel: only the purple post.
+    const { run: run2, db: db2, f: f2 } = consenting();
+    const purples2 = route(db2, 'raid_purple');
+    route(db2, 'valuable_drop');
+    receive(
+      run2,
+      [
+        f2.loot(START.toISOString(), {
+          source: { type: 'EVENT', name: 'Chambers of Xeric' },
+          items: [item(20997, 1, 1_350_000_000, 'Twisted bow')],
+        }),
+      ],
+      START,
+    );
+    expect(outbox(run2).map((row) => row.routeId)).toEqual([purples2.id]);
+
+    // The same item from elsewhere is no purple.
+    receive(
+      run2,
+      [
+        f2.loot(START.toISOString(), {
+          items: [item(21034, 1, 500_000, 'Dexterous prayer scroll')],
+        }),
+      ],
+      START,
+    );
+    expect(outbox(run2)).toHaveLength(1);
+  });
+
+  it('posts new pets, not duplicates', () => {
+    const { run, db, f } = consenting();
+    route(db, 'pet');
+    receive(
+      run,
+      [
+        f.petDrop(START.toISOString()),
+        f.petDrop(START.toISOString(), { message: 'DUPLICATE' }),
+        f.petDrop(START.toISOString(), { message: 'BACKPACK', pet: null, source: null }),
+      ],
+      START,
+    );
+    expect(payloads(run)).toEqual([
+      {
+        kind: 'pet',
+        occurredAt: START.toISOString(),
+        pet: { itemId: 21992, name: 'Vorki' },
+        source: { type: 'ACTIVITY', name: 'Vorkath' },
+      },
+      { kind: 'pet', occurredAt: START.toISOString(), pet: null, source: null },
+    ]);
+  });
+
+  it('posts levels 50 to 90 by tens and 99, the highest passed, never from the first snapshot', () => {
+    const { run, db, f } = consenting();
+    route(db, 'level_up');
+    const level = (value: number) => ({ xp: value * 1000, level: value });
+    receive(run, [f.xpSnapshot(at(-3 * HOUR).toISOString(), { MINING: level(98) })], START);
+    expect(outbox(run)).toEqual([]);
+    receive(
+      run,
+      [
+        f.xpSnapshot(at(-2 * HOUR).toISOString(), {
+          MINING: level(99),
+          ATTACK: level(48),
+          COOKING: level(1),
+        }),
+      ],
+      START,
+    );
+    receive(
+      run,
+      [
+        f.xpSnapshot(at(-HOUR).toISOString(), {
+          MINING: level(99),
+          ATTACK: level(71),
+          COOKING: level(49),
+        }),
+      ],
+      START,
+    );
+    // An older snapshot arriving late compares with nothing.
+    receive(run, [f.xpSnapshot(at(-4 * HOUR).toISOString(), { MINING: level(90) })], START);
+    expect(payloads(run).map((payload) => payload.kind === 'level_up' && payload.levels)).toEqual([
+      [{ skill: 'MINING', level: 99 }],
+      [{ skill: 'ATTACK', level: 70 }],
+    ]);
+  });
+
+  it('posts kill count milestones and personal bests', () => {
+    const { run, db, f } = consenting();
+    route(db, 'kc_milestone');
+    route(db, 'personal_best', OTHER_CHANNEL);
+    const kc = (killCount: number, pb?: number) => {
+      const event = f.kc(START.toISOString(), {
+        killCount,
+        boss: 'vorkath',
+        ...(pb === undefined ? {} : { timeSeconds: pb }),
+      });
+      return pb === undefined
+        ? event
+        : { ...event, payload: { ...event.payload, personalBest: true } };
+    };
+    receive(
+      run,
+      [kc(99), kc(100), kc(101, 62.4), kc(500), kc(999), kc(1000), kc(2000), kc(2500)],
+      START,
+    );
+    expect(payloads(run)).toEqual([
+      { kind: 'kc_milestone', occurredAt: START.toISOString(), boss: 'Vorkath', killCount: 100 },
+      {
+        kind: 'personal_best',
+        occurredAt: START.toISOString(),
+        boss: 'Vorkath',
+        seconds: 62.4,
+        teamSize: null,
+        killCount: 101,
+      },
+      { kind: 'kc_milestone', occurredAt: START.toISOString(), boss: 'Vorkath', killCount: 500 },
+      { kind: 'kc_milestone', occurredAt: START.toISOString(), boss: 'Vorkath', killCount: 1000 },
+      { kind: 'kc_milestone', occurredAt: START.toISOString(), boss: 'Vorkath', killCount: 2000 },
+    ]);
+  });
+
+  it('posts newly completed quests and diaries, compared with the previous snapshot', () => {
+    const { run, db, f } = consenting();
+    route(db, 'quest');
+    route(db, 'diary', OTHER_CHANNEL);
+    receive(
+      run,
+      [
+        f.questsSnapshot(at(-2 * HOUR).toISOString(), {
+          quests: { COOKS_ASSISTANT: 'FINISHED', DRAGON_SLAYER_I: 'IN_PROGRESS' },
+        }),
+        f.diariesSnapshot(at(-2 * HOUR).toISOString(), { diaries: { VARROCK: ['EASY'] } }),
+      ],
+      START,
+    );
+    expect(outbox(run)).toEqual([]);
+    receive(
+      run,
+      [
+        f.questsSnapshot(at(-HOUR).toISOString(), {
+          // A quest the game just added is not news.
+          quests: {
+            COOKS_ASSISTANT: 'FINISHED',
+            DRAGON_SLAYER_I: 'FINISHED',
+            NEW_QUEST: 'FINISHED',
+          },
+        }),
+        f.diariesSnapshot(at(-HOUR).toISOString(), {
+          diaries: { VARROCK: ['EASY', 'MEDIUM', 'HARD'], NEW_REGION: ['EASY'] },
+        }),
+      ],
+      START,
+    );
+    expect(payloads(run)).toEqual([
+      { kind: 'quest', occurredAt: at(-HOUR).toISOString(), quests: ['Name of DRAGON_SLAYER_I'] },
+      {
+        kind: 'diary',
+        occurredAt: at(-HOUR).toISOString(),
+        diaries: [
+          { region: 'VARROCK', tier: 'MEDIUM' },
+          { region: 'VARROCK', tier: 'HARD' },
+        ],
+      },
+    ]);
+  });
+
+  it('skips old events of every kind while the admin wants that', () => {
+    const { run, db, f } = consenting();
+    route(db, 'pet');
+    receive(run, [f.petDrop(at(-7 * HOUR).toISOString())], START);
+    expect(outbox(run)).toEqual([]);
+    updateDiscordSettings(db, { skipOldDrops: false }, admin);
+    receive(run, [f.petDrop(at(-7 * HOUR).toISOString())], START);
+    expect(outbox(run)).toHaveLength(1);
+  });
+
+  it('sends skill and boss icons without waiting, and puts the boss icon next to a drop source', async () => {
+    const { run, db, f } = consenting();
+    route(db, 'level_up');
+    route(db, 'personal_best');
+    route(db, 'valuable_drop');
+    namedIcon(db, 'SKILL', 'MINING');
+    namedIcon(db, 'BOSS', 'Vorkath');
+    receive(run, [f.xpSnapshot(at(-HOUR).toISOString(), { MINING: { xp: 1, level: 98 } })], START);
+    const kc = f.kc(START.toISOString(), { killCount: 413, timeSeconds: 62.4, teamSize: 2 });
+    receive(
+      run,
+      [
+        f.xpSnapshot(START.toISOString(), { MINING: { xp: 2, level: 99 } }),
+        { ...kc, payload: { ...kc.payload, personalBest: true } },
+        f.loot(START.toISOString(), {
+          items: [item(11286, 1, 2_850_000, 'Draconic visage')],
+          killCount: 413,
+          source: { type: 'NPC', name: 'Vorkath' },
+        }),
+      ],
+      START,
+    );
+    const { sender, posts } = senderFor(run);
+    await sender.run();
+    // The drop waits for its item icon; the others go at once.
+    expect(posts.map(({ post }) => post.embed.title)).toEqual(['Level 99 Mining', 'Vorkath']);
+    expect(posts[0]?.post.image?.name).toBe('skill.png');
+    expect(posts[1]?.post.embed.description).toBe(
+      'New personal best: **1:02.40** · team of 2 · KC 413',
+    );
+    expect(posts[1]?.post.image?.name).toBe('boss.png');
+  });
+});
+
+describe('what the other posts look like', () => {
+  const author = { osrsName: 'Zezima', discordUserId: null };
+  const occurredAt = START.toISOString();
+
+  it('puts the source in the footer when the boss has an icon', () => {
+    const payload: DropPostPayload = {
+      kind: 'raid_purple',
+      occurredAt,
+      source: { type: 'NPC', name: 'Vorkath' },
+      killCount: 412,
+      items: [item(11286, 1, 2_850_000, 'Draconic visage')],
+    };
+    const footerIcon = Buffer.from('boss');
+    const post = dropPost(payload, author, 'osrs', { icon: null, footerIcon });
+    expect(post.embed.description).toBe('**2.85M** raid purple');
+    expect(post.embed.color).toBe(PURPLE_COLOR);
+    expect(post.footer).toEqual({ text: 'Vorkath · KC 412' });
+    expect(post.footerImage).toEqual({ name: 'source.png', png: footerIcon });
+    const plain = dropPost({ ...payload, kind: 'valuable_drop' }, author, 'osrs', {
+      icon: null,
+      footerIcon,
+    });
+    expect(plain.embed.description).toBe('**2.85M**');
+  });
+
+  it('builds pets, levels, kill counts, personal bests, quests and diaries', () => {
+    const pet = buildPost(
+      {
+        kind: 'pet',
+        occurredAt,
+        pet: { itemId: 13320, name: 'Heron' },
+        source: { type: 'SKILL', name: 'FISHING' },
+      },
+      author,
+      'osrs',
+      { icon: null },
+    );
+    expect([pet.embed.title, pet.embed.description]).toEqual([
+      'Heron',
+      'New pet while training Fishing',
+    ]);
+    const unknownPet = buildPost(
+      { kind: 'pet', occurredAt, pet: null, source: null },
+      author,
+      'osrs',
+      {
+        icon: null,
+      },
+    );
+    expect([unknownPet.embed.title, unknownPet.embed.description]).toEqual(['New pet', 'New pet']);
+
+    const levels = buildPost(
+      {
+        kind: 'level_up',
+        occurredAt,
+        levels: [
+          { skill: 'ATTACK', level: 70 },
+          { skill: 'RUNECRAFT', level: 99 },
+        ],
+      },
+      author,
+      'osrs',
+      { icon: null },
+    );
+    expect([levels.embed.title, levels.embed.description]).toEqual([
+      'Level 99 Runecraft + 1 more',
+      'Level 99 Runecraft\nLevel 70 Attack',
+    ]);
+
+    const kc = buildPost(
+      { kind: 'kc_milestone', occurredAt, boss: 'Vorkath', killCount: 1000 },
+      author,
+      'osrs',
+      { icon: null },
+    );
+    expect([kc.embed.title, kc.embed.description]).toEqual([
+      '1,000 Vorkath kills',
+      'Kill count milestone',
+    ]);
+
+    const quest = buildPost(
+      { kind: 'quest', occurredAt, quests: ['Dragon Slayer I'] },
+      author,
+      'osrs',
+      {
+        icon: null,
+      },
+    );
+    expect([quest.embed.title, quest.embed.description]).toEqual([
+      'Dragon Slayer I',
+      'Quest complete',
+    ]);
+
+    const diary = buildPost(
+      { kind: 'diary', occurredAt, diaries: [{ region: 'KOUREND', tier: 'ELITE' }] },
+      author,
+      'osrs',
+      { icon: null },
+    );
+    expect(diary.embed.title).toBe('Kourend & Kebos Elite Diary');
+  });
+
+  it('formats times like the game', () => {
+    expect([45, 62.4, 83.6, 3723, 125.05].map(formatDuration)).toEqual([
+      '0:45',
+      '1:02.40',
+      '1:23.60',
+      '1:02:03',
+      '2:05.05',
+    ]);
   });
 });

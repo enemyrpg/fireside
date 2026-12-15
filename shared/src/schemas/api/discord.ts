@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { MAX_DISCORD_ROUTE_VALUE, MAX_DISCORD_ROUTES } from '../../discord-limits.js';
+import {
+  DISCORD_ROUTE_TYPES,
+  MAX_DISCORD_ROUTE_VALUE,
+  MAX_DISCORD_ROUTES,
+} from '../../discord-limits.js';
 import { utcTimestamp } from '../common.js';
 
 // The Discord bot (since 1.45.0, docs/discord.md). Admin side:
@@ -52,8 +56,17 @@ export const discordSettingsSchema = z.strictObject({
   skipOldDrops: z.boolean(),
 });
 
-/** What a route posts. Only valuable drops so far. */
-export const discordRouteTypeSchema = z.enum(['valuable_drop']);
+/**
+ * What a route posts (docs/discord.md):
+ * - `valuable_drop`: a drop with one item worth at least `minValue`;
+ * - `raid_purple`: a unique from a raid's chest, whatever it is worth;
+ * - `pet`: a new pet;
+ * - `level_up`: level 99, and every 10th level from 50;
+ * - `kc_milestone`: kill count 100, 500, 1,000, then every 1,000;
+ * - `personal_best`: a new personal best from a kill;
+ * - `quest`, `diary`: a quest (or miniquest) or diary tier completed.
+ */
+export const discordRouteTypeSchema = z.enum(DISCORD_ROUTE_TYPES);
 
 /** A route's minimum value, in coins. */
 const routeMinValue = z.int().min(1).max(MAX_DISCORD_ROUTE_VALUE);
@@ -62,9 +75,9 @@ const routeMinValue = z.int().min(1).max(MAX_DISCORD_ROUTE_VALUE);
 const channelName = z.string().min(1).max(100);
 
 /**
- * Where the bot posts: a channel, what is posted there, and from what value.
- * A drop is posted when one item in it is worth at least `minValue`
- * (quantity × GE price).
+ * Where the bot posts: a channel, what is posted there, and for valuable
+ * drops from what value. A drop is posted when one item in it is worth at
+ * least `minValue` (quantity × GE price).
  */
 export const discordRouteSchema = z.strictObject({
   id: z.int().positive(),
@@ -72,7 +85,8 @@ export const discordRouteSchema = z.strictObject({
   /** The channel's name when the route was made. */
   channelName,
   type: discordRouteTypeSchema,
-  minValue: routeMinValue,
+  /** Only for `valuable_drop`; `null` for every other type. */
+  minValue: routeMinValue.nullable(),
   enabled: z.boolean(),
   createdAt: utcTimestamp,
 });
@@ -130,19 +144,32 @@ export const discordChannelsResponseSchema = z.strictObject({
   channels: z.array(z.strictObject({ id: discordIdSchema, name: channelName })),
 });
 
+const createRouteFields = {
+  channelId: discordIdSchema,
+  /** Default `true`. */
+  enabled: z.boolean().optional(),
+};
+
 /**
  * `POST /api/v1/admin/discord/routes` body → `200` with the admin response.
- * The channel must be one of the server's text channels (`400` on
+ * `minValue` is required for `valuable_drop` and not allowed for other
+ * types. The channel must be one of the server's text channels (`400` on
  * `channelId` otherwise, `409` when the bot isn't connected or there are
  * `MAX_DISCORD_ROUTES` already).
  */
-export const createDiscordRouteRequestSchema = z.strictObject({
-  channelId: discordIdSchema,
-  type: discordRouteTypeSchema,
-  minValue: routeMinValue,
-  /** Default `true`. */
-  enabled: z.boolean().optional(),
-});
+
+export const createDiscordRouteRequestSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...createRouteFields,
+    type: z.literal('valuable_drop'),
+    minValue: routeMinValue,
+  }),
+  // Every other type has no minimum value.
+  z.strictObject({
+    ...createRouteFields,
+    type: discordRouteTypeSchema.exclude(['valuable_drop']),
+  }),
+]);
 
 /**
  * `PATCH /api/v1/admin/discord/routes/:routeId` body → `200` with the admin
@@ -151,6 +178,7 @@ export const createDiscordRouteRequestSchema = z.strictObject({
  * `409` with Discord's reason.
  */
 export const updateDiscordRouteRequestSchema = z.strictObject({
+  /** Only for a `valuable_drop` route (`400` otherwise). */
   minValue: routeMinValue.optional(),
   enabled: z.boolean().optional(),
 });
@@ -175,7 +203,8 @@ export const discordSharingSchema = z.strictObject({
     z.strictObject({
       type: discordRouteTypeSchema,
       channelName,
-      minValue: routeMinValue,
+      /** Only for `valuable_drop`. */
+      minValue: routeMinValue.nullable(),
     }),
   ),
   postNames: discordPostNamesSchema,

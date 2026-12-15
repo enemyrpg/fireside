@@ -98,7 +98,8 @@ bot is off. All three work in local mode too and only touch the caller.
 `false` until the user turns it on), `available` (the bot is on and the
 admin has an enabled route), and `sharing`: what the server posts, for the
 user to see (`routes` that are on, each with `type`, `channelName` and
-`minValue` but no channel ID; `postNames`; `skipOldDrops`). `PUT /auth/discord/posts/:accountId` with
+`minValue`, `null` except for `valuable_drop`, but no channel ID;
+`postNames`; `skipOldDrops`). `PUT /auth/discord/posts/:accountId` with
 `{ "enabled": true|false }` changes it and answers with the same body; off
 drops the account's waiting posts. It is `404` for an account that isn't the
 caller's, and works with the bot off, so posts can always be turned off
@@ -112,9 +113,12 @@ Discord bot settings (since 1.45.0), admin only
 `joinMode` (`roles` or `everyone`), `joinRoleIds` (Discord role IDs, at most
 25), `joinDays` (1–7), `joinCanCreateApiKeys`, `apiKeyCommand` (is
 `/fireside api-key` on), `postNames` (`osrs`, `discord` or `both`: the name
-in posts) and `skipOldDrops` (skip drops over 6 hours old on arrival). It
-also has `routes` (`id`, `channelId`, `channelName`, `type`
-`valuable_drop`, `minValue` in coins, `enabled`, `createdAt`; at most 10) and
+in posts) and `skipOldDrops` (skip events over 6 hours old on arrival). It
+also has `routes` (`id`, `channelId`, `channelName`, `type`, `minValue` in
+coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
+`valuable_drop`, `raid_purple`, `pet`, `level_up`, `kc_milestone`,
+`personal_best`, `quest` or `diary`, and only `valuable_drop` has a
+`minValue` and
 `outbox` (`waiting`, and `lastError`/`lastErrorAt` of the last post that
 failed, or `null`). `PATCH /admin/discord`
 takes any of the settings, answers with the same body as `GET`, and is `400`
@@ -125,10 +129,11 @@ by an integration). It is `409` while the bot isn't connected or Discord
 doesn't answer. `GET /admin/discord/channels` lists the server's text
 channels (`id`, `name`, in Discord's order), with the same `409`.
 `POST /admin/discord/routes` takes `channelId` (one of those channels, else
-`400` on `channelId`), `type` (`valuable_drop`), `minValue` (1 up to
-2,147,483,647) and optionally `enabled` (default `true`); it is `409` while
+`400` on `channelId`), `type`, `minValue` (1 up to 2,147,483,647; only and
+always with `valuable_drop`) and optionally `enabled` (default `true`); it is `409` while
 the bot isn't connected or with 10 routes. `PATCH /admin/discord/routes/:routeId`
-takes `minValue` and/or `enabled` (`400` with neither). Both answer with the
+takes `minValue` and/or `enabled` (`400` with neither, and on `minValue`
+for a route that isn't `valuable_drop`). Both answer with the
 `GET /admin/discord` body. `DELETE` on a route answers `204` and drops its
 posts. `POST /admin/discord/routes/:routeId/test` posts a test message in
 the channel and answers `204`, or `409` with Discord's reason (or when the

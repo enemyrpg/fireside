@@ -198,7 +198,7 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
               channelId: channel.id,
               channelName: channel.name.slice(0, 100),
               type: body.type,
-              minValue: body.minValue,
+              minValue: body.type === 'valuable_drop' ? body.minValue : null,
               enabled: body.enabled ?? true,
             },
             { actorUserId, now: now() },
@@ -223,7 +223,16 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
     }
     const actorUserId = requestUser(request).id;
     const route = app.db.transaction(
-      (tx) => updateRoute(tx, routeId, body, { actorUserId, now: now() }),
+      (tx) => {
+        const current = getRoute(tx, routeId);
+        // Only valuable drops have a minimum value.
+        if (current && current.type !== 'valuable_drop' && body.minValue !== undefined) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid request', [
+            { path: 'minValue', message: 'Only for valuable drops' },
+          ]);
+        }
+        return updateRoute(tx, routeId, body, { actorUserId, now: now() });
+      },
       { behavior: 'immediate' },
     );
     if (!route) throw new ApiError(404, 'NOT_FOUND', 'Route not found');

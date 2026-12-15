@@ -11,6 +11,11 @@
         "type": "valuable_drop",
         "channelName": "big-drops",
         "minValue": 50000000
+      },
+      {
+        "type": "pet",
+        "channelName": "achievements",
+        "minValue": null
       }
     ],
     "postNames": "both",

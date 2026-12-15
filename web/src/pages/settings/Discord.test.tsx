@@ -155,6 +155,7 @@ describe('Settings → Profile → Discord', () => {
     ).toEqual([
       'Valuable drops: one item worth at least 1M gp, in #drops',
       'Valuable drops: one item worth at least 50M gp, in #big-drops',
+      'Pets: a new pet (not a duplicate), in #achievements',
     ]);
     expect(shared.textContent).toContain(
       'Posts show your OSRS name and your Discord name as a mention',

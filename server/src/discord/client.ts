@@ -177,11 +177,15 @@ export interface DiscordChannel {
   name: string;
 }
 
-/** A post in a channel: one embed, and maybe one image it shows. */
+/** A post in a channel: one embed, and the images it shows. */
 export interface ChannelPost {
   embed: PostEmbed;
   /** A PNG the embed shows as its thumbnail (`attachment://<name>`). */
   image?: { name: string; png: Buffer };
+  /** Small plain text under the embed, next to `footerImage`. */
+  footer?: { text: string };
+  /** A small PNG in front of the footer; only shown with a `footer`. */
+  footerImage?: { name: string; png: Buffer };
 }
 
 /** The parts of a Discord embed the bot uses. */
@@ -461,7 +465,11 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
         .map(({ channel }) => channel)
         .map((channel) => ({ id: channel.id, name: channel.name }));
     },
-    async postMessage(channelId, { embed, image }) {
+    async postMessage(channelId, { embed, image, footer, footerImage }) {
+      const icon = footer ? footerImage : undefined;
+      const files = [image, icon].flatMap((file) =>
+        file ? [{ name: file.name, data: file.png }] : [],
+      );
       await client.api.channels.createMessage(channelId, {
         embeds: [
           {
@@ -471,11 +479,19 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
             ...(embed.timestamp !== undefined ? { timestamp: embed.timestamp } : {}),
             ...(embed.author !== undefined ? { author: { name: embed.author } } : {}),
             ...(image ? { thumbnail: { url: `attachment://${image.name}` } } : {}),
+            ...(footer
+              ? {
+                  footer: {
+                    text: footer.text,
+                    ...(icon ? { icon_url: `attachment://${icon.name}` } : {}),
+                  },
+                }
+              : {}),
           },
         ],
         // A mention shows the name but never pings anyone.
         allowed_mentions: { parse: [] },
-        ...(image ? { files: [{ name: image.name, data: image.png }] } : {}),
+        ...(files.length > 0 ? { files } : {}),
       });
     },
     async fetchServer(guildId) {
