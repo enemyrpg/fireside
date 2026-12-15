@@ -240,6 +240,8 @@ describe(`/${COMMAND_NAME} posts`, () => {
   it('chooses All accounts in the menu, and turns them all on or off from there', () => {
     const { context, own } = setup();
     const menu = postsCommand(command({ account: ALL_ACCOUNTS }), context);
+    // Typed instead of chosen from the suggestions: the same.
+    expect(postsCommand(command({ account: 'all accounts' }), context)).toEqual(menu);
     expect(controls(menu)[0]?.options?.find((option) => option.default)?.label).toBe(
       'All accounts',
     );

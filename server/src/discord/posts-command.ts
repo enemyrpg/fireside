@@ -212,7 +212,8 @@ export function postsCommand(interaction: CommandInteraction, context: PostsCont
   }
 
   let targets: OwnAccount[];
-  if (accountOption.toLowerCase() === ALL_ACCOUNTS) {
+  // "all" when the suggestion was chosen, its name when it was typed.
+  if ([ALL_ACCOUNTS, ALL_OPTION.label.toLowerCase()].includes(accountOption.toLowerCase())) {
     targets = accounts;
   } else if (accountOption !== '') {
     const found = findAccount(accounts, accountOption);
