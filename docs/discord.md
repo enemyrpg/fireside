@@ -259,13 +259,14 @@ late drops are posted. Users only choose yes or no per account.
 
 **`/fireside posts` in Discord** does the same for a linked user. Without
 options it answers with a message only they see: what is shared, the status
-of each of their accounts, a menu to choose an account, and **Turn on** and
-**Turn off**. The menu only lists their own accounts, every press checks the
-account again, and it stops working after 15 minutes. The quick form
-`/fireside posts account:<account> enabled:on|off` does it in one go:
-`account` suggests their own accounts (and "All accounts" when they have
-several), and can be left out with only one account; without `enabled` it
-shows the status. A change made in Discord is the same change as in the
+of each of their accounts, a menu to choose an account (or "All accounts"
+when they have several), and **Turn on** and **Turn off**; a button that
+would change nothing is greyed out. The menu only lists their own accounts,
+every press checks the account again, and it stops working after 15
+minutes. The quick form `/fireside posts account:<account> enabled:on|off`
+does it in one go: `account` suggests their own accounts (and "All
+accounts"), and can be left out with only one account. Without `enabled`,
+it opens the menu with that account (or all of them) already chosen. A change made in Discord is the same change as in the
 dashboard, with the same audit entry (`discord.posts.update`).
 
 What a post looks like: an embed with the account's current OSRS name at

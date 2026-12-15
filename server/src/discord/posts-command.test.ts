@@ -137,6 +137,7 @@ describe(`/${COMMAND_NAME} posts`, () => {
         id: `${POSTS_ID_PREFIX}pick:${String(ISSUED)}`,
         disabled: false,
         options: [
+          { label: 'All accounts', value: ALL_ACCOUNTS, default: false },
           { label: 'Zezima', value: String(ids[0]), default: false },
           { label: 'Iron_Btw', value: String(ids[1]), default: false },
         ],
@@ -214,9 +215,17 @@ describe(`/${COMMAND_NAME} posts`, () => {
       'Posts turned off for Zezima, Iron\\_Btw.\nPosts already in Discord stay there.',
     );
     expect(own().map((account) => account.enabled)).toEqual([false, false]);
-    expect(postsCommand(command({ account: String(ids[1]) }), context).content).toMatch(
-      /^- Iron\\_Btw: off\n\n/,
-    );
+    // Without `enabled`: the menu, with that account already chosen.
+    const iron = postsCommand(command({ account: String(ids[1]) }), context);
+    expect(controls(iron)[0]?.options?.find((option) => option.default)?.label).toBe('Iron_Btw');
+    expect(
+      controls(iron)
+        .slice(1)
+        .map(({ id, disabled }) => ({ id, disabled })),
+    ).toEqual([
+      { id: `${POSTS_ID_PREFIX}on:${String(ids[1])}:${String(ISSUED)}`, disabled: false },
+      { id: `${POSTS_ID_PREFIX}off:${String(ids[1])}:${String(ISSUED)}`, disabled: true },
+    ]);
     expect(postsCommand(command({ enabled: 'on' }), context).content).toMatch(
       /^You have several accounts: choose one with `account:`/,
     );
@@ -226,6 +235,36 @@ describe(`/${COMMAND_NAME} posts`, () => {
     expect(postsCommand(command({ account: 'zezima', enabled: 'maybe' }), context).content).toBe(
       'Choose `on` or `off` for `enabled`.',
     );
+  });
+
+  it('chooses All accounts in the menu, and turns them all on or off from there', () => {
+    const { context, own } = setup();
+    const menu = postsCommand(command({ account: ALL_ACCOUNTS }), context);
+    expect(controls(menu)[0]?.options?.find((option) => option.default)?.label).toBe(
+      'All accounts',
+    );
+    const [on, off] = controls(menu).slice(1);
+    // Both are off: only Turn on does something.
+    expect([on?.disabled, off?.disabled]).toEqual([false, true]);
+    const after = postsMenuPress(press(on?.id ?? ''), context);
+    expect(after?.content).toMatch(/^Posts turned on for Zezima, Iron\\_Btw\./);
+    expect(own().map((account) => account.enabled)).toEqual([true, true]);
+    expect(
+      controls(after)
+        .slice(1)
+        .map(({ disabled }) => disabled),
+    ).toEqual([true, false]);
+    // One on, one off: both buttons do something.
+    postsCommand(command({ account: 'zezima', enabled: 'off' }), context);
+    const mixed = postsMenuPress(
+      press(`${POSTS_ID_PREFIX}pick:${String(ISSUED)}`, [ALL_ACCOUNTS]),
+      context,
+    );
+    expect(
+      controls(mixed)
+        .slice(1)
+        .map(({ disabled }) => disabled),
+    ).toEqual([false, false]);
   });
 
   it('needs no account with only one, and refuses users who are not linked or deactivated', () => {

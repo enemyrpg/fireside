@@ -110,14 +110,34 @@ function ownAccounts(
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
+/** What the menu has chosen: one account (by ID), all of them, or nothing yet. */
+type Selection = number | typeof ALL_ACCOUNTS | null;
+
+/** The menu's entry for every account, offered when there are several. */
+const ALL_OPTION = { label: 'All accounts', value: ALL_ACCOUNTS };
+
+/** The accounts a selection stands for. */
+function selectedAccounts(accounts: readonly OwnAccount[], selected: Selection): OwnAccount[] {
+  if (selected === ALL_ACCOUNTS) return accounts.length > 1 ? [...accounts] : [];
+  return accounts.filter((account) => account.accountId === selected);
+}
+
 /** The menu: what is shared, each account's status, a choice of account and two buttons. */
 function menu(
   accounts: readonly OwnAccount[],
   shared: DiscordSharing,
-  { issued, selected, note }: { issued: number; selected: number | null; note?: string },
+  { issued, selected, note }: { issued: number; selected: Selection; note?: string },
 ): { content: string; components: MessageComponents } {
-  const shown = accounts.slice(0, MAX_CHOICES);
-  const chosen = shown.find((account) => account.accountId === selected) ?? null;
+  const several = accounts.length > 1;
+  // "All accounts" takes one of the menu's 25 places.
+  const shown = accounts.slice(0, several ? MAX_CHOICES - 1 : MAX_CHOICES);
+  const chosen = selectedAccounts(shown, selected);
+  const chosenId =
+    selected === ALL_ACCOUNTS && chosen.length > 0
+      ? ALL_ACCOUNTS
+      : chosen[0] !== undefined
+        ? String(chosen[0].accountId)
+        : 'none';
   const content = [
     ...(note === undefined ? [] : [note, '']),
     sharingText(shared),
@@ -131,9 +151,9 @@ function menu(
     type: ComponentType.Button,
     style: enabled ? ButtonStyle.Success : ButtonStyle.Secondary,
     label: enabled ? 'Turn on' : 'Turn off',
-    custom_id: `${POSTS_ID_PREFIX}${onOff(enabled)}:${chosen ? String(chosen.accountId) : 'none'}:${String(issued)}`,
-    // Only the change that does something can be pressed.
-    disabled: chosen === null || chosen.enabled === enabled,
+    custom_id: `${POSTS_ID_PREFIX}${onOff(enabled)}:${chosenId}:${String(issued)}`,
+    // Only a change that does something can be pressed.
+    disabled: chosen.every((account) => account.enabled === enabled),
   });
   return {
     content,
@@ -145,12 +165,15 @@ function menu(
             type: ComponentType.StringSelect,
             custom_id: `${POSTS_ID_PREFIX}pick:${String(issued)}`,
             placeholder: 'Choose an account',
-            options: shown.map((account) => ({
-              label: accountLabel(account).slice(0, 100),
-              value: String(account.accountId),
-              description: `Posts ${onOff(account.enabled)}`,
-              default: account.accountId === chosen?.accountId,
-            })),
+            options: [
+              ...(several ? [{ ...ALL_OPTION, default: chosenId === ALL_ACCOUNTS }] : []),
+              ...shown.map((account) => ({
+                label: accountLabel(account).slice(0, 100),
+                value: String(account.accountId),
+                description: `Posts ${onOff(account.enabled)}`,
+                default: String(account.accountId) === chosenId,
+              })),
+            ],
           },
         ],
       },
@@ -210,7 +233,11 @@ export function postsCommand(interaction: CommandInteraction, context: PostsCont
   }
 
   if (enabledOption === '') {
-    return { kind: 'message', content: `${statusLines(targets)}\n\n${sharingText(own.sharing)}` };
+    // The menu, with that account (or every account) already chosen.
+    const [first] = targets;
+    const selected: Selection =
+      targets.length > 1 ? ALL_ACCOUNTS : first !== undefined ? first.accountId : null;
+    return { kind: 'message', ...menu(accounts, own.sharing, { issued: seconds(now), selected }) };
   }
   const enabled = enabledOption === 'on';
   for (const account of targets) {
@@ -241,16 +268,21 @@ export function postsMenuPress(press: ButtonPress, context: PostsContext): Posts
   const { accounts } = own;
   if (accounts.length === 0) return { kind: 'update', content: NO_ACCOUNTS, components: [] };
 
+  /** The selection a menu value or button ID names, checked against the user's own accounts. */
+  const selectionOf = (value: string | undefined): Selection => {
+    if (value === ALL_ACCOUNTS) return ALL_ACCOUNTS;
+    return accounts.find((account) => String(account.accountId) === value)?.accountId ?? null;
+  };
   if (action === 'pick') {
-    const picked = accounts.find((account) => String(account.accountId) === press.values[0]);
     return {
       kind: 'update',
-      ...menu(accounts, own.sharing, { issued, selected: picked?.accountId ?? null }),
+      ...menu(accounts, own.sharing, { issued, selected: selectionOf(press.values[0]) }),
     };
   }
   if ((action !== 'on' && action !== 'off') || rest.length !== 2) return null;
-  const account = accounts.find((candidate) => String(candidate.accountId) === rest[0]);
-  if (!account) {
+  const selected = selectionOf(rest[0]);
+  const targets = selectedAccounts(accounts, selected);
+  if (targets.length === 0) {
     return {
       kind: 'update',
       ...menu(accounts, own.sharing, {
@@ -261,16 +293,20 @@ export function postsMenuPress(press: ButtonPress, context: PostsContext): Posts
     };
   }
   const enabled = action === 'on';
-  setAccountPosts(context.db, { userId: own.userId, accountId: account.accountId, enabled, now });
+  for (const account of targets) {
+    setAccountPosts(context.db, { userId: own.userId, accountId: account.accountId, enabled, now });
+  }
+  const changed = new Set(targets.map((account) => account.accountId));
   const updated = accounts.map((candidate) =>
-    candidate.accountId === account.accountId ? { ...candidate, enabled } : candidate,
+    changed.has(candidate.accountId) ? { ...candidate, enabled } : candidate,
   );
+  const names = targets.map((account) => escapeMarkdown(accountLabel(account))).join(', ');
   return {
     kind: 'update',
     ...menu(updated, own.sharing, {
       issued,
-      selected: account.accountId,
-      note: `Posts turned ${onOff(enabled)} for ${escapeMarkdown(accountLabel(account))}.`,
+      selected,
+      note: `Posts turned ${onOff(enabled)} for ${names}.`,
     }),
   };
 }
