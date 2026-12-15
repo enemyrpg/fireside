@@ -174,6 +174,7 @@ const ROUTE_TYPES = [
   'personal_best',
   'quest',
   'diary',
+  'weekly_shared',
 ] as const satisfies readonly DiscordRouteType[];
 
 export const discordRoutes = sqliteTable('discord_routes', {
@@ -211,8 +212,9 @@ export const discordAccountPosts = sqliteTable('discord_account_posts', {
 
 /**
  * Posts waiting for the bot, and what became of them (docs/discord.md). A
- * row is only ever added when a new event arrives, never by a rebuild, so
- * nothing is posted twice: one row per event and route. Not derived, and
+ * row is only ever added when a new event arrives, or for a weekly summary
+ * by the bot's weekly check, never by a rebuild, so nothing is posted twice:
+ * one row per event and route, and one per week and route. Not derived, and
  * `rebuild` never touches it. Finished rows are deleted after 30 days, and
  * all of a user's rows with the user.
  */
@@ -220,21 +222,21 @@ export const discordOutbox = sqliteTable(
   'discord_outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    userId: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    accountId: integer('account_id')
-      .notNull()
-      .references(() => accountIds.id, { onDelete: 'cascade' }),
-    /** The event the post is about (lower case, as in `events`). */
-    eventId: text('event_id').notNull(),
+    /** `null` for the shared weekly summary, which is about nobody in particular. */
+    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    accountId: integer('account_id').references(() => accountIds.id, { onDelete: 'cascade' }),
+    /** The event the post is about (lower case, as in `events`), `null` for a weekly summary. */
+    eventId: text('event_id'),
+    /** The local ISO week of a weekly summary (`2026-W50`), else `null`. */
+    week: text('week'),
     routeId: integer('route_id')
       .notNull()
       .references(() => discordRoutes.id, { onDelete: 'cascade' }),
     /** What the post is built from, as JSON (see `discord/posts/queue.ts`). */
     payload: text('payload').notNull(),
+    /** `skipped`: a weekly summary with too few players, kept to show the admin why. */
     status: text('status', {
-      enum: ['pending', 'sent', 'failed', 'cancelled', 'expired'],
+      enum: ['pending', 'sent', 'failed', 'cancelled', 'expired', 'skipped'],
     }).notNull(),
     attempts: integer('attempts').notNull().default(0),
     /** Not sent before this time (waiting for an icon, or to try again). */
@@ -242,11 +244,15 @@ export const discordOutbox = sqliteTable(
     /** Why the last try failed: a status or error code, never content. */
     lastError: text('last_error'),
     createdAt: text('created_at').notNull(),
-    /** When it was sent, failed, was cancelled or expired. */
+    /** When it was sent, failed, was cancelled, expired or skipped. */
     finishedAt: text('finished_at'),
   },
   (table) => [
     uniqueIndex('discord_outbox_event_route_idx').on(table.eventId, table.routeId),
+    // The shared weekly summary has no account: once per week and route.
+    uniqueIndex('discord_outbox_week_route_idx')
+      .on(table.week, table.routeId)
+      .where(sql`account_id IS NULL`),
     index('discord_outbox_status_idx').on(table.status, table.nextAttemptAt),
     index('discord_outbox_user_idx').on(table.userId),
     index('discord_outbox_account_idx').on(table.accountId),

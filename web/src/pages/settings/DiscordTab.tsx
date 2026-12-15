@@ -4,6 +4,7 @@ import {
   DISCORD_ROUTE_DETAILS,
   DISCORD_ROUTE_LABELS,
   DISCORD_ROUTE_TYPES,
+  DISCORD_WEEKLY_POST_HOUR,
   MAX_DISCORD_JOIN_DAYS,
   MAX_DISCORD_ROUTE_VALUE,
   MAX_DISCORD_ROUTES,
@@ -14,6 +15,7 @@ import {
   type DiscordPostNames,
   type DiscordRoute,
   type DiscordRouteType,
+  type DiscordWeeklyStatus,
 } from '@fireside/shared';
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import {
@@ -502,6 +504,66 @@ function AddRouteForm({ connected }: { connected: boolean }) {
   );
 }
 
+const STATUS_TEXT: Record<DiscordWeeklyStatus['status'], string> = {
+  waiting: 'waiting to be posted',
+  sent: 'posted',
+  failed: 'failed',
+  expired: 'not posted: the bot was offline until Wednesday noon',
+  skipped: 'not posted: too few players',
+};
+
+/** Week number of `2026-W50`. */
+const weekNumber = (week: string) => String(Number(week.slice(6)));
+
+/** Choices for the players a shared summary needs: 2–10, and a higher stored value. */
+function playerOptions(current: number): number[] {
+  const options = Array.from({ length: 9 }, (_, index) => index + 2);
+  return options.includes(current) ? options : [...options, current];
+}
+
+/** The shared weekly summary: how many players it needs, and how the last one went. */
+function WeeklySection({ state }: { state: AdminDiscordResponse }) {
+  const update = useUpdateDiscordSettings();
+  const { weekly, settings } = state;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm">Players needed for the shared weekly summary</span>
+        <Select
+          value={String(settings.weeklyMinPlayers)}
+          onValueChange={(value) => {
+            update.mutate({ weeklyMinPlayers: Number(value) });
+          }}
+        >
+          <SelectTrigger aria-label="Players needed" className="w-20">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {playerOptions(settings.weeklyMinPlayers).map((option) => (
+              <SelectItem key={option} value={String(option)}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <p className="m-0 text-xs text-text-3">
+        Posted on Mondays at {String(DISCORD_WEEKLY_POST_HOUR)}:00 for last week, counting users
+        (not accounts) with posts on who played. With fewer, nothing is posted: a total of one or
+        two players says too much about each of them.
+      </p>
+      {weekly !== null && (
+        <Row label="Last weekly summary">
+          <span className="text-right">
+            Week {weekNumber(weekly.week)}: {STATUS_TEXT[weekly.status]} ({weekly.players}{' '}
+            {weekly.players === 1 ? 'player' : 'players'}, at least {weekly.minPlayers} needed)
+          </span>
+        </Row>
+      )}
+    </div>
+  );
+}
+
 function PostsCard({ state }: { state: AdminDiscordResponse }) {
   const format = useFormat();
   const update = useUpdateDiscordSettings();
@@ -562,6 +624,7 @@ function PostsCard({ state }: { state: AdminDiscordResponse }) {
           The plugin keeps what it collects while the server is away and sends it later. With this
           off, those drops and milestones are posted too, with the time they happened.
         </p>
+        {routes.some((route) => route.type === 'weekly_shared') && <WeeklySection state={state} />}
         <Row label="Waiting to be posted">
           <span className="tabular-nums">{outbox.waiting}</span>
         </Row>

@@ -244,16 +244,17 @@ qualifies for. **Send test message** checks that the bot may post in the
 channel: give it **View Channel**, **Send Messages**, **Embed Links** and
 **Attach Files** there. What a route can post (the thresholds are fixed):
 
-| Route                 | Posted when                                                                                              |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| Valuable drops        | One item in a drop is worth at least the route's minimum value                                           |
-| Raid purples          | A unique from the chest of Chambers of Xeric, Theatre of Blood or Tombs of Amascut, whatever it is worth |
-| Pets                  | A new pet (not a duplicate)                                                                              |
-| Level milestones      | A skill reaches level 50, 60, 70, 80, 90 or 99                                                           |
-| Kill count milestones | A boss's kill count reaches 100, 500, 1,000, then every 1,000                                            |
-| Personal bests        | The game says a kill was a new personal best                                                             |
-| Quests                | A quest is completed                                                                                     |
-| Achievement diaries   | A diary tier is completed                                                                                |
+| Route                   | Posted when                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| Valuable drops          | One item in a drop is worth at least the route's minimum value                                           |
+| Raid purples            | A unique from the chest of Chambers of Xeric, Theatre of Blood or Tombs of Amascut, whatever it is worth |
+| Pets                    | A new pet (not a duplicate)                                                                              |
+| Level milestones        | A skill reaches level 50, 60, 70, 80, 90 or 99                                                           |
+| Kill count milestones   | A boss's kill count reaches 100, 500, 1,000, then every 1,000                                            |
+| Personal bests          | The game says a kill was a new personal best                                                             |
+| Quests                  | A quest is completed                                                                                     |
+| Achievement diaries     | A diary tier is completed                                                                                |
+| Weekly summary (shared) | On Mondays: last week's total for everyone with posts on, without names (see below)                      |
 
 A valuable drop's value is per item: quantity × the GE price the plugin sent
 with the drop, like the value filter in the dashboard, so 50 cheap items
@@ -262,6 +263,26 @@ never add up to a valuable drop. For example `#drops` from 1M and
 per channel, as a purple. Levels, quests and diaries are compared with the
 account's previous snapshot from the plugin, so the first snapshot of an
 account never posts, and several levels or quests at once make one post.
+
+**The shared weekly summary.** On Mondays at 12:00 in `TZ`, the bot posts
+last week's total for every account whose user turned posts on: the number
+of players and their play time together, a grid in rows of three (XP and
+levels gained, boss kills, loot value and items worth 1M or more, plus new
+pets, collection log items, quests and diary tiers, each only when there is
+at least one), the three skills with the most XP and the three most killed
+bosses with their totals, and the best drop of the week (the item and its value). Play time is
+compared with the week before only when at least the minimum number of the
+same players played then. It never shows a name, a mention, who got the best
+drop, a number per player or a ranking. The numbers are the dashboard's weekly summaries, summed. Players
+are users, not accounts, with posts on when the summary is made and
+something in their week (play time, XP, loot, kills, pets, collection log or
+quests). With fewer players than the admin's minimum (**Players needed** in
+**Settings → Discord**, default 3, never below 2) nothing is posted, since a
+total of one or two players says too much about each of them; Settings →
+Discord shows why. The plugin keeps what it collects while the server is
+away, so waiting until noon lets late data count. If the bot is down then,
+it posts when it is back, until Wednesday at noon; after that the week is
+skipped. Each week's summary is posted once per route.
 
 **Each user chooses which accounts.** In **Settings → Profile** → **Discord**
 → **Posts in Discord**, a user turns posts on for each of their own OSRS

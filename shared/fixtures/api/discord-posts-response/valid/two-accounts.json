@@ -16,10 +16,16 @@
         "type": "pet",
         "channelName": "achievements",
         "minValue": null
+      },
+      {
+        "type": "weekly_shared",
+        "channelName": "weekly",
+        "minValue": null
       }
     ],
     "postNames": "both",
-    "skipOldDrops": true
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
   },
   "accounts": [
     {

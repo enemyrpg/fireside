@@ -293,7 +293,7 @@ describe('consent per account', () => {
     );
     expect(accountPosts(db, FIRST_USER_ID, true)).toEqual({
       available: false,
-      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true },
+      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true, weeklyMinPlayers: 3 },
       accounts: [{ accountId, name: expect.any(String) as string, enabled: false }],
     });
     createRoute(
@@ -362,6 +362,7 @@ function senderFor(run: TestRun) {
     client: fake.client,
     log,
     now: () => now,
+    timeZone: 'UTC',
   });
   return { ...fake, lines, sender, setNow: (date: Date) => (now = date) };
 }

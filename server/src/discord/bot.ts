@@ -25,6 +25,7 @@ import {
   type CommandContext,
 } from './commands.js';
 import { createPostSender } from './posts/sender.js';
+import { queueWeeklySummaries } from './posts/weekly.js';
 import { testPost } from './posts/message.js';
 import { readTokenFile, type TokenResult } from './token.js';
 import { WindowLimiter } from './window-limiter.js';
@@ -62,6 +63,8 @@ export const SECRET_ANSWER_MS = SECRET_ANSWER_MINUTES * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 /** How often the outbox is checked for posts to send. */
 export const POST_INTERVAL_MS = 5_000;
+/** How often the bot checks whether a weekly summary is due. */
+export const WEEKLY_CHECK_MS = 60_000;
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
@@ -70,6 +73,8 @@ export interface DiscordBotOptions {
   publicUrl: string | null;
   /** `MAX_USERS`, or `null`. */
   maxUsers: number | null;
+  /** `TZ`: weekly summaries are for the local week. */
+  timeZone: string;
   log: JobLogger;
   now?: Clock;
   /** Tests pass a fake. Nothing else may. */
@@ -131,6 +136,7 @@ export function startDiscordBot({
   db,
   publicUrl,
   maxUsers,
+  timeZone,
   log,
   now,
   createClient = createDiscordClient,
@@ -346,9 +352,24 @@ export function startDiscordBot({
   const client = createClient(token.token, events);
 
   // Posts from the outbox, only while connected (docs/discord.md).
-  const sender = createPostSender({ db, client, log, now: clock });
+  const sender = createPostSender({ db, client, log, now: clock, timeZone });
+  let lastWeeklyCheck = 0;
   const postTimer = setInterval(() => {
-    if (state.connection === 'connected' && !isStopped()) void sender.run();
+    if (state.connection !== 'connected' || isStopped()) return;
+    const at = clock();
+    // The shared weekly summary, once a minute: a week is only due from Monday noon.
+    if (at.getTime() - lastWeeklyCheck >= WEEKLY_CHECK_MS) {
+      lastWeeklyCheck = at.getTime();
+      try {
+        queueWeeklySummaries(db, { now: at, timeZone });
+      } catch (error) {
+        log.error(
+          { err: { name: error instanceof Error ? error.name : 'unknown' } },
+          'Discord weekly summary failed',
+        );
+      }
+    }
+    void sender.run();
   }, POST_INTERVAL_MS);
   // Never keeps the process alive.
   postTimer.unref();

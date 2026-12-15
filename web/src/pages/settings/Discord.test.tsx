@@ -156,6 +156,7 @@ describe('Settings → Profile → Discord', () => {
       'Valuable drops: one item worth at least 1M gp, in #drops',
       'Valuable drops: one item worth at least 50M gp, in #big-drops',
       'Pets: a new pet (not a duplicate), in #achievements',
+      "Weekly summary (shared): last week's total for everyone with posts on, on Mondays, without names, when at least 3 players took part, in #weekly",
     ]);
     expect(shared.textContent).toContain(
       'Posts show your OSRS name and your Discord name as a mention',

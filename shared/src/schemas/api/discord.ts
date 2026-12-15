@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import {
   DISCORD_ROUTE_TYPES,
+  DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS,
+  DISCORD_WEEKLY_LOWEST_MIN_PLAYERS,
   MAX_DISCORD_ROUTE_VALUE,
   MAX_DISCORD_ROUTES,
 } from '../../discord-limits.js';
 import { utcTimestamp } from '../common.js';
+import { isoWeekSchema } from './common.js';
 
 // The Discord bot (since 1.45.0, docs/discord.md). Admin side:
 // `GET`/`PATCH /api/v1/admin/discord`, `GET /api/v1/admin/discord/roles`,
@@ -54,6 +57,15 @@ export const discordSettingsSchema = z.strictObject({
    * waiting that long. Default `true`.
    */
   skipOldDrops: z.boolean(),
+  /**
+   * Fewest players (users, not accounts) with posts on and activity in the
+   * week for the shared weekly summary to be posted. Default
+   * `DISCORD_WEEKLY_MIN_PLAYERS`.
+   */
+  weeklyMinPlayers: z
+    .int()
+    .min(DISCORD_WEEKLY_LOWEST_MIN_PLAYERS)
+    .max(DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS),
 });
 
 /**
@@ -64,7 +76,8 @@ export const discordSettingsSchema = z.strictObject({
  * - `level_up`: level 99, and every 10th level from 50;
  * - `kc_milestone`: kill count 100, 500, 1,000, then every 1,000;
  * - `personal_best`: a new personal best from a kill;
- * - `quest`, `diary`: a quest (or miniquest) or diary tier completed.
+ * - `quest`, `diary`: a quest (or miniquest) or diary tier completed;
+ * - `weekly_shared`: last week's anonymous total, on Mondays.
  */
 export const discordRouteTypeSchema = z.enum(DISCORD_ROUTE_TYPES);
 
@@ -100,6 +113,21 @@ export const discordOutboxStatusSchema = z.strictObject({
   lastErrorAt: utcTimestamp.nullable(),
 });
 
+/**
+ * The last shared weekly summary: `waiting` to be sent, `sent`, `failed`,
+ * `expired` (not sent by Wednesday noon) or `skipped` (fewer than
+ * `minPlayers` players).
+ */
+export const discordWeeklyStatusSchema = z.strictObject({
+  week: isoWeekSchema,
+  status: z.enum(['waiting', 'sent', 'failed', 'expired', 'skipped']),
+  players: z.int().nonnegative(),
+  minPlayers: z
+    .int()
+    .min(DISCORD_WEEKLY_LOWEST_MIN_PLAYERS)
+    .max(DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS),
+});
+
 /** The bot's connection, as the server last saw it. `off` when `DISCORD_ENABLED` is off. */
 export const discordConnectionSchema = z.enum(['off', 'starting', 'connected', 'failed']);
 
@@ -117,6 +145,8 @@ export const adminDiscordResponseSchema = z.strictObject({
   /** In the order they were made. */
   routes: z.array(discordRouteSchema).max(MAX_DISCORD_ROUTES),
   outbox: discordOutboxStatusSchema,
+  /** The last shared weekly summary, or `null` before the first. */
+  weekly: discordWeeklyStatusSchema.nullable(),
 });
 
 /**
@@ -209,6 +239,11 @@ export const discordSharingSchema = z.strictObject({
   ),
   postNames: discordPostNamesSchema,
   skipOldDrops: z.boolean(),
+  /** Fewest players for the shared weekly summary. */
+  weeklyMinPlayers: z
+    .int()
+    .min(DISCORD_WEEKLY_LOWEST_MIN_PLAYERS)
+    .max(DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS),
 });
 
 /**
@@ -246,6 +281,7 @@ export type UpdateDiscordSettingsRequest = z.infer<typeof updateDiscordSettingsR
 export type DiscordRolesResponse = z.infer<typeof discordRolesResponseSchema>;
 export type DiscordPostNames = z.infer<typeof discordPostNamesSchema>;
 export type DiscordRouteType = z.infer<typeof discordRouteTypeSchema>;
+export type DiscordWeeklyStatus = z.infer<typeof discordWeeklyStatusSchema>;
 export type DiscordSharing = z.infer<typeof discordSharingSchema>;
 export type DiscordRoute = z.infer<typeof discordRouteSchema>;
 export type DiscordOutboxStatus = z.infer<typeof discordOutboxStatusSchema>;

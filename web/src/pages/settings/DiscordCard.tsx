@@ -54,7 +54,7 @@ function SharingSummary({ sharing }: { sharing: DiscordSharing }) {
             {sharing.routes.map((route, index) => (
               // Routes have no ID here (users never see channel IDs); the order is the admin's.
               <li key={index}>
-                {routeText(route)}, in #{route.channelName}
+                {routeText(route, sharing.weeklyMinPlayers)}, in #{route.channelName}
               </li>
             ))}
           </ul>

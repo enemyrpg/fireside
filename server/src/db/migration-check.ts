@@ -60,6 +60,13 @@ export const COLUMNS_ADDED_BY_DISCORD_JOIN_MIGRATION: Readonly<Record<string, re
     discord_links: ['discord_username', 'discord_display_name'],
   };
 
+/** Columns the Discord weekly summary migration (0036) added. Null on every existing row. */
+export const COLUMNS_ADDED_BY_DISCORD_WEEKLY_MIGRATION: Readonly<
+  Record<string, readonly string[]>
+> = {
+  discord_outbox: ['week'],
+};
+
 type IgnoredColumns = Readonly<Record<string, readonly string[]>>;
 
 /**
@@ -482,10 +489,12 @@ export function checkMigration(
   let hadTwoFactor: boolean;
   let hadNumberLocale: boolean;
   let hadDiscordJoin: boolean;
+  let hadDiscordWeekly: boolean;
   // Columns a pending migration adds are left out: from before users (0020)
   // the ones it added, from before 0024 the 2FA columns on `users`, from
   // before 0029 `users.number_locale`, from before 0033 the Discord columns
-  // on `invites` and `discord_links`. Every other column is compared.
+  // on `invites` and `discord_links`, from before 0036 `discord_outbox.week`.
+  // Every other column is compared.
   let ignore: Readonly<Record<string, readonly string[]>>;
   const beforeLoose = new Map<string, TableState>();
   try {
@@ -500,11 +509,17 @@ export function checkMigration(
       (raw.pragma('table_info(invites)') as { name: string }[]).some(
         (column) => column.name === 'via',
       );
+    hadDiscordWeekly =
+      !userTables(raw).includes('discord_outbox') ||
+      (raw.pragma('table_info(discord_outbox)') as { name: string }[]).some(
+        (column) => column.name === 'week',
+      );
     ignore = mergeIgnoredColumns([
       hadUsers ? {} : COLUMNS_ADDED_BY_USERS_MIGRATION,
       hadTwoFactor ? {} : COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION,
       hadNumberLocale ? {} : COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION,
       hadDiscordJoin ? {} : COLUMNS_ADDED_BY_DISCORD_JOIN_MIGRATION,
+      hadDiscordWeekly ? {} : COLUMNS_ADDED_BY_DISCORD_WEEKLY_MIGRATION,
     ]);
     before = tableStates(raw, ignore);
     choicesBefore = choiceState(raw);

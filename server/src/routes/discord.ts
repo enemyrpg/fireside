@@ -28,6 +28,7 @@ import {
   TooManyRoutesError,
   updateRoute,
 } from '../discord/posts/routes.js';
+import { weeklyStatus } from '../discord/posts/weekly.js';
 import { anyPasswordSet } from '../users/users.js';
 import { jsonBodiesOnly } from './json-body.js';
 import { parseRequest } from './parse.js';
@@ -66,6 +67,7 @@ export const discordRoutes: FastifyPluginCallback<DiscordRoutesOptions> = (app, 
       settings: getDiscordSettings(app.db),
       routes: listRoutes(app.db),
       outbox: outboxStatus(app.db),
+      weekly: weeklyStatus(app.db),
     };
   };
 

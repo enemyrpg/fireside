@@ -164,6 +164,7 @@ export function buildApp({
         db: db.db,
         publicUrl: config.publicUrl,
         maxUsers: config.maxUsers,
+        timeZone: config.timeZone,
         log: app.log,
         ...discord,
       });

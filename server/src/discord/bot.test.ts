@@ -163,6 +163,7 @@ function setup(options: { config?: Partial<DiscordConfig>; failures?: Error[] } 
     db: database.db,
     publicUrl: null,
     maxUsers: null,
+    timeZone: 'UTC',
     log,
     createClient: (token, events) => {
       client.token = token;
@@ -198,6 +199,7 @@ describe('startDiscordBot', () => {
       db: testDatabase().db,
       publicUrl: null,
       maxUsers: null,
+      timeZone: 'UTC',
       log,
       createClient,
       readToken,
@@ -215,6 +217,7 @@ describe('startDiscordBot', () => {
       db: testDatabase().db,
       publicUrl: null,
       maxUsers: null,
+      timeZone: 'UTC',
       log,
       createClient,
       readToken: () => ({ ok: false, problem: '/secrets/discord-token does not exist' }),

@@ -14,7 +14,8 @@
       }
     ],
     "postNames": "both",
-    "skipOldDrops": true
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
   },
   "accounts": [
     {

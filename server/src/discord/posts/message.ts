@@ -1,5 +1,11 @@
-import { BRANDING, diaryRegionName, type DiscordPostNames } from '@fireside/shared';
+import {
+  BRANDING,
+  DISCORD_WEEKLY_DROP_VALUE,
+  diaryRegionName,
+  type DiscordPostNames,
+} from '@fireside/shared';
 import type { ChannelPost } from '../client.js';
+import { banner } from './banner.js';
 import { scaleIcon } from './icon-scale.js';
 import {
   isPurpleFrom,
@@ -12,6 +18,7 @@ import {
   type PostPayload,
   type QuestPostPayload,
 } from './queue.js';
+import type { WeeklySharedPayload } from './weekly.js';
 
 // What a post in Discord looks like (docs/discord.md). Built when it is sent,
 // so it shows the account's current name.
@@ -366,6 +373,129 @@ export function diaryPost(
   };
 }
 
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/** `2026-12-07`, `2026-12-13` → `7–13 Dec`; across months `30 Nov – 6 Dec`. */
+export function dayRange(first: string, last: string): string {
+  const [, fm = 1, fd = 1] = first.split('-').map(Number);
+  const [, lm = 1, ld = 1] = last.split('-').map(Number);
+  const month = (m: number) => MONTHS[m - 1] ?? '';
+  return fm === lm
+    ? `${String(fd)}–${String(ld)} ${month(lm)}`
+    : `${String(fd)} ${month(fm)} – ${String(ld)} ${month(lm)}`;
+}
+
+/** Play time as `62h 10m`, or `45m` under an hour. */
+export function formatHours(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${String(hours)}h ${String(minutes % 60)}m` : `${String(minutes)}m`;
+}
+
+/** `1 pet`, `2 pets`. */
+function plural(value: number, one: string, many: string): string {
+  return `**${count(value)}** ${value === 1 ? one : many}`;
+}
+
+/** `+12%` / `−8%` against the week before, or `null` without a week before to compare. */
+export function weekChange(now: number, before: number | null): string | null {
+  if (before === null || before <= 0) return null;
+  const percent = Math.round(((now - before) / before) * 100);
+  return percent >= 0 ? `▲ ${String(percent)}%` : `▼ ${String(-percent)}%`;
+}
+
+/**
+ * Last week's total for everyone with posts on, as a grid of numbers in
+ * rows of three. Never a name, a mention
+ * or a number per player (docs/discord.md).
+ */
+export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
+  const { totals } = payload;
+  const week = String(Number(payload.week.slice(6)));
+  const fields: NonNullable<ChannelPost['embed']['fields']> = [];
+  const stat = (name: string, value: string) => {
+    fields.push({ name, value, inline: true });
+  };
+  const players = plural(payload.players, 'player', 'players');
+  const lines = [
+    totals && totals.playedSeconds > 0
+      ? `${players} played **${formatHours(totals.playedSeconds)}** together`
+      : `${players} with posts on, together`,
+  ];
+  if (totals) {
+    const change = weekChange(totals.playedSeconds, totals.previousPlayedSeconds);
+    if (change !== null) lines.push(`${change} play time vs the week before`);
+    stat('XP gained', `**${formatGp(totals.xpGained)}**`);
+    stat('Levels gained', `**${count(totals.levelsGained)}**`);
+    stat('Boss kills', `**${count(totals.bossKills)}**`);
+    stat('Loot value', `**${formatGp(totals.lootValue)}**`);
+    stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
+    // New pets, collection log items, quests and diary tiers are rare in a
+    // week, so each shows only when there is one; Discord fills the rows of
+    // three with what is left.
+    const rare: [string, number][] = [
+      ['Pets', totals.pets],
+      ['Collection log', totals.clogItems],
+      ['Quests', totals.quests],
+      ['Diary tiers', totals.diaryTiers],
+    ];
+    for (const [name, value] of rare) {
+      if (value > 0) stat(name, `**${count(value)}**`);
+    }
+    if (totals.topSkills.length > 0) {
+      fields.push({
+        name: 'Top skills',
+        value: totals.topSkills
+          .map(({ skill, xp }) => `${skillLabel(skill)} **${formatGp(xp)}**`)
+          .join(' · '),
+      });
+    }
+    if (totals.topBosses.length > 0) {
+      fields.push({
+        name: 'Top bosses',
+        value: totals.topBosses
+          .map(({ boss, kills }) => `${escapeMarkdown(boss)} **${count(kills)}**`)
+          .join(' · '),
+      });
+    }
+    const best = totals.bestDrop;
+    if (best) {
+      const name =
+        best.quantity > 1
+          ? `${escapeMarkdown(best.name)} ×${count(best.quantity)}`
+          : escapeMarkdown(best.name);
+      fields.push({
+        name: 'Best drop of the week',
+        value: `${name} · **${formatGp(best.geValue)}**`,
+      });
+    }
+  }
+  return {
+    embed: {
+      author: 'Weekly summary',
+      title: `Week ${week} · ${dayRange(payload.firstDay, payload.lastDay)}`,
+      description: lines.join('\n'),
+      color: POST_COLOR,
+      ...(fields.length > 0 ? { fields } : {}),
+    },
+    footer: { text: `${BRANDING.displayName} · no names, only totals` },
+    banner: { name: 'weekly.png', png: banner(POST_COLOR) },
+  };
+}
+
 /** The post for any payload in the outbox. */
 export function buildPost(
   payload: PostPayload,
@@ -389,6 +519,8 @@ export function buildPost(
       return questPost(payload, author, names);
     case 'diary':
       return diaryPost(payload, author, names);
+    case 'weekly_shared':
+      return weeklySharedPost(payload);
   }
 }
 

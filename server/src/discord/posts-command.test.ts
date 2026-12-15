@@ -350,5 +350,20 @@ describe(`/${COMMAND_NAME} posts`, () => {
     expect(sharingText(shared())).toContain(
       'Events that reach the server more than 6 hours late are not posted.',
     );
+    createRoute(
+      db,
+      {
+        channelId: '10000000000000012',
+        channelName: 'weekly',
+        type: 'weekly_shared',
+        minValue: null,
+        enabled: true,
+      },
+      admin,
+    );
+    updateDiscordSettings(db, { weeklyMinPlayers: 4 }, admin);
+    expect(sharingText(shared())).toContain(
+      "- Weekly summary (shared): last week's total for everyone with posts on, on Mondays, without names, when at least 4 players took part, in #weekly",
+    );
   });
 });

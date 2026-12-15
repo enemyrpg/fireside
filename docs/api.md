@@ -99,7 +99,7 @@ bot is off. All three work in local mode too and only touch the caller.
 admin has an enabled route), and `sharing`: what the server posts, for the
 user to see (`routes` that are on, each with `type`, `channelName` and
 `minValue`, `null` except for `valuable_drop`, but no channel ID;
-`postNames`; `skipOldDrops`). `PUT /auth/discord/posts/:accountId` with
+`postNames`; `skipOldDrops`; `weeklyMinPlayers`). `PUT /auth/discord/posts/:accountId` with
 `{ "enabled": true|false }` changes it and answers with the same body; off
 drops the account's waiting posts. It is `404` for an account that isn't the
 caller's, and works with the bot off, so posts can always be turned off
@@ -113,14 +113,18 @@ Discord bot settings (since 1.45.0), admin only
 `joinMode` (`roles` or `everyone`), `joinRoleIds` (Discord role IDs, at most
 25), `joinDays` (1–7), `joinCanCreateApiKeys`, `apiKeyCommand` (is
 `/fireside api-key` on), `postNames` (`osrs`, `discord` or `both`: the name
-in posts) and `skipOldDrops` (skip events over 6 hours old on arrival). It
+in posts), `skipOldDrops` (skip events over 6 hours old on arrival) and
+`weeklyMinPlayers` (2–100, default 3: players the shared weekly summary
+needs). It
 also has `routes` (`id`, `channelId`, `channelName`, `type`, `minValue` in
 coins or `null`, `enabled`, `createdAt`; at most 10). A route's `type` is
 `valuable_drop`, `raid_purple`, `pet`, `level_up`, `kc_milestone`,
-`personal_best`, `quest` or `diary`, and only `valuable_drop` has a
-`minValue` and
-`outbox` (`waiting`, and `lastError`/`lastErrorAt` of the last post that
-failed, or `null`). `PATCH /admin/discord`
+`personal_best`, `quest`, `diary` or `weekly_shared`, and only
+`valuable_drop` has a `minValue`. It also has `outbox` (`waiting`, and
+`lastError`/`lastErrorAt` of the last post that failed, or `null`) and
+`weekly`: the last shared weekly summary (`week`, `status` `waiting`,
+`sent`, `failed`, `expired` or `skipped`, `players` and `minPlayers`), or
+`null` before the first. `PATCH /admin/discord`
 takes any of the settings, answers with the same body as `GET`, and is `400`
 when none is given. The settings can be changed while the bot is off.
 `GET /admin/discord/roles` lists the Discord server's `serverName` and
