@@ -2,6 +2,7 @@ import { updateServerSettingsRequestSchema, type ServerSettings } from '@firesid
 import type { FastifyPluginCallback } from 'fastify';
 import { systemClock, type Clock } from '../auth/api-keys.js';
 import { ADMIN_ROUTE } from '../auth/dashboard-auth.js';
+import type { Db } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { InvalidInstanceTextError } from '../settings/instance-text.js';
 import {
@@ -19,7 +20,7 @@ import { parseRequest } from './parse.js';
 
 export interface SettingsRoutesOptions {
   /** The text shown while the admin hasn't written their own. */
-  defaultInstanceText: string;
+  defaultInstanceText: (db: Db) => string;
   now?: Clock;
 }
 
@@ -34,7 +35,7 @@ export const settingsRoutes: FastifyPluginCallback<SettingsRoutesOptions> = (
 
   const withDefault = (settings: StoredSettings): ServerSettings => ({
     ...settings,
-    defaultInstanceText: options.defaultInstanceText,
+    defaultInstanceText: options.defaultInstanceText(app.db),
   });
 
   app.get('/admin/settings', ADMIN_ROUTE, (): ServerSettings =>

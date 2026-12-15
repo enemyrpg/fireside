@@ -591,13 +591,13 @@ module, because it keeps a connection open instead of making requests.
   hours old on arrival are skipped. While connected, the bot runs the sender
   every 5 seconds (`server/src/discord/posts/sender.ts`): oldest first, it
   checks consent and the route again (cancelled otherwise), expires posts
-  over 6 hours old, waits up to 2 minutes for a missing item icon from
+  over 6 hours old with `skipOldDrops` (weekly summaries at Wednesday noon), waits up to 2 minutes for a missing item icon from
   `item_icons` (skill and boss icons from `named_icons` never wait), builds the embed (`posts/message.ts`) with the account's
   current name, and posts it through `client.ts` with the icon attached,
   scaled up 2–3× with nearest neighbour (`posts/icon-scale.ts`, with
   `pngjs`) because Discord shows small thumbnails at their own size.
-  Network errors and 5xx are retried after 30 s, 2, 10 and 30 minutes; 4xx
-  fails at once. Finished rows are deleted after 30 days. Once a minute
+  400, 401, 403 and 404 fail at once; network errors and every other answer
+  are retried after 30 s, 2, 10 and 30 minutes. Finished rows are deleted after 30 days. Once a minute
   the bot also checks for the shared weekly summary
   (`server/src/discord/posts/weekly.ts`): from Monday 12:00 to Wednesday
   12:00 in `TZ` it sums last week's `weekly_summaries` of the accounts with
