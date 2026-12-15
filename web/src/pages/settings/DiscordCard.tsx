@@ -1,4 +1,9 @@
-import { BRANDING, type DiscordLinkCodeResponse } from '@fireside/shared';
+import {
+  BRANDING,
+  type DiscordLinkCodeResponse,
+  type DiscordPostNames,
+  type DiscordSharing,
+} from '@fireside/shared';
 import { useState } from 'react';
 import { useDiscordLink, useDiscordLinkCode, useDiscordUnlink } from '@/api/auth';
 import { useDiscordPosts, useSetDiscordPosts } from '@/api/discord';
@@ -6,6 +11,7 @@ import { Switch } from '@/components/Switch';
 import { formErrorMessage } from '@/api/users';
 import { Card, CardHeader } from '@/components/Card';
 import { CopyButton } from '@/components/CopyButton';
+import { formatGp } from '@/format';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/useFormat';
 import { useNow } from '@/hooks/useNow';
@@ -23,11 +29,52 @@ function minutesLeft(expiresAt: string, now: number): number {
   return Math.max(1, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
 }
 
+const NAMES_TEXT: Record<DiscordPostNames, string> = {
+  osrs: 'your OSRS name',
+  discord: 'your Discord name as a mention (if you have linked Discord), which never pings',
+  both: 'your OSRS name and your Discord name as a mention (if you have linked Discord), which never pings',
+};
+
+/** What the server posts, as the admin chose it. Users only see it (the same text as `/fireside posts`). */
+function SharingSummary({ sharing }: { sharing: DiscordSharing }) {
+  return (
+    <section
+      aria-label="What is shared"
+      className="rounded-md border border-border bg-page px-3 py-2 text-xs"
+    >
+      <h4 className="m-0 mb-1 text-xs font-semibold">What is shared</h4>
+      {sharing.routes.length === 0 ? (
+        <p className="m-0 text-text-2">
+          Nothing right now: the admin hasn&apos;t turned on any posts.
+        </p>
+      ) : (
+        <>
+          <ul className="m-0 mb-1 list-disc pl-4">
+            {sharing.routes.map((route, index) => (
+              // Routes have no ID here (users never see channel IDs); the order is the admin's.
+              <li key={index}>
+                Valuable drops: one item worth at least {formatGp(route.minValue)}, in #
+                {route.channelName}
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 text-text-2">Posts show {NAMES_TEXT[sharing.postNames]}.</p>
+          <p className="m-0 text-text-2">
+            {sharing.skipOldDrops
+              ? 'Drops that reach the server more than 6 hours late are not posted.'
+              : 'Drops that reach the server late are posted too, with the time they happened.'}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function PostsSection() {
   const posts = useDiscordPosts(true);
   const set = useSetDiscordPosts();
   if (!posts.data) return null;
-  const { available, accounts } = posts.data;
+  const { available, accounts, sharing } = posts.data;
   // Shown while the admin has a route, and always while one is on, so it can be turned off.
   if (!available && !accounts.some((account) => account.enabled)) return null;
   return (
@@ -39,8 +86,10 @@ function PostsSection() {
       <p className="m-0 text-xs text-text-2">
         Post my achievements in Discord: the bot posts valuable drops from the accounts you turn on
         here in the server&apos;s channels, where everyone in them can see them. The admin chooses
-        the channels and what is posted. Posts already made stay in Discord.
+        the channels and what is posted. Posts already made stay in Discord. You can also use{' '}
+        <code>{COMMAND} posts</code> in Discord.
       </p>
+      <SharingSummary sharing={sharing} />
       {accounts.length === 0 ? (
         <p className="m-0 text-xs text-text-2">No OSRS accounts yet.</p>
       ) : (

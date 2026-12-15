@@ -1,0 +1,16 @@
+{
+  "available": true,
+  "sharing": {
+    "routes": [
+      {
+        "type": "valuable_drop",
+        "channelId": "10000000000000010",
+        "channelName": "drops",
+        "minValue": 1000000
+      }
+    ],
+    "postNames": "osrs",
+    "skipOldDrops": true
+  },
+  "accounts": []
+}

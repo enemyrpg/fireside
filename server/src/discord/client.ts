@@ -8,6 +8,9 @@ import {
   GatewayIntentBits,
   InteractionType,
   MessageFlags,
+  type APIActionRowComponent,
+  type APIApplicationCommandInteractionDataOption,
+  type APIComponentInMessageActionRow,
   type APIInteraction,
   type APIModalInteractionResponseCallbackData,
   type APIModalSubmitInteraction,
@@ -15,7 +18,12 @@ import {
 } from '@discordjs/core';
 import { REST } from '@discordjs/rest';
 import { WebSocketManager, WebSocketShardEvents } from '@discordjs/ws';
-export { ApplicationCommandOptionType, ComponentType, TextInputStyle } from '@discordjs/core';
+export {
+  ApplicationCommandOptionType,
+  ButtonStyle,
+  ComponentType,
+  TextInputStyle,
+} from '@discordjs/core';
 /* eslint-enable no-restricted-imports -- only the imports above are exempt */
 import { BRANDING, MAX_DISCORD_NAME_LENGTH } from '@fireside/shared';
 import { SERVER_VERSION } from '../version.js';
@@ -31,6 +39,17 @@ export type CommandDefinitions = RESTPutAPIApplicationGuildCommandsJSONBody;
 
 /** A form the bot can open (a Discord modal), in Discord's own format. */
 export type ModalDefinition = APIModalInteractionResponseCallbackData;
+
+/** Menus and buttons under an answer, in Discord's own format. */
+export type MessageComponents = APIActionRowComponent<APIComponentInMessageActionRow>[];
+
+/** A suggestion for an option while someone types it (autocomplete). */
+export interface OptionChoice {
+  /** Shown in Discord. At most 100 characters. */
+  name: string;
+  /** Sent back as the option's value. At most 100 characters. */
+  value: string;
+}
 
 /** What every interaction has. Never logged: the token answers it. */
 export interface Interaction {
@@ -65,10 +84,18 @@ export interface CommandInteraction extends Interaction {
   options: Record<string, string>;
 }
 
-/** A button someone pressed on one of the bot's answers. */
+/** Someone typing an option that has suggestions (autocomplete). */
+export interface AutocompleteRequest extends CommandInteraction {
+  /** The option being typed. Its text so far is in `options`. */
+  focused: string;
+}
+
+/** A button someone pressed, or a menu choice they made, on one of the bot's answers. */
 export interface ButtonPress extends Interaction {
-  /** The button's ID, as the bot set it. */
+  /** The button's or menu's ID, as the bot set it. */
   buttonId: string;
+  /** What was chosen in a menu; empty for a button. */
+  values: string[];
 }
 
 /** The ID of the button that removes an answer holding a secret. */
@@ -90,6 +117,7 @@ export interface DiscordClientEvents {
   command(interaction: CommandInteraction): void;
   modalSubmit(submission: ModalSubmission): void;
   buttonPress(press: ButtonPress): void;
+  autocomplete(request: AutocompleteRequest): void;
   /** A problem in the connection. The client reconnects by itself unless `fatal`. */
   connectionError(error: DiscordFailure): void;
 }
@@ -115,8 +143,16 @@ export interface DiscordClient {
   replyPrivately(
     interaction: Interaction,
     content: string,
-    options?: { hideButton?: boolean },
+    options?: { hideButton?: boolean; components?: MessageComponents },
   ): Promise<void>;
+  /** Answers a button press or menu choice by changing the message it is on. */
+  updatePressedMessage(
+    press: ButtonPress,
+    content: string,
+    components: MessageComponents,
+  ): Promise<void>;
+  /** Answers an autocomplete request with up to 25 suggestions. */
+  suggest(request: AutocompleteRequest, choices: OptionChoice[]): Promise<void>;
   /**
    * Deletes the bot's answer to an interaction, by the interaction's token.
    * Discord allows it for 15 minutes after the interaction.
@@ -301,12 +337,15 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     events.guildAvailable(data.id);
   });
   client.on(GatewayDispatchEvents.InteractionCreate, ({ data }) => {
-    if (data.type === InteractionType.ApplicationCommand) {
+    if (
+      data.type === InteractionType.ApplicationCommand ||
+      data.type === InteractionType.ApplicationCommandAutocomplete
+    ) {
       const options = 'options' in data.data ? (data.data.options ?? []) : [];
       const [subcommand] = options;
-      const subOptions =
+      const subOptions: APIApplicationCommandInteractionDataOption[] =
         subcommand !== undefined && 'options' in subcommand ? (subcommand.options ?? []) : [];
-      events.command({
+      const command: CommandInteraction = {
         ...interactionBase(data),
         command: data.data.name,
         subcommand: subcommand?.name ?? null,
@@ -317,9 +356,19 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
               : [],
           ),
         ),
-      });
+      };
+      if (data.type === InteractionType.ApplicationCommand) {
+        events.command(command);
+      } else {
+        const focused = subOptions.find((option) => 'focused' in option && option.focused);
+        if (focused) events.autocomplete({ ...command, focused: focused.name });
+      }
     } else if (data.type === InteractionType.MessageComponent) {
-      events.buttonPress({ ...interactionBase(data), buttonId: data.data.custom_id });
+      events.buttonPress({
+        ...interactionBase(data),
+        buttonId: data.data.custom_id,
+        values: 'values' in data.data ? data.data.values : [],
+      });
     } else if (data.type === InteractionType.ModalSubmit) {
       events.modalSubmit({
         ...interactionBase(data),
@@ -346,12 +395,13 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     async showForm(interaction, form) {
       await client.api.interactions.createModal(interaction.id, interaction.token, form);
     },
-    async replyPrivately(interaction, content, { hideButton = false } = {}) {
+    async replyPrivately(interaction, content, { hideButton = false, components } = {}) {
       await client.api.interactions.reply(interaction.id, interaction.token, {
         content,
         flags: MessageFlags.Ephemeral,
         // Never ping anyone, whatever the content.
         allowed_mentions: { parse: [] },
+        ...(components ? { components } : {}),
         ...(hideButton
           ? {
               components: [
@@ -369,6 +419,18 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
               ],
             }
           : {}),
+      });
+    },
+    async updatePressedMessage(press, content, components) {
+      await client.api.interactions.updateMessage(press.id, press.token, {
+        content,
+        components,
+        allowed_mentions: { parse: [] },
+      });
+    },
+    async suggest(request, choices) {
+      await client.api.interactions.createAutocompleteResponse(request.id, request.token, {
+        choices: choices.slice(0, 25),
       });
     },
     async deleteAnswer(applicationId, interactionToken) {

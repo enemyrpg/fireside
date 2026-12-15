@@ -146,6 +146,21 @@ describe('Settings → Profile → Discord', () => {
     expect(
       within(section).getByRole('switch', { name: 'Zezima' }).getAttribute('aria-checked'),
     ).toBe('true');
+    // What the admin chose, read-only, without channel IDs.
+    const shared = within(section).getByRole('region', { name: 'What is shared' });
+    expect(
+      within(shared)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Valuable drops: one item worth at least 1M gp, in #drops',
+      'Valuable drops: one item worth at least 50M gp, in #big-drops',
+    ]);
+    expect(shared.textContent).toContain(
+      'Posts show your OSRS name and your Discord name as a mention',
+    );
+    expect(shared.textContent).toContain('more than 6 hours late are not posted');
+    expect(within(shared).queryByRole('switch')).toBeNull();
     // An account whose name isn't known yet.
     await user.click(within(section).getByRole('switch', { name: 'Account 2' }));
     await waitFor(() => {

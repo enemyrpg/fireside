@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DiscordConfig } from '../config.js';
 import { NOT_HERE_ANSWER, START_RETRY_MS, startDiscordBot, UNKNOWN_COMMAND_ANSWER } from './bot.js';
 import { HIDE_BUTTON_ID } from './client.js';
+import { POSTS_ID_PREFIX } from './posts-command.js';
 import { testDatabase } from '../test-utils.js';
 import { FIRST_USER_ID } from '../users/users.js';
 import type {
+  AutocompleteRequest,
   ButtonPress,
   ChannelPost,
   DiscordChannel,
@@ -12,7 +14,9 @@ import type {
   DiscordClient,
   DiscordClientEvents,
   Interaction,
+  MessageComponents,
   ModalDefinition,
+  OptionChoice,
 } from './client.js';
 import {
   COMMAND_DEFINITIONS,
@@ -45,7 +49,14 @@ class FakeClient implements DiscordClient {
   token = '';
   failures: Error[] = [];
   calls: string[] = [];
-  replies: { interaction: Interaction; content: string; hideButton: boolean }[] = [];
+  replies: {
+    interaction: Interaction;
+    content: string;
+    hideButton: boolean;
+    components?: MessageComponents;
+  }[] = [];
+  updates: { press: ButtonPress; content: string; components: MessageComponents }[] = [];
+  suggestions: { request: AutocompleteRequest; choices: OptionChoice[] }[] = [];
   deleted: string[] = [];
   deleteFailures: Error[] = [];
   pressed: ButtonPress[] = [];
@@ -75,8 +86,25 @@ class FakeClient implements DiscordClient {
     this.forms.push(form);
     return Promise.resolve();
   }
-  replyPrivately(interaction: Interaction, content: string, options?: { hideButton?: boolean }) {
-    this.replies.push({ interaction, content, hideButton: options?.hideButton ?? false });
+  replyPrivately(
+    interaction: Interaction,
+    content: string,
+    options?: { hideButton?: boolean; components?: MessageComponents },
+  ) {
+    this.replies.push({
+      interaction,
+      content,
+      hideButton: options?.hideButton ?? false,
+      ...(options?.components ? { components: options.components } : {}),
+    });
+    return Promise.resolve();
+  }
+  updatePressedMessage(press: ButtonPress, content: string, components: MessageComponents) {
+    this.updates.push({ press, content, components });
+    return Promise.resolve();
+  }
+  suggest(request: AutocompleteRequest, choices: OptionChoice[]) {
+    this.suggestions.push({ request, choices });
     return Promise.resolve();
   }
   deleteAnswer(applicationId: string, interactionToken: string) {
@@ -453,6 +481,7 @@ describe('startDiscordBot', () => {
       memberRoleIds: [],
       names: null,
       buttonId: HIDE_BUTTON_ID,
+      values: [],
       ...overrides,
     });
 
@@ -521,6 +550,27 @@ describe('startDiscordBot', () => {
         UNKNOWN_COMMAND_ANSWER,
         NOT_HERE_ANSWER,
       ]);
+    });
+
+    it('answers the posts command with a menu, changes it when used, and suggests accounts', async () => {
+      const { bot, client } = setup();
+      await bot.started;
+      client.events.command(interaction({ subcommand: 'posts' }));
+      // Not linked: a plain answer, no menu.
+      expect(client.replies[0]?.content).toMatch(/^You're not linked\./);
+      expect(client.replies[0]?.components).toBeUndefined();
+      client.events.buttonPress(press({ buttonId: `${POSTS_ID_PREFIX}pick:0`, values: ['1'] }));
+      await vi.waitFor(() => {
+        expect(client.updates.map(({ content }) => content)).toEqual([
+          `This menu has expired. Use \`/${COMMAND_NAME} posts\` again.`,
+        ]);
+      });
+      const request = { ...interaction({ subcommand: 'posts' }), focused: 'account' };
+      client.events.autocomplete(request);
+      client.events.autocomplete({ ...request, guildId: OTHER_GUILD });
+      await vi.waitFor(() => {
+        expect(client.suggestions.map(({ choices }) => choices)).toEqual([[], []]);
+      });
     });
   });
 });

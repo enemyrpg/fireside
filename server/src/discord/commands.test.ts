@@ -101,6 +101,7 @@ describe('command definitions', () => {
       'join',
       'reset-password',
       'api-key',
+      'posts',
       'unlink',
     ]);
   });

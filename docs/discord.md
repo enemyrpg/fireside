@@ -12,6 +12,8 @@ commands under `/fireside`:
 - `/fireside reset-password` gives you a link to choose a new password, and
   `/fireside api-key` an API key for the plugin, if the admin allows it (see
   [Password and API keys](#password-and-api-keys)).
+- `/fireside posts` turns posts on or off for your own OSRS accounts, and
+  shows what the server posts (see [Posts](#posts)).
 
 The bot can also post valuable drops in channels the admin chooses, for the
 OSRS accounts whose users turned that on (see [Posts](#posts)).
@@ -249,6 +251,23 @@ the bot may post in the channel: give it **View Channel**, **Send Messages**,
 accounts. It is off for every account until its user turns it on; an admin
 can't do it for them. Turning it off drops the posts still waiting. Posts
 already in Discord stay there.
+
+**Users see what is shared.** Above the switches, **What is shared** shows
+what the admin chose, read-only: each route that is on (type, minimum value
+and channel name, never channel IDs), which name posts show, and whether
+late drops are posted. Users only choose yes or no per account.
+
+**`/fireside posts` in Discord** does the same for a linked user. Without
+options it answers with a message only they see: what is shared, the status
+of each of their accounts, a menu to choose an account (or "All accounts"
+when they have several), and **Turn on** and **Turn off**; a button that
+would change nothing is greyed out. The menu only lists their own accounts,
+every press checks the account again, and it stops working after 15
+minutes. The quick form `/fireside posts account:<account> enabled:on|off`
+does it in one go: `account` suggests their own accounts (and "All
+accounts"), and can be left out with only one account. Without `enabled`,
+it opens the menu with that account (or all of them) already chosen. A change made in Discord is the same change as in the
+dashboard, with the same audit entry (`discord.posts.update`).
 
 What a post looks like: an embed with the account's current OSRS name at
 the top, the item as the title and its value, where the drop came from and
