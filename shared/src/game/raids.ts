@@ -89,8 +89,11 @@ export const RAIDS: readonly Raid[] = [
     verified: true,
   },
   {
-    // To verify in game: released 20 October 2026. Only one mode so far.
-    // Names, aliases and item IDs come from the owner, not from the game yet.
+    // Released 20 October 2026. Only one mode so far. Confirmed from what the
+    // plugin sent (15 December 2026): loot comes from "Fractured Archive" (the
+    // alias), and Obligator, Rondache and Zorya's tome have these names and
+    // IDs. Horn of Bran and Ascension crossbows are not seen yet, so the raid
+    // stays unverified.
     name: 'The Fractured Archive',
     modes: [{ name: 'The Fractured Archive', aliases: ['Fractured Archive'] }],
     purples: [
