@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { positiveInt, utcTimestamp } from '../common.js';
-import { MAX_PASSWORD_FIELD_LENGTH, MAX_USERNAME_FIELD_LENGTH, userRoleSchema } from './auth.js';
+import {
+  discordAccountSchema,
+  MAX_PASSWORD_FIELD_LENGTH,
+  MAX_USERNAME_FIELD_LENGTH,
+  userRoleSchema,
+} from './auth.js';
 import { intFromString } from './common.js';
 
 // User management. `GET`/`PATCH`/`DELETE /api/v1/users…` are admin only (`403`
@@ -31,6 +36,11 @@ export const managedUserSchema = z.strictObject({
   activeApiKeys: z.int().nonnegative(),
   /** Is two-factor authentication on (contract 1.35.0)? */
   twoFactorEnabled: z.boolean(),
+  /**
+   * The Discord account the user is linked to, or `null` (contract 1.45.0), so
+   * the admin can see who owns the user (docs/discord.md).
+   */
+  discord: discordAccountSchema.nullable(),
 });
 
 /** `GET /api/v1/users`, oldest first. */

@@ -62,6 +62,9 @@ export const PAGE_COMPONENTS: Record<PageId, PageComponent> = {
   'settings-server': lazyPage(() => import('@/pages/settings/ServerTab'), 'ServerTab', {
     settings: 'server',
   }),
+  'settings-discord': lazyPage(() => import('@/pages/settings/DiscordTab'), 'DiscordTab', {
+    settings: 'discord',
+  }),
   'settings-keys-revoked': lazyPage(
     () => import('@/pages/settings/RevokedKeysPage'),
     'RevokedKeysPage',

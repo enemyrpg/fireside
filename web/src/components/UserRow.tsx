@@ -1,6 +1,7 @@
 import type { ManagedUser } from '@fireside/shared';
 import { MoreHorizontalIcon } from 'lucide-react';
 import { Badge } from '@/components/Badge';
+import { DiscordLabel } from '@/components/DiscordLabel';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -73,6 +74,7 @@ export function UserRow({
           <Badge className={LIST_ROW_BADGE}>{user.role === 'admin' ? 'Admin' : 'Member'}</Badge>
           {user.twoFactorEnabled && <Badge className={LIST_ROW_BADGE}>2FA</Badge>}
           {disabled && <Badge className={LIST_ROW_BADGE}>Deactivated</Badge>}
+          {user.discord && <DiscordLabel account={user.discord} />}
         </div>
         <div className="text-xs text-text-3">
           Created {format.dateTime(user.createdAt)} · {login} ·{' '}

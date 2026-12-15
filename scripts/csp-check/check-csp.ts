@@ -44,6 +44,7 @@ const SETTINGS_PAGES = [
   '/settings/accounts',
   '/settings/users',
   '/settings/server',
+  '/settings/discord',
   // History screens behind the link rows.
   '/settings/keys/revoked',
   '/settings/users/invites',

@@ -67,6 +67,13 @@ class FakeClient implements DiscordClient {
     this.left.push(guildId);
     return Promise.resolve();
   }
+  fetchServer(guildId: string) {
+    this.calls.push(`fetchServer ${guildId}`);
+    return Promise.resolve({
+      name: 'Clan chat',
+      roles: [{ id: '10000000000000001', name: 'Members', position: 1, managed: false }],
+    });
+  }
   destroy() {
     this.calls.push('destroy');
     return Promise.resolve();
@@ -88,6 +95,7 @@ function setup(options: { config?: Partial<DiscordConfig>; failures?: Error[] } 
     config: { ...CONFIG, ...options.config },
     db: database.db,
     publicUrl: null,
+    maxUsers: null,
     log,
     createClient: (token, events) => {
       client.token = token;
@@ -105,6 +113,8 @@ const interaction = (overrides: Partial<CommandInteraction> = {}): CommandIntera
   token: 'interaction-token',
   guildId: GUILD,
   userId: DISCORD_USER,
+  memberRoleIds: [],
+  names: null,
   command: COMMAND_NAME,
   subcommand: 'status',
   options: {},
@@ -120,6 +130,7 @@ describe('startDiscordBot', () => {
       config: { ...CONFIG, enabled: false },
       db: testDatabase().db,
       publicUrl: null,
+      maxUsers: null,
       log,
       createClient,
       readToken,
@@ -136,6 +147,7 @@ describe('startDiscordBot', () => {
       config: CONFIG,
       db: testDatabase().db,
       publicUrl: null,
+      maxUsers: null,
       log,
       createClient,
       readToken: () => ({ ok: false, problem: '/secrets/discord-token does not exist' }),
@@ -310,6 +322,8 @@ describe('startDiscordBot', () => {
       token: 'interaction-token',
       guildId: GUILD,
       userId: DISCORD_USER,
+      memberRoleIds: [],
+      names: null,
       formId: LINK_FORM_ID,
       fields: { [LINK_FORM_FIELD]: code },
     });
@@ -326,6 +340,8 @@ describe('startDiscordBot', () => {
       token: 't',
       guildId: OTHER_GUILD,
       userId: DISCORD_USER,
+      memberRoleIds: [],
+      names: null,
       formId: LINK_FORM_ID,
       fields: { [LINK_FORM_FIELD]: 'ABCD-EFGH' },
     });

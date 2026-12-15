@@ -7,9 +7,11 @@ commands under `/fireside`:
 - `/fireside link` links your Discord account to your Fireside user (see
   [Link your Discord account](#link-your-discord-account)), and
   `/fireside unlink` removes the link.
+- `/fireside join` gives you an invite link for a new user of your own, if
+  the admin allows it (see [Join through Discord](#join-through-discord)).
 
-Commands to join the instance, get a password reset link or an API key, and
-posts about your own accounts are on the way.
+Commands to get a password reset link or an API key, and posts about your
+own accounts, are on the way.
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -139,18 +141,74 @@ knows who is asking.
 3. The card in Fireside then says when you were linked. `/fireside status`
    shows which user you are linked to.
 
+In **Settings → Users**, admins see the Discord account of every linked
+user: the Discord logo and their name in the server, with the `@username`
+when you hover over it. Fireside keeps the names Discord sends with each
+command, so they follow renames the next time the person uses the bot. For
+links made before Fireside kept names, the label says "Discord" until then.
+
 One Discord account links to one Fireside user, and the other way around. To
 link another one, unlink first: `/fireside unlink` in Discord or **Unlink
 Discord account** in Settings → Profile. After 5 wrong codes, Fireside waits
 before it tries more codes from that Discord account (up to 15 minutes). A
 deactivated user can't be linked.
 
+## Join through Discord
+
+Members of your Discord server can make their own Fireside user, without you
+making an invite for each of them. It is off until you choose who may use it.
+
+**Settings → Discord** (admin only) shows whether the bot is connected, and
+has the settings for `/fireside join`:
+
+- **Who can use `/fireside join`:**
+  - **Only these roles** (the default): members with at least one of the
+    roles you turn on. The list comes from Discord, so the bot must be
+    connected to change it. With no role on, nobody can join.
+  - **Everyone in the server:** anyone who can get into your Discord server
+    can make a user. Only use this in a server where you know everyone.
+- **Link works for:** 1 day (the default), 3 days or 7 days.
+- **New users can create API keys:** on by default, so they can set up the
+  plugin themselves.
+
+It also needs login mode (a password is set) and `PUBLIC_URL`, because the
+link points there. Without them the bot answers that joining isn't turned on.
+
+How it works for the member:
+
+1. They type `/fireside join`. Fireside checks their roles in Discord at that
+   moment, every time.
+2. The answer, only visible to them, has an invite link and when it stops
+   working. It works once.
+3. They open the link, choose a username and password, and have a member
+   user. It is linked to their Discord account at once, so they can skip
+   [Link your Discord account](#link-your-discord-account).
+
+The usual limits still apply: `MAX_USERS`, and at most 20 open invites. Each
+Discord account has at most one open invite: asking again replaces the old
+link. After 3 links in an hour, the bot asks them to wait. Someone who is
+already linked gets the name of their user instead of a link.
+
+The invites show up in **Settings → Users** as "Invite from Discord", and you
+can revoke them there like any other invite. Used ones stay under **Used,
+expired and revoked**, with the user they made. A user who joined through
+Discord has the same rights as any other member.
+
+Taking a role away later doesn't remove anyone's user. Deactivate or delete
+the user in Settings → Users if needed.
+
 ## What is sent to Discord
 
 Discord stores what the bot sends. Today that is only the answers to
 commands, which only the person who asked can see. Fireside stores the
-Discord user ID of linked users, and nothing else from Discord: no names,
-roles or messages. See [data-collected.md](data-collected.md#discord).
+Discord user ID and names (username and server name) of linked users, and of
+people with an open invite from `/fireside join`. Nothing else from Discord
+is stored: no avatars, roles or messages. Roles are checked when a command
+arrives and never stored. See [data-collected.md](data-collected.md#discord).
+
+With the bot on, the default instance text on `/about` tells your users this.
+If you have written your own instance text (Settings → Server), add it there
+yourself.
 
 ## Change the token
 
@@ -182,6 +240,13 @@ and get in each other's way.
 - **"That code doesn't work":** the code was mistyped, already used, more
   than 10 minutes old, or replaced by a newer one. Make a new one in Settings
   → Profile → Discord.
+- **"Joining through Discord isn't turned on":** set a password (login
+  mode) and `PUBLIC_URL`, and restart.
+- **"You don't have a role that can join":** turn on one of their roles in
+  Settings → Discord, or give them one of the chosen roles in Discord. A role
+  the bot can't see (managed by an integration) can't be chosen.
+- **No roles to choose from:** the bot isn't connected. Settings → Discord
+  shows why.
 - **The same answer twice, or none:** two instances use the same token (for
   example Docker and `pnpm dev` reading the same `.env`). Turn the bot off in
   one of them.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import createdLocal from '../../../../shared/fixtures/api/created-invite-response/valid/local-only.json';
 import createdPublic from '../../../../shared/fixtures/api/created-invite-response/valid/created.json';
 import invitesAll from '../../../../shared/fixtures/api/invites-response/valid/all-statuses.json';
+import viaDiscord from '../../../../shared/fixtures/api/invites-response/valid/via-discord.json';
 import member from '../../../../shared/fixtures/api/auth-me-response/valid/logged-in.json';
 import usersTwo from '../../../../shared/fixtures/api/users-response/valid/two-users.json';
 import { mockApi, renderApp } from '@/test/render-app';
@@ -44,6 +45,19 @@ describe('Settings → Users', () => {
       expect.stringMatching(/admin\(you\)Admin.*can create API keys/),
       expect.stringMatching(/olaMemberDeactivated.*never logged in.*can’t create API keys/),
     ]);
+  });
+
+  it('shows the Discord account a user is linked to, with the username on hover', async () => {
+    mockApi({ ...ADMIN });
+    renderApp('/settings/users');
+    const list = await screen.findByRole('list', { name: 'Users' });
+    const [adminRow, olaRow] = within(list).getAllByRole('listitem');
+    expect(adminRow?.textContent).not.toMatch(/Discord/);
+    if (!olaRow) throw new Error('Expected a row for ola');
+    const label = within(olaRow).getByText('Ola');
+    expect(label.parentElement?.textContent).toBe('Discord: Ola');
+    await userEvent.setup().hover(label);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Discord: @ola.nordmann');
   });
 
   it('in local mode says to set a password first, and offers no invites or actions', async () => {
@@ -89,6 +103,21 @@ describe('Settings → Users', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/users');
     });
+  });
+
+  it('shows an invite made through the Discord bot as from Discord', async () => {
+    const [invite] = viaDiscord.invites;
+    mockApi({
+      ...ADMIN,
+      '/api/v1/invites': {
+        body: { invites: [{ ...invite, expiresAt: '2999-01-01T00:00:00.000Z' }] },
+      },
+    });
+    renderApp('/settings/users');
+    const list = await screen.findByRole('list', { name: 'Invites' });
+    expect(within(list).getByRole('listitem').textContent).toMatch(
+      /Invite from Discord.*Member · can create API keys · via Discord/,
+    );
   });
 
   it('has no link row without used, expired or revoked invites', async () => {

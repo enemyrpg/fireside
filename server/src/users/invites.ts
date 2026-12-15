@@ -118,7 +118,7 @@ type NewInvite = Omit<typeof invites.$inferInsert, 'id' | 'tokenHash'>;
  * Inserts a row with a new random ID and token. A taken ID (a collision of
  * 40 random bits) is retried with a new one instead of failing.
  */
-function insertInvite(
+export function insertInvite(
   tx: Queryable,
   values: NewInvite,
   { generateId = generateInviteId }: IdSource,
@@ -140,7 +140,7 @@ function insertInvite(
   throw new InviteIdCollisionError(`No free invite ID after ${String(ID_ATTEMPTS)} attempts`);
 }
 
-function activeInviteCount(db: Queryable, now: Date): number {
+export function activeInviteCount(db: Queryable, now: Date): number {
   return (
     db
       .select({ n: count() })
@@ -277,7 +277,14 @@ export function revokeInvite(
   // Empty when another process revoked or used it in the meantime.
   const [updated] = db
     .update(invites)
-    .set({ revokedAt: now.toISOString(), revokedBy })
+    // The Discord user and names are only kept while the invite is active.
+    .set({
+      revokedAt: now.toISOString(),
+      revokedBy,
+      discordUserId: null,
+      discordUsername: null,
+      discordDisplayName: null,
+    })
     .where(and(eq(invites.id, id), isNull(invites.revokedAt), isNull(invites.usedAt)))
     .returning()
     .all();
@@ -378,6 +385,7 @@ export function toApiInvite(row: InviteRow, names: ReadonlyMap<number, string>, 
     role: row.role ?? 'member',
     canCreateApiKeys: row.canCreateApiKeys ?? false,
     usedBy: ref(row.usedBy),
+    via: row.via,
   };
 }
 

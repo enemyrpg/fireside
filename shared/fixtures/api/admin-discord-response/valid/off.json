@@ -1,0 +1,13 @@
+{
+  "enabled": false,
+  "connection": "off",
+  "lastError": null,
+  "lastErrorAt": null,
+  "joinAvailable": true,
+  "settings": {
+    "joinMode": "roles",
+    "joinRoleIds": [],
+    "joinDays": 1,
+    "joinCanCreateApiKeys": true
+  }
+}

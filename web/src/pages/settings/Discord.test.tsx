@@ -99,7 +99,10 @@ describe('Settings → Profile → Discord', () => {
     renderApp('/settings');
     const user = userEvent.setup();
     await card();
-    await screen.findByText(/^Linked to your Discord account since/);
+    // The user sees the Discord account admins see.
+    expect((await screen.findByText(/^Linked to your Discord account/)).textContent).toMatch(
+      /^Linked to your Discord account @ola\.nordmann since /,
+    );
     await user.click(screen.getByRole('button', { name: 'Unlink Discord account' }));
     await screen.findByText(/^Not linked\./);
     expect(calls(fetchMock, 'DELETE', '/auth/discord/link')).toHaveLength(1);

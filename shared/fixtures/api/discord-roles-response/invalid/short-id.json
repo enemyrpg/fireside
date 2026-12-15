@@ -1,0 +1,9 @@
+{
+  "serverName": "Clan chat",
+  "roles": [
+    {
+      "id": "123",
+      "name": "Friends"
+    }
+  ]
+}

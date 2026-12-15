@@ -53,6 +53,13 @@ export const COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION: Readonly<Record<string, r
     users: ['number_locale'],
   };
 
+/** Columns the Discord join migration (0033) added to `invites` and `discord_links`. */
+export const COLUMNS_ADDED_BY_DISCORD_JOIN_MIGRATION: Readonly<Record<string, readonly string[]>> =
+  {
+    invites: ['via', 'discord_user_id', 'discord_username', 'discord_display_name'],
+    discord_links: ['discord_username', 'discord_display_name'],
+  };
+
 type IgnoredColumns = Readonly<Record<string, readonly string[]>>;
 
 /**
@@ -397,6 +404,23 @@ function numberLocaleUnsetCheck(database: Database): CheckResult {
   );
 }
 
+/** After 0033: every invite was made in the dashboard, none for a Discord user. */
+function discordJoinUnsetCheck(database: Database): CheckResult[] {
+  return [
+    zeroCheck(
+      database,
+      'invites: made in the dashboard, no Discord user, after 0033',
+      `SELECT count(*) FROM invites WHERE via <> 'dashboard' OR discord_user_id IS NOT NULL
+         OR discord_username IS NOT NULL OR discord_display_name IS NOT NULL`,
+    ),
+    zeroCheck(
+      database,
+      'discord_links: no Discord names yet, after 0033',
+      'SELECT count(*) FROM discord_links WHERE discord_username IS NOT NULL OR discord_display_name IS NOT NULL',
+    ),
+  ];
+}
+
 /** Everything a rebuild must leave as it was, by name. */
 function derivedState(database: Database): Map<string, unknown> {
   const state = new Map<string, unknown>();
@@ -449,9 +473,11 @@ export function checkMigration(
   let hadUsers: boolean;
   let hadTwoFactor: boolean;
   let hadNumberLocale: boolean;
+  let hadDiscordJoin: boolean;
   // Columns a pending migration adds are left out: from before users (0020)
   // the ones it added, from before 0024 the 2FA columns on `users`, from
-  // before 0029 `users.number_locale`. Every other column is compared.
+  // before 0029 `users.number_locale`, from before 0033 the Discord columns
+  // on `invites` and `discord_links`. Every other column is compared.
   let ignore: Readonly<Record<string, readonly string[]>>;
   const beforeLoose = new Map<string, TableState>();
   try {
@@ -461,10 +487,16 @@ export function checkMigration(
       : [];
     hadTwoFactor = userColumns.includes('totp_enabled_at');
     hadNumberLocale = userColumns.includes('number_locale');
+    hadDiscordJoin =
+      !userTables(raw).includes('invites') ||
+      (raw.pragma('table_info(invites)') as { name: string }[]).some(
+        (column) => column.name === 'via',
+      );
     ignore = mergeIgnoredColumns([
       hadUsers ? {} : COLUMNS_ADDED_BY_USERS_MIGRATION,
       hadTwoFactor ? {} : COLUMNS_ADDED_BY_TWO_FACTOR_MIGRATION,
       hadNumberLocale ? {} : COLUMNS_ADDED_BY_NUMBER_LOCALE_MIGRATION,
+      hadDiscordJoin ? {} : COLUMNS_ADDED_BY_DISCORD_JOIN_MIGRATION,
     ]);
     before = tableStates(raw, ignore);
     choicesBefore = choiceState(raw);
@@ -516,6 +548,7 @@ export function checkMigration(
       ...(hadUsers ? [] : ownershipChecks(database)),
       ...(hadTwoFactor ? [] : [twoFactorOffCheck(database)]),
       ...(hadNumberLocale ? [] : [numberLocaleUnsetCheck(database)]),
+      ...(hadDiscordJoin ? [] : discordJoinUnsetCheck(database)),
       ...consistencyChecks(database),
       choiceRowsCheck(choicesBefore, database, database.upgrade),
     ];

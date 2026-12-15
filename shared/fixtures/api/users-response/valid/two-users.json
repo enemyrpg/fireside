@@ -10,7 +10,8 @@
       "disabledAt": null,
       "isSelf": true,
       "activeApiKeys": 1,
-      "twoFactorEnabled": true
+      "twoFactorEnabled": true,
+      "discord": null
     },
     {
       "id": 2,
@@ -22,7 +23,11 @@
       "disabledAt": "2026-11-18T12:00:00.000Z",
       "isSelf": false,
       "activeApiKeys": 0,
-      "twoFactorEnabled": false
+      "twoFactorEnabled": false,
+      "discord": {
+        "username": "ola.nordmann",
+        "displayName": "Ola"
+      }
     }
   ]
 }

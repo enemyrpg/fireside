@@ -29,7 +29,10 @@ const STATUS: Record<InviteStatus, string> = {
 export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }) {
   const format = useFormat();
   const active = invite.status === 'active';
-  const by = invite.createdBy?.username ?? 'a deleted user';
+  const by =
+    invite.type === 'invite' && invite.via === 'discord'
+      ? 'via Discord'
+      : `by ${invite.createdBy?.username ?? 'a deleted user'}`;
   let when: string;
   if (invite.status === 'used' && invite.usedAt !== null)
     when = `used ${format.dateTime(invite.usedAt)}`;
@@ -63,9 +66,7 @@ export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () =
         </div>
         <div className="text-xs text-text-3">
           <span className={LIST_ROW_ID_INLINE}>{invite.id} · </span>
-          {[...details, `by ${by}`, `created ${format.dateTime(invite.createdAt)}`, when].join(
-            ' · ',
-          )}
+          {[...details, by, `created ${format.dateTime(invite.createdAt)}`, when].join(' · ')}
         </div>
       </div>
       {active ? (

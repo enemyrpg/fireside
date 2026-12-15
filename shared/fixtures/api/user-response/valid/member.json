@@ -8,5 +8,6 @@
   "disabledAt": null,
   "isSelf": false,
   "activeApiKeys": 1,
-  "twoFactorEnabled": false
+  "twoFactorEnabled": false,
+  "discord": null
 }

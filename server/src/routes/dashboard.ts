@@ -14,6 +14,7 @@ import { accountRoutes } from './accounts.js';
 import { adminKeyRoutes } from './admin-keys.js';
 import { authRoutes, type AuthRoutesOptions } from './auth.js';
 import { discordRoutes } from './discord.js';
+import type { DiscordBot } from '../discord/bot.js';
 import { adminRoutes, type AdminRoutesOptions, type BackupRoutesOptions } from './admin.js';
 import type { ClogSyncer } from '../clog/sync.js';
 import { bankRoutes } from './bank.js';
@@ -51,6 +52,8 @@ export interface DashboardRoutesOptions {
   backup?: BackupRoutesOptions;
   /** Set by buildApp. Decides which external sources are on, and the default instance text. */
   config?: Config;
+  /** Set by buildApp: the running Discord bot, once the server listens. */
+  discordBot?: () => DiscordBot | undefined;
   /** Set by buildApp. Without it the collection log routes are not registered. */
   clogSyncer?: ClogSyncer;
   /**
@@ -100,6 +103,8 @@ export const dashboardRoutes: FastifyPluginCallback<
   });
   void app.register(discordRoutes, {
     enabled: options.config?.discord.enabled ?? false,
+    publicUrl: options.config?.publicUrl ?? null,
+    ...(options.discordBot ? { bot: options.discordBot } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
   void app.register(adminRoutes, {

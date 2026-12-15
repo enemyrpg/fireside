@@ -1,0 +1,6 @@
+{
+  "joinMode": "roles",
+  "joinRoleIds": ["10000000000000001"],
+  "joinDays": 7,
+  "joinCanCreateApiKeys": true
+}

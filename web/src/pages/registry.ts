@@ -11,6 +11,7 @@ import {
   SETTINGS_KEYS_PATH,
   SETTINGS_KEYS_REVOKED_PATH,
   SETTINGS_SERVER_PATH,
+  SETTINGS_DISCORD_PATH,
   SETTINGS_USERS_KEYS_REVOKED_PATH,
   SETTINGS_USERS_PATH,
 } from './settings/paths';
@@ -46,6 +47,7 @@ export type PageId =
   | 'settings-accounts'
   | 'settings-users'
   | 'settings-server'
+  | 'settings-discord'
   | 'settings-keys-revoked'
   | 'settings-users-keys-revoked'
   | 'settings-invites-past';
@@ -253,6 +255,8 @@ export const PAGES: readonly PageDef[] = [
       ['settings-users', SETTINGS_USERS_PATH, true],
       // Backups, external sources, icons and rebuild: admin-only endpoints.
       ['settings-server', SETTINGS_SERVER_PATH, true],
+      // The Discord bot's state and settings: admin-only endpoints.
+      ['settings-discord', SETTINGS_DISCORD_PATH, true],
       ['settings-users-keys-revoked', SETTINGS_USERS_KEYS_REVOKED_PATH, true],
       ['settings-invites-past', SETTINGS_INVITES_PAST_PATH, true],
     ] as const

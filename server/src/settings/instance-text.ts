@@ -66,7 +66,10 @@ function externalParagraph(config: Config): string {
   const prices = isSourceActive(config, 'WIKI_PRICES');
   const runeprofile = isSourceActive(config, 'RUNEPROFILE');
   if (!prices && !runeprofile) {
-    return 'No external sources are used: the server sends nothing about you to other services.';
+    // With the Discord bot on, Discord gets the bot's answers (discordParagraph).
+    return config.discord.enabled
+      ? 'No external sources are used.'
+      : 'No external sources are used: the server sends nothing about you to other services.';
   }
   const sentences: string[] = [];
   if (prices) {
@@ -81,10 +84,21 @@ function externalParagraph(config: Config): string {
   return sentences.join(' ');
 }
 
+/** The optional Discord bot (docs/discord.md, docs/data-collected.md#discord). */
+function discordParagraph(config: Config): string[] {
+  if (!config.discord.enabled) return [];
+  return [
+    'Discord: this server has its own Discord bot. ' +
+      'If you link your Discord account to your user, or join through Discord, the server stores your Discord user ID, your Discord username and your name in the Discord server, and updates the names each time you use the bot. ' +
+      'The admin can see the names. They are removed when you unlink your Discord account or your user is deleted. ' +
+      "The bot's answers are only visible to you, but Discord stores them.",
+  ];
+}
+
 /**
  * The text shown until the admin writes their own, built from `config` so the
- * backup times, the Cloudflare sentence and the external sources match this
- * server.
+ * backup times, the Cloudflare sentence, the external sources and the Discord
+ * bot match this server.
  */
 export function defaultInstanceText(config: Config): string {
   const sessionDays = Math.round(SESSION_TTL_MS / DAY_MS);
@@ -124,6 +138,8 @@ export function defaultInstanceText(config: Config): string {
       : []),
 
     externalParagraph(config),
+
+    ...discordParagraph(config),
 
     'You can delete your user and all its data yourself under Settings → Profile → Delete my account.',
   ];

@@ -156,7 +156,8 @@ network. What each one sends is in
   tables, are never sent by the plugin, never logged, and never in seed data.
 - **Running an instance for others:** whoever runs it processes the other
   users' personal data (usernames, OSRS account names, play time, IP
-  addresses in security log lines), and the GDPR may apply. The operator has
+  addresses in security log lines, and Discord IDs and names when the
+  Discord bot is used), and the GDPR may apply. The operator has
   to assess that for their own situation; a private group of friends may fall
   under the exemption for purely personal use. Either way, Fireside makes the
   simple things easy:

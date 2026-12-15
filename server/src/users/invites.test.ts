@@ -24,6 +24,10 @@ const row: InviteRow = {
   usedBy: null,
   revokedAt: null,
   revokedBy: null,
+  via: 'dashboard',
+  discordUserId: null,
+  discordUsername: null,
+  discordDisplayName: null,
 };
 
 describe('invite helpers', () => {

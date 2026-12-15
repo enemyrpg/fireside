@@ -2,6 +2,7 @@ import {
   updateUserRequestSchema,
   userParamsSchema,
   type CreatedInviteResponse,
+  type DiscordAccount,
   type ManagedUser,
   type UsersResponse,
 } from '@fireside/shared';
@@ -19,6 +20,7 @@ import { ADMIN_ROUTE } from '../auth/dashboard-auth.js';
 import { deleteUserDevices } from '../auth/devices.js';
 import { deleteUserSessions } from '../auth/sessions.js';
 import { users, type UserRow } from '../db/schema.js';
+import { discordAccounts } from '../discord/links.js';
 import { ApiError } from '../errors.js';
 import { deleteUser, LastAdminError, UserNotFoundError } from '../users/delete-user.js';
 import {
@@ -72,7 +74,12 @@ export function linkOrigin(
 }
 
 /** Picks the listed fields, so a new column never reaches the response by accident. */
-export function toManagedUser(user: UserRow, selfId: number, activeApiKeys: number): ManagedUser {
+export function toManagedUser(
+  user: UserRow,
+  selfId: number,
+  activeApiKeys: number,
+  discord: DiscordAccount | null,
+): ManagedUser {
   return {
     id: user.id,
     username: user.username,
@@ -84,6 +91,7 @@ export function toManagedUser(user: UserRow, selfId: number, activeApiKeys: numb
     isSelf: user.id === selfId,
     activeApiKeys,
     twoFactorEnabled: twoFactorEnabled(user),
+    discord,
   };
 }
 
@@ -100,9 +108,10 @@ export const userRoutes: FastifyPluginCallback<UserRoutesOptions> = (app, option
   app.get('/users', ADMIN_ROUTE, (request): UsersResponse => {
     const selfId = requestUser(request).id;
     const keyCounts = activeKeyCounts(app.db);
+    const accounts = discordAccounts(app.db);
     return {
       users: listUsers(app.db).map((user) =>
-        toManagedUser(user, selfId, keyCounts.get(user.id) ?? 0),
+        toManagedUser(user, selfId, keyCounts.get(user.id) ?? 0, accounts.get(user.id) ?? null),
       ),
     };
   });
@@ -204,7 +213,12 @@ export const userRoutes: FastifyPluginCallback<UserRoutesOptions> = (app, option
       { behavior: 'immediate' },
     );
     if (!updated) throw new ApiError(404, 'NOT_FOUND', USER_NOT_FOUND);
-    return toManagedUser(updated, actor.id, countActiveKeys(app.db, id));
+    return toManagedUser(
+      updated,
+      actor.id,
+      countActiveKeys(app.db, id),
+      discordAccounts(app.db).get(id) ?? null,
+    );
   });
 
   app.delete('/users/:id', ADMIN_ROUTE, (request, reply) => {

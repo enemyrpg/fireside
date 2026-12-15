@@ -1,5 +1,6 @@
 import { Writable } from 'node:stream';
 import {
+  adminDiscordResponseSchema,
   discordLinkCodeResponseSchema,
   discordLinkStatusResponseSchema,
   errorResponseSchema,
@@ -20,6 +21,7 @@ const ORIGIN = `http://${HOST}`;
 // Built, so no Discord-shaped ID sits in the source (secret scanning).
 const GUILD = '1'.repeat(18);
 const DISCORD_USER = '3'.repeat(18);
+const ROLE = '1'.repeat(17);
 const NOW = new Date('2026-12-15T12:00:00.000Z');
 
 let app: FastifyInstance | undefined;
@@ -47,11 +49,17 @@ function start(enabled: boolean) {
     dashboard: { now: () => NOW },
   });
   const server = app;
-  const send = (method: 'GET' | 'POST' | 'DELETE', url: string) =>
+  const send = (
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    url: string,
+    base = '/api/v1/auth/discord',
+    payload?: object,
+  ) =>
     server.inject({
       method,
-      url: `/api/v1/auth/discord${url}`,
+      url: `${base}${url}`,
       headers: { host: HOST, ...(method === 'GET' ? {} : { origin: ORIGIN }) },
+      ...(payload === undefined ? {} : { payload }),
     });
   const status = async () => discordLinkStatusResponseSchema.parse((await send('GET', '')).json());
   return { db: database.db, logs, send, status };
@@ -60,12 +68,22 @@ function start(enabled: boolean) {
 describe('Discord link routes', () => {
   it('make a code, show it as pending, and never log it', async () => {
     const { send, status, logs } = start(true);
-    expect(await status()).toEqual({ enabled: true, linkedAt: null, codeExpiresAt: null });
+    expect(await status()).toEqual({
+      enabled: true,
+      linkedAt: null,
+      account: null,
+      codeExpiresAt: null,
+    });
     const response = await send('POST', '/link-code');
     expect(response.statusCode).toBe(200);
     const { code, expiresAt } = discordLinkCodeResponseSchema.parse(response.json());
     expect(expiresAt).toBe('2026-12-15T12:10:00.000Z');
-    expect(await status()).toEqual({ enabled: true, linkedAt: null, codeExpiresAt: expiresAt });
+    expect(await status()).toEqual({
+      enabled: true,
+      linkedAt: null,
+      account: null,
+      codeExpiresAt: expiresAt,
+    });
     expect(logs.join('')).not.toContain(code);
     expect(logs.join('')).not.toContain(code.replace('-', ''));
   });
@@ -73,10 +91,13 @@ describe('Discord link routes', () => {
   it('show the link, refuse a new code while linked, and unlink', async () => {
     const { db, send, status } = start(true);
     const { code } = discordLinkCodeResponseSchema.parse((await send('POST', '/link-code')).json());
-    expect(useLinkCode(db, code, DISCORD_USER, () => NOW).status).toBe('linked');
+    const names = { username: 'ola.nordmann', displayName: 'Ola' };
+    expect(useLinkCode(db, code, DISCORD_USER, () => NOW, names).status).toBe('linked');
+    // The user sees the names the admin sees.
     expect(await status()).toEqual({
       enabled: true,
       linkedAt: NOW.toISOString(),
+      account: names,
       codeExpiresAt: null,
     });
     // The Discord user ID is never sent to the dashboard.
@@ -104,12 +125,59 @@ describe('Discord link routes', () => {
 
   it('make no codes with the bot off, but still unlink', async () => {
     const { db, send, status } = start(false);
-    expect(await status()).toEqual({ enabled: false, linkedAt: null, codeExpiresAt: null });
+    expect(await status()).toEqual({
+      enabled: false,
+      linkedAt: null,
+      account: null,
+      codeExpiresAt: null,
+    });
     expect((await send('POST', '/link-code')).statusCode).toBe(409);
     db.insert(discordLinks)
       .values({ userId: FIRST_USER_ID, discordUserId: DISCORD_USER, linkedAt: NOW.toISOString() })
       .run();
     expect((await send('DELETE', '/link')).statusCode).toBe(204);
     expect(db.select().from(discordLinks).all()).toEqual([]);
+  });
+
+  it('show the admin the settings and save changes, with an audit row each', async () => {
+    const { db, send } = start(false);
+    const admin = async () =>
+      adminDiscordResponseSchema.parse((await send('GET', '', '/api/v1/admin/discord')).json());
+    expect(await admin()).toEqual({
+      enabled: false,
+      connection: 'off',
+      lastError: null,
+      lastErrorAt: null,
+      // Local mode: no invites.
+      joinAvailable: false,
+      settings: { joinMode: 'roles', joinRoleIds: [], joinDays: 1, joinCanCreateApiKeys: true },
+    });
+    const changed = await send('PATCH', '', '/api/v1/admin/discord', {
+      joinMode: 'everyone',
+      joinRoleIds: [ROLE, ROLE],
+      joinDays: 7,
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(adminDiscordResponseSchema.parse(changed.json()).settings).toEqual({
+      joinMode: 'everyone',
+      joinRoleIds: [ROLE],
+      joinDays: 7,
+      joinCanCreateApiKeys: true,
+    });
+    expect(
+      db
+        .select({ action: auditLog.action, target: auditLog.target })
+        .from(auditLog)
+        .all()
+        .filter(({ action }) => action === 'settings.update'),
+    ).toEqual([
+      { action: 'settings.update', target: 'setting:discord_join_mode' },
+      { action: 'settings.update', target: 'setting:discord_join_role_ids' },
+      { action: 'settings.update', target: 'setting:discord_join_days' },
+    ]);
+    expect((await send('PATCH', '', '/api/v1/admin/discord', {})).statusCode).toBe(400);
+    expect((await send('PATCH', '', '/api/v1/admin/discord', { joinDays: 8 })).statusCode).toBe(
+      400,
+    );
   });
 });

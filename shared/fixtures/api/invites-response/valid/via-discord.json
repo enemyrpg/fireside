@@ -1,0 +1,19 @@
+{
+  "invites": [
+    {
+      "id": "DSC0RD01",
+      "type": "invite",
+      "label": null,
+      "role": "member",
+      "canCreateApiKeys": true,
+      "createdBy": null,
+      "createdAt": "2026-11-18T10:00:00.000Z",
+      "expiresAt": "2026-11-25T10:00:00.000Z",
+      "status": "active",
+      "usedAt": null,
+      "usedBy": null,
+      "revokedAt": null,
+      "via": "discord"
+    }
+  ]
+}

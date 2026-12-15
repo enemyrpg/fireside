@@ -388,7 +388,7 @@ forgotten an hour after the last failure, or on restart.
 
 Users only join by invite, in login mode. Every user's data is separate: a
 user sees only their own OSRS accounts, and an admin sees other users'
-names and API keys, not their game data. There is no ranking or comparison
+names, API keys and linked Discord names, not their game data. There is no ranking or comparison
 between users.
 
 **Before you invite anyone**, write who runs the instance and how to reach

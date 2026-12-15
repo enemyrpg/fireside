@@ -138,6 +138,21 @@ export const updateProfileRequestSchema = z.strictObject({
 /** A Discord link code: 8 characters from `A–Z` and `2–9` without `I`, `O`, `0` and `1`, shown as `ABCD-EFGH`. */
 export const discordLinkCodeSchema = z.string().regex(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
 
+/** Longest Discord name the server keeps; longer ones are cut. */
+export const MAX_DISCORD_NAME_LENGTH = 100;
+
+/**
+ * The Discord account a user is linked to, as Discord last sent it (contract
+ * 1.45.0). Both names are `null` until that Discord user's first command for
+ * links made before names were kept. Never the Discord user ID.
+ */
+export const discordAccountSchema = z.strictObject({
+  /** The unique Discord username (`@handle`). */
+  username: z.string().min(1).max(MAX_DISCORD_NAME_LENGTH).nullable(),
+  /** Their name in the Discord server (nickname, else display name), or `null` without one. */
+  displayName: z.string().min(1).max(MAX_DISCORD_NAME_LENGTH).nullable(),
+});
+
 /**
  * `GET /api/v1/auth/discord` → `200` (contract 1.45.0): the Discord bot and
  * whether this user is linked to a Discord user (docs/discord.md). The
@@ -147,6 +162,8 @@ export const discordLinkStatusResponseSchema = z.strictObject({
   /** The bot is turned on (`DISCORD_ENABLED`). Without it no codes are made. */
   enabled: z.boolean(),
   linkedAt: utcTimestamp.nullable(),
+  /** The linked Discord account's names, or `null` when not linked. */
+  account: discordAccountSchema.nullable(),
   /** When this user's unused code stops working, or `null` without one. */
   codeExpiresAt: utcTimestamp.nullable(),
 });
@@ -177,5 +194,6 @@ export type TotpEnableRequest = z.infer<typeof totpEnableRequestSchema>;
 export type RecoveryCodesResponse = z.infer<typeof recoveryCodesResponseSchema>;
 export type TotpConfirmRequest = z.infer<typeof totpConfirmRequestSchema>;
 export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;
+export type DiscordAccount = z.infer<typeof discordAccountSchema>;
 export type DiscordLinkStatusResponse = z.infer<typeof discordLinkStatusResponseSchema>;
 export type DiscordLinkCodeResponse = z.infer<typeof discordLinkCodeResponseSchema>;

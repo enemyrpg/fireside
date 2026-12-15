@@ -11,13 +11,18 @@ import {
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { SETTINGS_ACCOUNTS_PATH } from '@/lib/accounts';
 import { cn } from '@/lib/utils';
-import { SETTINGS_KEYS_PATH, SETTINGS_SERVER_PATH, SETTINGS_USERS_PATH } from './paths';
+import {
+  SETTINGS_DISCORD_PATH,
+  SETTINGS_KEYS_PATH,
+  SETTINGS_SERVER_PATH,
+  SETTINGS_USERS_PATH,
+} from './paths';
 
 // The frame of every Settings screen: a menu on the left on PC and a dropdown above the cards
 // on mobile, in place of the old tabs (`PageTabs`). Each item is its own route.
 // A screen below a tab (revoked keys, past invites) keeps its tab marked.
 
-export type SettingsSection = 'profile' | 'keys' | 'accounts' | 'users' | 'server';
+export type SettingsSection = 'profile' | 'keys' | 'accounts' | 'users' | 'server' | 'discord';
 
 interface MenuItem {
   section: SettingsSection;
@@ -35,6 +40,7 @@ const ITEMS: readonly MenuItem[] = [
 const ADMIN_ITEMS: readonly MenuItem[] = [
   { section: 'users', to: SETTINGS_USERS_PATH, label: 'Users' },
   { section: 'server', to: SETTINGS_SERVER_PATH, label: 'Server' },
+  { section: 'discord', to: SETTINGS_DISCORD_PATH, label: 'Discord' },
 ];
 
 /** Width of the content column per screen (Profile 720, Server no limit). */
@@ -44,6 +50,7 @@ const CONTENT_WIDTH: Record<SettingsSection, string> = {
   accounts: 'desk:max-w-[760px]',
   users: 'desk:max-w-[760px]',
   server: '',
+  discord: 'desk:max-w-[760px]',
 };
 
 function SideMenu({ items, current }: { items: readonly MenuItem[]; current: SettingsSection }) {
@@ -66,7 +73,9 @@ function SideMenu({ items, current }: { items: readonly MenuItem[]; current: Set
         ))}
       </nav>
       {isAdmin && (
-        <p className="m-0 px-3 pt-3.5 text-xs text-text-3">Users and Server are for admins only.</p>
+        <p className="m-0 px-3 pt-3.5 text-xs text-text-3">
+          Users, Server and Discord are for admins only.
+        </p>
       )}
     </div>
   );

@@ -62,6 +62,8 @@ import {
 import { requestUser } from './account-scope.js';
 import { logSecurityEvent } from '../auth/security-log.js';
 import { allowed, fieldError, logSecondFactor, toAuthUser } from './auth.js';
+import { NO_DISCORD_USER } from '../discord/join.js';
+import { linkJoinedUser } from '../discord/links.js';
 import { jsonBodiesOnly } from './json-body.js';
 import { parseRequest } from './parse.js';
 import { linkOrigin, requireLoginMode } from './users.js';
@@ -302,7 +304,20 @@ export const inviteRoutes: FastifyPluginCallback<InviteRoutesOptions> = (app, op
             }
             throw error;
           }
-          tx.update(invites).set({ usedBy: userId }).where(eq(invites.id, row.id)).run();
+          // A Discord invite links the new user to the Discord user who
+          // asked for it, unless that one was linked in the meantime. The
+          // Discord user and names are only kept while the invite is active.
+          tx.update(invites)
+            .set({ usedBy: userId, ...NO_DISCORD_USER })
+            .where(eq(invites.id, row.id))
+            .run();
+          if (row.discordUserId !== null) {
+            const names =
+              row.discordUsername === null
+                ? null
+                : { username: row.discordUsername, displayName: row.discordDisplayName };
+            linkJoinedUser(tx, row.discordUserId, userId, at, names);
+          }
           audit(tx, {
             actorUserId: userId,
             action: 'invite.use',

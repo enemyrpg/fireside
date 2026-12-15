@@ -30,7 +30,7 @@ export function DiscordCard() {
   const unlink = useDiscordUnlink();
   if (!status.data?.enabled) return null;
 
-  const linkedAt = status.data.linkedAt;
+  const { linkedAt, account } = status.data;
   // Shown only while the server still has it: a code used in Discord (and
   // perhaps unlinked since) or replaced elsewhere is gone there.
   const code =
@@ -45,8 +45,15 @@ export function DiscordCard() {
     body = (
       <>
         <p className="mt-0 mb-4 text-xs text-text-2">
-          Linked to your Discord account since {format.dateTime(linkedAt)}. The bot knows you are
-          this {BRANDING.displayName} user when you use {COMMAND} commands.
+          Linked to your Discord account
+          {account?.username ? (
+            <>
+              {' '}
+              <b className="font-semibold text-text">@{account.username}</b>
+            </>
+          ) : null}{' '}
+          since {format.dateTime(linkedAt)}. The bot knows you are this {BRANDING.displayName} user
+          when you use {COMMAND} commands.
         </p>
         <Button
           variant="outline"

@@ -210,6 +210,10 @@ describe('in-memory database', () => {
       'used_by',
       'revoked_at',
       'revoked_by',
+      'via',
+      'discord_user_id',
+      'discord_username',
+      'discord_display_name',
     ]);
     expect(indexes(database, 'invites')).toEqual([
       { name: 'invites_created_at_idx', unique: false },

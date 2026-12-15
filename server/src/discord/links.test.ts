@@ -83,6 +83,7 @@ describe('linking', () => {
     expect(linkedUser(db, DISCORD_A)).toEqual({ id: second, username: 'ola', disabled: false });
     expect(linkStatus(db, second, at(60_000))).toEqual({
       linkedAt: new Date(T0.getTime() + 60_000).toISOString(),
+      account: { username: null, displayName: null },
       codeExpiresAt: null,
     });
     // Used once only.

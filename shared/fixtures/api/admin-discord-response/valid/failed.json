@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "connection": "failed",
+  "lastError": "Discord answered 401",
+  "lastErrorAt": "2026-12-15T12:00:00.000Z",
+  "joinAvailable": false,
+  "settings": {
+    "joinMode": "roles",
+    "joinRoleIds": [],
+    "joinDays": 1,
+    "joinCanCreateApiKeys": true
+  }
+}

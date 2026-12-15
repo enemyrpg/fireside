@@ -99,6 +99,23 @@ describe('default instance text', () => {
       'No external sources are used',
     );
   });
+
+  it('says what the Discord bot stores only when it is on', () => {
+    expect(defaultInstanceText(testConfig())).not.toContain('Discord');
+    const bot = paragraphs(
+      defaultInstanceText(
+        testConfig({ DISCORD_ENABLED: 'true', DISCORD_GUILD_ID: '1'.repeat(17) }),
+      ),
+    );
+    // Discord gets the bot's answers, so "nothing is sent" no longer holds.
+    expect(bot).toContain('No external sources are used.');
+    const discord = bot.find((paragraph) => paragraph.startsWith('Discord:'));
+    expect(discord).toContain('your Discord username and your name in the Discord server');
+    expect(discord).toContain('The admin can see the names.');
+    expect(discord).toContain(
+      'removed when you unlink your Discord account or your user is deleted',
+    );
+  });
 });
 
 describe('normalizeInstanceText', () => {
