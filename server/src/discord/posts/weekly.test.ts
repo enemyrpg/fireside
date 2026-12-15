@@ -237,7 +237,6 @@ describe('what the weekly summary looks like', () => {
       { name: 'Drops ≥ 1M', value: '**14**', inline: true },
       { name: 'Pets', value: '**1**', inline: true },
       { name: 'Collection log', value: '**35**', inline: true },
-      { name: 'Quests', value: '**0**', inline: true },
       { name: 'Diary tiers', value: '**2**', inline: true },
       { name: 'Top skills', value: 'Mining **5M** · Slayer **4.1M** · Agility **900K**' },
       { name: 'Top bosses', value: 'Vorkath **600** · Zulrah **400** · Chambers of Xeric **12**' },
@@ -257,14 +256,21 @@ describe('what the weekly summary looks like', () => {
     expect(JSON.stringify(post)).not.toMatch(/accountId|sessionId/);
   });
 
-  it('compares with the week before only when enough players played then, and skips an empty row', () => {
+  it('compares with the week before only when enough players played then, and leaves out rare totals of 0', () => {
     const totals = payload.totals ?? fail();
     const post = weeklySharedPost({
       ...payload,
-      totals: { ...totals, previousPlayedSeconds: null, clogItems: 0, diaryTiers: 0 },
+      totals: { ...totals, previousPlayedSeconds: null, pets: 0, clogItems: 0, diaryTiers: 0 },
     });
     expect(post.embed.description).toBe('**4** players played **62h 10m** together');
-    expect(post.embed.fields?.filter((field) => field.inline)).toHaveLength(6);
+    // No pets, collection log items, quests or diary tiers: none of them shows.
+    expect(post.embed.fields?.filter((field) => field.inline).map((field) => field.name)).toEqual([
+      'XP gained',
+      'Levels gained',
+      'Boss kills',
+      'Loot value',
+      'Drops ≥ 1M',
+    ]);
     expect(weekChange(90, 100)).toBe('▼ 10%');
     expect(weekChange(100, 0)).toBeNull();
   });

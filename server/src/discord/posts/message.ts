@@ -419,7 +419,7 @@ export function weekChange(now: number, before: number | null): string | null {
 
 /**
  * Last week's total for everyone with posts on, as a grid of numbers in
- * full rows of three, so it fills the post's width. Never a name, a mention
+ * rows of three. Never a name, a mention
  * or a number per player (docs/discord.md).
  */
 export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
@@ -443,12 +443,17 @@ export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
     stat('Boss kills', `**${count(totals.bossKills)}**`);
     stat('Loot value', `**${formatGp(totals.lootValue)}**`);
     stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
-    stat('Pets', `**${count(totals.pets)}**`);
-    // A third row only when there is something in it.
-    if (totals.clogItems + totals.quests + totals.diaryTiers > 0) {
-      stat('Collection log', `**${count(totals.clogItems)}**`);
-      stat('Quests', `**${count(totals.quests)}**`);
-      stat('Diary tiers', `**${count(totals.diaryTiers)}**`);
+    // New pets, collection log items, quests and diary tiers are rare in a
+    // week, so each shows only when there is one; Discord fills the rows of
+    // three with what is left.
+    const rare: [string, number][] = [
+      ['Pets', totals.pets],
+      ['Collection log', totals.clogItems],
+      ['Quests', totals.quests],
+      ['Diary tiers', totals.diaryTiers],
+    ];
+    for (const [name, value] of rare) {
+      if (value > 0) stat(name, `**${count(value)}**`);
     }
     if (totals.topSkills.length > 0) {
       fields.push({
