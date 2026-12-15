@@ -1,4 +1,4 @@
-import { DISCORD_ROUTE_TYPES } from '@fireside/shared';
+import type { DiscordRouteType } from '@fireside/shared';
 import { sql } from 'drizzle-orm';
 import {
   blob,
@@ -163,6 +163,19 @@ export const discordLinkCodes = sqliteTable('discord_link_codes', {
  * (docs/discord.md). One row per route: a channel, what is posted there and
  * from what value. Shared by all users. Not derived.
  */
+// drizzle-kit loads this file without the built shared package, so the list is
+// spelled out here; `satisfies` keeps it the same as DISCORD_ROUTE_TYPES.
+const ROUTE_TYPES = [
+  'valuable_drop',
+  'raid_purple',
+  'pet',
+  'level_up',
+  'kc_milestone',
+  'personal_best',
+  'quest',
+  'diary',
+] as const satisfies readonly DiscordRouteType[];
+
 export const discordRoutes = sqliteTable('discord_routes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   /** Discord's ID of the channel (a snowflake, as text). */
@@ -170,7 +183,7 @@ export const discordRoutes = sqliteTable('discord_routes', {
   /** The channel's name when it was chosen, for Settings → Discord only. */
   channelName: text('channel_name').notNull(),
   /** What is posted (`DISCORD_ROUTE_TYPES`). */
-  type: text('type', { enum: DISCORD_ROUTE_TYPES }).notNull(),
+  type: text('type', { enum: ROUTE_TYPES }).notNull(),
   /**
    * Least GE value (quantity × price) of one item in a drop, in coins. Only
    * for `valuable_drop`; `null` for every other type.

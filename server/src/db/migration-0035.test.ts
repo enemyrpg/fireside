@@ -1,8 +1,10 @@
+import { DISCORD_ROUTE_TYPES } from '@fireside/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { migrationsBefore, tempDir } from '../backup/testing.js';
 import { checkMigration } from './migration-check.js';
 import { openDatabase } from './index.js';
+import { discordRoutes } from './schema.js';
 
 // Migration 0035 rebuilds `discord_routes` so `min_value` may be empty (only
 // valuable drops have one). Every route stays, and so do the posts that point
@@ -19,6 +21,10 @@ describe('migration 0035 (Discord post types)', () => {
   });
   afterEach(() => {
     remove();
+  });
+
+  it('knows every route type (the schema spells them out for drizzle-kit)', () => {
+    expect(discordRoutes.type.enumValues).toEqual([...DISCORD_ROUTE_TYPES]);
   });
 
   it('keeps every route and its posts, and lets other types go without a minimum value', () => {
