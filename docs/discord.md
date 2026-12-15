@@ -250,17 +250,24 @@ accounts. It is off for every account until its user turns it on; an admin
 can't do it for them. Turning it off drops the posts still waiting. Posts
 already in Discord stay there.
 
-What a post looks like: an embed with the account's current OSRS name, the
-items worth the minimum (most valuable first, with quantity and value), where
-the drop came from and the kill count, and when it happened. Loot from
-another player says "a player", never a name. The admin chooses the name in
-posts: the OSRS name (default), the Discord user as a mention, or both. A
-mention never pings anyone, and without a link the OSRS name is shown.
+What a post looks like: an embed with the account's current OSRS name at
+the top, the item as the title and its value, where the drop came from and
+the kill count below it, for example "**2.85M** from Vorkath · KC 412", and
+when it happened. A drop with several items worth the minimum is titled
+"Twisted bow + 1 more" and lists each item (most valuable first, with
+quantity and value) and the total. A unique from a raid's chest (a "purple"
+from Chambers of Xeric, Theatre of Blood or Tombs of Amascut) is purple and
+says "raid purple"; other drops are orange. Loot from another player says
+"a player", never a name. The admin chooses the name in posts: the OSRS
+name (default), the Discord user as a mention, or both (the name at the
+top, the mention below the title). A mention never pings anyone, and
+without a link the OSRS name is shown.
 
 **Icons.** The item's icon is attached when the server has it (icons come
 from your users' RuneLite, see [ADR 0015](decisions/0015-icons-from-the-users-client.md)).
 When it doesn't, the post waits up to 2 minutes for the plugin to upload it,
-then goes without.
+then goes without. The icon is shown 2–3 times its size, with sharp
+pixels, so it doesn't look lost in the corner of the post.
 
 **When drops are posted.** Only when a new drop arrives from the plugin. A
 `rebuild`, `reprocess` or restart never posts anything, and a drop is never

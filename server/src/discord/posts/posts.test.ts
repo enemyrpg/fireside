@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Event, LootItem } from '@fireside/shared';
+import { makeSolidPng, type Event, type LootItem } from '@fireside/shared';
+import { PNG } from 'pngjs';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../../app.js';
@@ -26,7 +27,8 @@ import { FIRST_USER_ID } from '../../users/users.js';
 import type { ChannelPost, DiscordClient } from '../client.js';
 import { updateDiscordSettings } from '../settings.js';
 import { accountPosts, setAccountPosts } from './consent.js';
-import { authorText, dropPost, formatGp } from './message.js';
+import { scaleIcon } from './icon-scale.js';
+import { dropPost, formatGp, POST_COLOR, postPeople, PURPLE_COLOR } from './message.js';
 import { queueDiscordPosts, type DropPostPayload } from './queue.js';
 import { createRoute, deleteRoute, outboxStatus, updateRoute } from './routes.js';
 import { createPostSender, ICON_WAIT_MS, KEEP_FINISHED_MS, RETRY_MS } from './sender.js';
@@ -391,9 +393,8 @@ describe('sending posts', () => {
     expect(channelId).toBe(CHANNEL);
     expect(post?.image?.name).toBe('item-11286.png');
     expect(post?.embed.color).toBe(0xf0803c);
-    expect(post?.embed.description).toMatch(
-      / received:\n\*\*Draconic visage\*\* ×1 · 2\.85M\nFrom Vorkath \(KC 412\)$/,
-    );
+    expect(post?.embed.title).toBe('Draconic visage');
+    expect(post?.embed.description).toBe('**2.85M** from Vorkath · KC 412');
     expect(outbox(run)[0]?.status).toBe('sent');
     await sender.run();
     expect(posts).toHaveLength(1);
@@ -521,7 +522,10 @@ describe('sending posts', () => {
       .values({ userId: FIRST_USER_ID, discordUserId: discordUser, linkedAt: START.toISOString() })
       .run();
     await sender.run();
-    expect(posts[0]?.post.embed.description).toContain(`(<@${discordUser}>) received:`);
+    expect(posts[0]?.post.embed.author).toBeDefined();
+    expect(posts[0]?.post.embed.description).toBe(
+      `<@${discordUser}>\n**2.85M** from Vorkath · KC 412`,
+    );
     expect(
       db.select().from(discordLinks).where(eq(discordLinks.userId, FIRST_USER_ID)).all(),
     ).toHaveLength(1);
@@ -539,19 +543,66 @@ describe('what a post looks like', () => {
 
   it('never names another player, escapes markdown and never shows a bare mention', () => {
     const post = dropPost(payload, { osrsName: 'Zezima_', discordUserId: null }, 'discord', null);
-    expect(post.embed.description).toBe(
-      '**Zezima\\_** received:\n**Item\\_\\*1\\*** ×1,000 · 2.5M\nFrom a player',
-    );
+    // An author line shows plain text: the name needs no escaping there.
+    expect(post.embed.author).toBe('Zezima_');
+    expect(post.embed.title).toBe('Item\\_\\*1\\* ×1,000');
+    expect(post.embed.description).toBe('**2.5M** from a player');
     expect(post.embed.timestamp).toBe(START.toISOString());
     expect(post.image).toBeUndefined();
   });
 
   it('shows the OSRS name, the mention or both', () => {
     const author = { osrsName: 'Zezima', discordUserId: '3'.repeat(18) };
-    expect(authorText(author, 'osrs')).toBe('**Zezima**');
-    expect(authorText(author, 'discord')).toBe(`<@${'3'.repeat(18)}>`);
-    expect(authorText(author, 'both')).toBe(`**Zezima** (<@${'3'.repeat(18)}>)`);
-    expect(authorText({ osrsName: null, discordUserId: null }, 'osrs')).toBe('**An account**');
+    const mention = `<@${'3'.repeat(18)}>`;
+    expect(postPeople(author, 'osrs')).toEqual({ name: 'Zezima', mention: null });
+    expect(postPeople(author, 'discord')).toEqual({ name: null, mention });
+    expect(postPeople(author, 'both')).toEqual({ name: 'Zezima', mention });
+    expect(postPeople({ osrsName: null, discordUserId: null }, 'osrs')).toEqual({
+      name: 'An account',
+      mention: null,
+    });
+  });
+
+  it('lists several items with their total, and makes a raid purple purple', () => {
+    const raid: DropPostPayload = {
+      kind: 'valuable_drop',
+      occurredAt: START.toISOString(),
+      source: { type: 'EVENT', name: 'Chambers of Xeric' },
+      killCount: 87,
+      items: [
+        { itemId: 20997, name: 'Twisted bow', quantity: 1, gePrice: 1_350_000_000 },
+        { itemId: 21047, name: 'Torn prayer scroll', quantity: 2, gePrice: 1_000_000 },
+      ],
+    };
+    const post = dropPost(raid, { osrsName: 'Zezima', discordUserId: null }, 'osrs', null);
+    expect(post.embed.title).toBe('Twisted bow + 1 more');
+    expect(post.embed.description).toBe(
+      'Twisted bow · **1.35B**\nTorn prayer scroll ×2 · **2M**\n' +
+        '**1.35B** in total, raid purple from Chambers of Xeric · KC 87',
+    );
+    expect(post.embed.color).toBe(PURPLE_COLOR);
+    // The same item from somewhere else is not a raid purple.
+    const elsewhere = dropPost(
+      { ...raid, source: { type: 'NPC', name: 'Vorkath' }, items: raid.items.slice(0, 1) },
+      { osrsName: 'Zezima', discordUserId: null },
+      'osrs',
+      null,
+    );
+    expect(elsewhere.embed.color).toBe(POST_COLOR);
+    expect(elsewhere.embed.description).toBe('**1.35B** from Vorkath · KC 87');
+  });
+
+  it('scales a small icon up sharply, and leaves large or broken ones alone', () => {
+    const small = Buffer.from(makeSolidPng(30, 28, [200, 30, 30, 255]));
+    const scaled = PNG.sync.read(scaleIcon(small));
+    expect([scaled.width, scaled.height]).toEqual([60, 56]);
+    expect([...scaled.data.subarray(0, 4)]).toEqual([200, 30, 30, 255]);
+    const tiny = PNG.sync.read(scaleIcon(Buffer.from(makeSolidPng(16, 20, [1, 2, 3, 255]))));
+    expect([tiny.width, tiny.height]).toEqual([48, 60]);
+    const large = Buffer.from(makeSolidPng(64, 64, [1, 2, 3, 255]));
+    expect(scaleIcon(large)).toBe(large);
+    const broken = Buffer.from('not really a png');
+    expect(scaleIcon(broken)).toBe(broken);
   });
 
   it('formats GP like the dashboard', () => {

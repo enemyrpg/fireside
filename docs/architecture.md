@@ -588,7 +588,9 @@ module, because it keeps a connection open instead of making requests.
   checks consent and the route again (cancelled otherwise), expires posts
   over 6 hours old, waits up to 2 minutes for a missing item icon from
   `item_icons`, builds the embed (`posts/message.ts`) with the account's
-  current name, and posts it through `client.ts` with the icon attached.
+  current name, and posts it through `client.ts` with the icon attached,
+  scaled up 2–3× with nearest neighbour (`posts/icon-scale.ts`, with
+  `pngjs`) because Discord shows small thumbnails at their own size.
   Network errors and 5xx are retried after 30 s, 2, 10 and 30 minutes; 4xx
   fails at once. Finished rows are deleted after 30 days. All three tables
   are state, not derived; deleting a user removes their rows. Audit actions:

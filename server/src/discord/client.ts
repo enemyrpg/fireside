@@ -156,7 +156,8 @@ export interface PostEmbed {
   color: number;
   /** ISO 8601: Discord shows it in each reader's own time. */
   timestamp?: string;
-  footer?: string;
+  /** Plain text above the title (no markdown or mentions). */
+  author?: string;
 }
 
 /** A Discord server, for the admin's settings. */
@@ -406,7 +407,7 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
             description: embed.description,
             color: embed.color,
             ...(embed.timestamp !== undefined ? { timestamp: embed.timestamp } : {}),
-            ...(embed.footer !== undefined ? { footer: { text: embed.footer } } : {}),
+            ...(embed.author !== undefined ? { author: { name: embed.author } } : {}),
             ...(image ? { thumbnail: { url: `attachment://${image.name}` } } : {}),
           },
         ],
