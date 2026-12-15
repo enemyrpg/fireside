@@ -18,6 +18,7 @@ export const DISCORD_ROUTE_TYPES = [
   'personal_best',
   'quest',
   'diary',
+  'weekly_shared',
 ] as const;
 
 /** Levels a `level_up` route posts: every 10th from 50, and 99. */
@@ -40,6 +41,7 @@ export const DISCORD_ROUTE_LABELS: Record<DiscordRouteTypeName, string> = {
   personal_best: 'Personal bests',
   quest: 'Quests',
   diary: 'Achievement diaries',
+  weekly_shared: 'Weekly summary (shared)',
 };
 
 /**
@@ -57,4 +59,17 @@ export const DISCORD_ROUTE_DETAILS: Record<
   personal_best: 'a new personal best time',
   quest: 'a completed quest',
   diary: 'a completed achievement diary tier',
+  weekly_shared: "last week's total for everyone with posts on, on Mondays, without names",
 };
+
+/** Fewest players the shared weekly summary needs, by default. */
+export const DISCORD_WEEKLY_MIN_PLAYERS = 3;
+/** The admin can't go lower: with one player the total is theirs. */
+export const DISCORD_WEEKLY_LOWEST_MIN_PLAYERS = 2;
+export const DISCORD_WEEKLY_HIGHEST_MIN_PLAYERS = 100;
+/** The shared weekly summary counts items worth at least this, in coins. */
+export const DISCORD_WEEKLY_DROP_VALUE = 1_000_000;
+/** Local hour on Monday (`TZ`) when last week's summary is posted. */
+export const DISCORD_WEEKLY_POST_HOUR = 12;
+/** Days after that a summary may still go out (the bot was down): until Wednesday noon. */
+export const DISCORD_WEEKLY_POST_DAYS = 2;

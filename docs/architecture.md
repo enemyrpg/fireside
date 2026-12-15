@@ -597,8 +597,16 @@ module, because it keeps a connection open instead of making requests.
   scaled up 2–3× with nearest neighbour (`posts/icon-scale.ts`, with
   `pngjs`) because Discord shows small thumbnails at their own size.
   Network errors and 5xx are retried after 30 s, 2, 10 and 30 minutes; 4xx
-  fails at once. Finished rows are deleted after 30 days. All three tables
-  are state, not derived; deleting a user removes their rows. Audit actions:
+  fails at once. Finished rows are deleted after 30 days. Once a minute
+  the bot also checks for the shared weekly summary
+  (`server/src/discord/posts/weekly.ts`): from Monday 12:00 to Wednesday
+  12:00 in `TZ` it sums last week's `weekly_summaries` of the accounts with
+  posts on and adds one outbox row per `weekly_shared` route, with `week`
+  set and no user, account or event (a partial unique index on week and
+  route keeps it to one), or a `skipped` row with fewer players than
+  `weeklyMinPlayers`. The sender sends it without a consent check and
+  expires it after Wednesday noon. All three tables are state, not derived;
+  deleting a user removes their rows (the shared summaries have none). Audit actions:
   `discord.route.create`, `discord.route.update`, `discord.route.delete`
   (the admin), `discord.posts.update` (the user, target `account:<id>`).
 - **Logs** start with "Discord" and hold only a status or error code, never

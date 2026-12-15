@@ -201,6 +201,44 @@ describe('Settings → Discord', () => {
     ).toBeTruthy();
   });
 
+  it('shows the shared weekly summary and how many players it needs', async () => {
+    const fetchMock = mockApi({
+      '/api/v1/admin/discord': {
+        body: {
+          ...connected,
+          routes: [
+            ...connected.routes,
+            {
+              id: 4,
+              channelId: '10000000000000012',
+              channelName: 'weekly',
+              type: 'weekly_shared',
+              minValue: null,
+              enabled: true,
+              createdAt: '2026-12-15T12:00:00.000Z',
+            },
+          ],
+          weekly: { week: '2026-W50', status: 'skipped', players: 2, minPlayers: 3 },
+        },
+      },
+      '/api/v1/admin/discord/roles': { body: roles },
+      '/api/v1/admin/discord/channels': { body: channels },
+      'PATCH /api/v1/admin/discord': connectedWith({ weeklyMinPlayers: 2 }),
+    });
+    renderApp('/settings/discord');
+    const user = userEvent.setup();
+    expect(
+      await screen.findByText(
+        'Week 50: not posted: too few players (2 players, at least 3 needed)',
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('combobox', { name: 'Players needed' }));
+    await user.click(await screen.findByRole('option', { name: '2' }));
+    await waitFor(() => {
+      expect(patches(fetchMock)).toEqual([{ weeklyMinPlayers: 2 }]);
+    });
+  });
+
   it('turns skipping old drops off', async () => {
     const fetchMock = mockApi({
       '/api/v1/admin/discord': { body: connected },

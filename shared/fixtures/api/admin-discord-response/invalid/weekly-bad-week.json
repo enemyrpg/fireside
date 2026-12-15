@@ -1,0 +1,29 @@
+{
+  "enabled": false,
+  "connection": "off",
+  "lastError": null,
+  "lastErrorAt": null,
+  "joinAvailable": true,
+  "settings": {
+    "joinMode": "roles",
+    "joinRoleIds": [],
+    "joinDays": 1,
+    "joinCanCreateApiKeys": true,
+    "apiKeyCommand": false,
+    "postNames": "osrs",
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
+  },
+  "routes": [],
+  "outbox": {
+    "waiting": 0,
+    "lastError": null,
+    "lastErrorAt": null
+  },
+  "weekly": {
+    "week": "2026-50",
+    "status": "skipped",
+    "players": 2,
+    "minPlayers": 3
+  }
+}

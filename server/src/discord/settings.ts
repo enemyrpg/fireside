@@ -1,4 +1,5 @@
 import {
+  DISCORD_WEEKLY_MIN_PLAYERS,
   discordSettingsSchema,
   type DiscordSettings,
   type UpdateDiscordSettingsRequest,
@@ -24,6 +25,8 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   // A post shows the least: the OSRS name, never the Discord user.
   postNames: 'osrs',
   skipOldDrops: true,
+  // With one or two players a total says too much about each of them.
+  weeklyMinPlayers: DISCORD_WEEKLY_MIN_PLAYERS,
 };
 
 type Key = keyof DiscordSettings;
@@ -36,6 +39,7 @@ const STORAGE_KEYS: Record<Key, string> = {
   apiKeyCommand: 'discord_api_key_command',
   postNames: 'discord_post_names',
   skipOldDrops: 'discord_skip_old_drops',
+  weeklyMinPlayers: 'discord_weekly_min_players',
 };
 
 const KEYS = Object.keys(STORAGE_KEYS) as Key[];
@@ -73,6 +77,7 @@ export function getDiscordSettings(db: Queryable): DiscordSettings {
     apiKeyCommand: parse('apiKeyCommand', stored.get(STORAGE_KEYS.apiKeyCommand)),
     postNames: parse('postNames', stored.get(STORAGE_KEYS.postNames)),
     skipOldDrops: parse('skipOldDrops', stored.get(STORAGE_KEYS.skipOldDrops)),
+    weeklyMinPlayers: parse('weeklyMinPlayers', stored.get(STORAGE_KEYS.weeklyMinPlayers)),
   };
 }
 

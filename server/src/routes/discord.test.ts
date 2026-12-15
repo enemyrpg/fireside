@@ -159,9 +159,11 @@ describe('Discord link routes', () => {
         apiKeyCommand: false,
         postNames: 'osrs',
         skipOldDrops: true,
+        weeklyMinPlayers: 3,
       },
       routes: [],
       outbox: { waiting: 0, lastError: null, lastErrorAt: null },
+      weekly: null,
     });
     const changed = await send('PATCH', '', '/api/v1/admin/discord', {
       joinMode: 'everyone',
@@ -170,6 +172,7 @@ describe('Discord link routes', () => {
       apiKeyCommand: true,
       postNames: 'both',
       skipOldDrops: false,
+      weeklyMinPlayers: 5,
     });
     expect(changed.statusCode, changed.body).toBe(200);
     expect(adminDiscordResponseSchema.parse(changed.json()).settings).toEqual({
@@ -180,6 +183,7 @@ describe('Discord link routes', () => {
       apiKeyCommand: true,
       postNames: 'both',
       skipOldDrops: false,
+      weeklyMinPlayers: 5,
     });
     expect(
       db
@@ -194,6 +198,7 @@ describe('Discord link routes', () => {
       { action: 'settings.update', target: 'setting:discord_api_key_command' },
       { action: 'settings.update', target: 'setting:discord_post_names' },
       { action: 'settings.update', target: 'setting:discord_skip_old_drops' },
+      { action: 'settings.update', target: 'setting:discord_weekly_min_players' },
     ]);
     expect((await send('PATCH', '', '/api/v1/admin/discord', {})).statusCode).toBe(400);
     expect((await send('PATCH', '', '/api/v1/admin/discord', { joinDays: 8 })).statusCode).toBe(
@@ -212,7 +217,7 @@ describe('Discord link routes', () => {
       discordPostsResponseSchema.parse((await send('GET', '/posts')).json());
     expect(await posts()).toEqual({
       available: false,
-      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true },
+      sharing: { routes: [], postNames: 'osrs', skipOldDrops: true, weeklyMinPlayers: 3 },
       accounts: [{ accountId: own, name: null, enabled: false }],
     });
     const on = await send('PUT', `/posts/${String(own)}`, '/api/v1/auth/discord', {

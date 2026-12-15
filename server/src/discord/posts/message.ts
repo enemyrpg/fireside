@@ -1,4 +1,9 @@
-import { BRANDING, diaryRegionName, type DiscordPostNames } from '@fireside/shared';
+import {
+  BRANDING,
+  DISCORD_WEEKLY_DROP_VALUE,
+  diaryRegionName,
+  type DiscordPostNames,
+} from '@fireside/shared';
 import type { ChannelPost } from '../client.js';
 import { scaleIcon } from './icon-scale.js';
 import {
@@ -12,6 +17,7 @@ import {
   type PostPayload,
   type QuestPostPayload,
 } from './queue.js';
+import type { WeeklySharedPayload } from './weekly.js';
 
 // What a post in Discord looks like (docs/discord.md). Built when it is sent,
 // so it shows the account's current name.
@@ -366,6 +372,99 @@ export function diaryPost(
   };
 }
 
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/** `2026-12-07`, `2026-12-13` → `7–13 Dec`; across months `30 Nov – 6 Dec`. */
+export function dayRange(first: string, last: string): string {
+  const [, fm = 1, fd = 1] = first.split('-').map(Number);
+  const [, lm = 1, ld = 1] = last.split('-').map(Number);
+  const month = (m: number) => MONTHS[m - 1] ?? '';
+  return fm === lm
+    ? `${String(fd)}–${String(ld)} ${month(lm)}`
+    : `${String(fd)} ${month(fm)} – ${String(ld)} ${month(lm)}`;
+}
+
+/** Play time as `62h 10m`, or `45m` under an hour. */
+export function formatHours(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${String(hours)}h ${String(minutes % 60)}m` : `${String(minutes)}m`;
+}
+
+/** `1 pet`, `2 pets`. */
+function plural(value: number, one: string, many: string): string {
+  return `**${count(value)}** ${value === 1 ? one : many}`;
+}
+
+/**
+ * Last week's total for everyone with posts on. Never a name, a mention or
+ * a number per player (docs/discord.md).
+ */
+export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
+  const { totals } = payload;
+  const lines: string[] = [];
+  if (totals) {
+    lines.push(
+      [
+        plural(payload.players, 'player', 'players'),
+        totals.playedSeconds > 0 ? `**${formatHours(totals.playedSeconds)}** played` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    );
+    if (totals.xpGained > 0) {
+      const levels =
+        totals.levelsGained > 0 ? `, ${plural(totals.levelsGained, 'level', 'levels')}` : '';
+      const skills = totals.topSkills.map(skillLabel).join(', ');
+      lines.push(
+        `**${formatGp(totals.xpGained)} XP**${levels}${skills === '' ? '' : ` · ${skills}`}`,
+      );
+    }
+    if (totals.lootValue > 0) {
+      const big =
+        totals.bigDrops > 0
+          ? ` · ${plural(totals.bigDrops, 'drop', 'drops')} worth ${formatGp(DISCORD_WEEKLY_DROP_VALUE)} or more`
+          : '';
+      lines.push(`**${formatGp(totals.lootValue)}** in loot${big}`);
+    }
+    if (totals.bossKills > 0) {
+      const bosses = totals.topBosses.map(escapeMarkdown).join(', ');
+      lines.push(`${plural(totals.bossKills, 'boss kill', 'boss kills')} · ${bosses}`);
+    }
+    const more = [
+      totals.pets > 0 ? plural(totals.pets, 'pet', 'pets') : '',
+      totals.clogItems > 0
+        ? plural(totals.clogItems, 'collection log item', 'collection log items')
+        : '',
+      totals.quests > 0 ? plural(totals.quests, 'quest', 'quests') : '',
+      totals.diaryTiers > 0 ? plural(totals.diaryTiers, 'diary tier', 'diary tiers') : '',
+    ].filter(Boolean);
+    if (more.length > 0) lines.push(more.join(' · '));
+  }
+  return {
+    embed: {
+      title: `Week ${String(Number(payload.week.slice(6)))}: ${dayRange(payload.firstDay, payload.lastDay)}`,
+      description: lines.join('\n'),
+      color: POST_COLOR,
+      timestamp: payload.end,
+    },
+    footer: { text: 'Everyone with posts on, together' },
+  };
+}
+
 /** The post for any payload in the outbox. */
 export function buildPost(
   payload: PostPayload,
@@ -389,6 +488,8 @@ export function buildPost(
       return questPost(payload, author, names);
     case 'diary':
       return diaryPost(payload, author, names);
+    case 'weekly_shared':
+      return weeklySharedPost(payload);
   }
 }
 

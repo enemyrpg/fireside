@@ -32,7 +32,7 @@ export function postsAvailable(db: Queryable, botEnabled: boolean): boolean {
  * routes that are on (never channel IDs), and the admin's choices.
  */
 export function sharing(db: Queryable): DiscordSharing {
-  const { postNames, skipOldDrops } = getDiscordSettings(db);
+  const { postNames, skipOldDrops, weeklyMinPlayers } = getDiscordSettings(db);
   const routes = db
     .select({
       type: discordRoutes.type,
@@ -43,7 +43,7 @@ export function sharing(db: Queryable): DiscordSharing {
     .where(eq(discordRoutes.enabled, true))
     .orderBy(asc(discordRoutes.id))
     .all();
-  return { routes, postNames, skipOldDrops };
+  return { routes, postNames, skipOldDrops, weeklyMinPlayers };
 }
 
 export function accountPosts(

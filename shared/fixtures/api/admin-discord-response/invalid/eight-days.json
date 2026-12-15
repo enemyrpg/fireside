@@ -11,12 +11,14 @@
     "joinCanCreateApiKeys": true,
     "apiKeyCommand": false,
     "postNames": "osrs",
-    "skipOldDrops": true
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
   },
   "routes": [],
   "outbox": {
     "waiting": 0,
     "lastError": null,
     "lastErrorAt": null
-  }
+  },
+  "weekly": null
 }

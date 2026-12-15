@@ -14,6 +14,7 @@ import { describeFailure, type DiscordClient } from '../client.js';
 import { getDiscordSettings } from '../settings.js';
 import { buildPost, sortedLevels, type PostImages } from './message.js';
 import { OLD_DROP_MS, type PostPayload } from './queue.js';
+import { weeklyDeadline } from './weekly.js';
 
 // Sends the posts in the Discord outbox, oldest first (docs/discord.md). Run
 // by the bot every few seconds while it is connected. Each post is checked
@@ -87,11 +88,14 @@ export function createPostSender({
   client,
   log,
   now,
+  timeZone,
 }: {
   db: Db;
   client: Pick<DiscordClient, 'postMessage'>;
   log: JobLogger;
   now: Clock;
+  /** `TZ`: when a weekly summary is too late to send. */
+  timeZone: string;
 }): PostSender {
   let running = false;
 
@@ -139,7 +143,7 @@ export function createPostSender({
     db.delete(discordOutbox)
       .where(
         and(
-          inArray(discordOutbox.status, ['sent', 'failed', 'cancelled', 'expired']),
+          inArray(discordOutbox.status, ['sent', 'failed', 'cancelled', 'expired', 'skipped']),
           lt(discordOutbox.finishedAt, new Date(at.getTime() - KEEP_FINISHED_MS).toISOString()),
         ),
       )
@@ -152,13 +156,19 @@ export function createPostSender({
     const settings = getDiscordSettings(db);
     for (const row of due(start)) {
       const at = now();
+      const payload = JSON.parse(row.payload) as PostPayload;
+      // The shared weekly summary is about nobody in particular: no consent
+      // to check (it only counts accounts with posts on when it was made).
+      const shared = payload.kind === 'weekly_shared';
       // The user turned posts off, or the admin turned the route off.
-      if (row.consent !== true || !row.routeEnabled) {
+      if ((!shared && row.consent !== true) || !row.routeEnabled) {
         finish(row.id, 'cancelled', at);
         continue;
       }
-      const payload = JSON.parse(row.payload) as PostPayload;
-      if (settings.skipOldDrops && at.getTime() - Date.parse(payload.occurredAt) > OLD_DROP_MS) {
+      const late = shared
+        ? at.getTime() >= weeklyDeadline(payload, timeZone)
+        : settings.skipOldDrops && at.getTime() - Date.parse(payload.occurredAt) > OLD_DROP_MS;
+      if (late) {
         finish(row.id, 'expired', at);
         continue;
       }

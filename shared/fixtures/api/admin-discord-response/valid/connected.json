@@ -11,7 +11,8 @@
     "joinCanCreateApiKeys": false,
     "apiKeyCommand": true,
     "postNames": "both",
-    "skipOldDrops": true
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
   },
   "routes": [
     {
@@ -46,5 +47,11 @@
     "waiting": 2,
     "lastError": "Discord answered 403 (50013)",
     "lastErrorAt": "2026-12-15T12:30:00.000Z"
+  },
+  "weekly": {
+    "week": "2026-W50",
+    "status": "sent",
+    "players": 4,
+    "minPlayers": 3
   }
 }

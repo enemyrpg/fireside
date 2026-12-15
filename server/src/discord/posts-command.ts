@@ -76,7 +76,12 @@ function namesText(names: DiscordPostNames): string {
  * What the server posts, as the admin chose it, in a few lines (the same as
  * "What is shared" in the dashboard).
  */
-export function sharingText({ routes, postNames, skipOldDrops }: DiscordSharing): string {
+export function sharingText({
+  routes,
+  postNames,
+  skipOldDrops,
+  weeklyMinPlayers,
+}: DiscordSharing): string {
   const lines = ['**What this server posts in Discord**, for accounts you turn on:'];
   if (routes.length === 0) {
     lines.push("Nothing right now: the admin hasn't turned on any posts.");
@@ -86,7 +91,9 @@ export function sharingText({ routes, postNames, skipOldDrops }: DiscordSharing)
     const what =
       route.type === 'valuable_drop'
         ? `one item worth at least ${formatGp(route.minValue ?? 0)}`
-        : DISCORD_ROUTE_DETAILS[route.type];
+        : route.type === 'weekly_shared'
+          ? `${DISCORD_ROUTE_DETAILS[route.type]}, when at least ${String(weeklyMinPlayers)} players took part`
+          : DISCORD_ROUTE_DETAILS[route.type];
     lines.push(
       `- ${DISCORD_ROUTE_LABELS[route.type]}: ${what}, in #${escapeMarkdown(route.channelName)}`,
     );

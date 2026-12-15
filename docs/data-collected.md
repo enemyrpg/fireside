@@ -316,8 +316,10 @@ answers are only visible to the person who asked.
   stored. A waiting post holds what it shows: for a drop the items, their
   GE prices, where it came from and the kill count; for a pet, level, kill
   count, personal best, quest or diary the pet, skills and levels, boss,
-  time, quests or diary tiers; and when it happened. Sent,
-  failed and cancelled posts are deleted after 30 days. Discord keeps the
+  time, quests or diary tiers; and when it happened. The shared weekly
+  summary holds only totals for everyone together and the number of
+  players, never a user, account or name. Sent, failed, cancelled and
+  skipped posts are deleted after 30 days. Discord keeps the
   posts it got: everyone in the channel sees the account's name (or the
   Discord user, as the admin chose), the drop or milestone and its icon. Posts
   already in Discord stay there when posts are turned off or the user is

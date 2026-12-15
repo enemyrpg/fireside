@@ -3,7 +3,8 @@
   "sharing": {
     "routes": [],
     "postNames": "osrs",
-    "skipOldDrops": true
+    "skipOldDrops": true,
+    "weeklyMinPlayers": 3
   },
   "accounts": []
 }
