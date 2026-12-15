@@ -36,7 +36,9 @@ export type AuditAction =
   | 'password_reset.revoke'
   | 'key.create'
   | 'key.revoke'
-  | 'settings.update';
+  | 'settings.update'
+  | 'discord.link'
+  | 'discord.unlink';
 
 export interface AuditEntry {
   /** `null` for the CLI on the server itself. */

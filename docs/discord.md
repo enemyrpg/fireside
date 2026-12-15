@@ -1,9 +1,15 @@
 # Discord
 
 Fireside can run its own Discord bot in one Discord server, with slash
-commands under `/fireside`. For now there is one: `/fireside status` checks
-that the server is up. Commands to join the instance, get a password reset
-link or an API key, and posts about your own accounts are on the way.
+commands under `/fireside`:
+
+- `/fireside status` checks that the server is up, and whether you're linked.
+- `/fireside link` links your Discord account to your Fireside user (see
+  [Link your Discord account](#link-your-discord-account)), and
+  `/fireside unlink` removes the link.
+
+Commands to join the instance, get a password reset link or an API key, and
+posts about your own accounts are on the way.
 
 It is **off by default**. With the settings below left out, Fireside makes no
 connection to Discord. Why it works this way: [ADR 0023](decisions/0023-discord-bot-through-one-gateway-module.md).
@@ -119,12 +125,32 @@ You can also hide commands in Discord: **Server Settings → Integrations →**
 your bot. That only changes who sees them, so it's an extra, not a
 replacement for the checks in Fireside.
 
+## Link your Discord account
+
+Each user links their own Discord account to their Fireside user, so the bot
+knows who is asking.
+
+1. In Fireside: **Settings → Profile → Discord → Link Discord account**. This
+   shows a code like `K7MQ-2XZP`. It works once, for 10 minutes, and a new
+   code replaces the old one.
+2. In the Discord server: type `/fireside link` and enter the code in the
+   form that opens. Or paste the whole command the card copies:
+   `/fireside link code:K7MQ-2XZP`.
+3. The card in Fireside then says when you were linked. `/fireside status`
+   shows which user you are linked to.
+
+One Discord account links to one Fireside user, and the other way around. To
+link another one, unlink first: `/fireside unlink` in Discord or **Unlink
+Discord account** in Settings → Profile. After 5 wrong codes, Fireside waits
+before it tries more codes from that Discord account (up to 15 minutes). A
+deactivated user can't be linked.
+
 ## What is sent to Discord
 
 Discord stores what the bot sends. Today that is only the answers to
-commands, which only the person who asked can see. Fireside stores nothing
-from Discord: no user IDs, names or messages. See
-[data-collected.md](data-collected.md#discord).
+commands, which only the person who asked can see. Fireside stores the
+Discord user ID of linked users, and nothing else from Discord: no names,
+roles or messages. See [data-collected.md](data-collected.md#discord).
 
 ## Change the token
 
@@ -153,6 +179,9 @@ and get in each other's way.
   it again and restart. Fireside doesn't retry a refused token.
 - **The bot is offline:** Fireside isn't running, the bot is off, or the
   token was refused. The server log says which.
+- **"That code doesn't work":** the code was mistyped, already used, more
+  than 10 minutes old, or replaced by a newer one. Make a new one in Settings
+  → Profile → Discord.
 - **The same answer twice, or none:** two instances use the same token (for
   example Docker and `pnpm dev` reading the same `.env`). Turn the bot off in
   one of them.

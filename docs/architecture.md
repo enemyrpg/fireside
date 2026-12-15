@@ -539,8 +539,17 @@ module, because it keeps a connection open instead of making requests.
 - **Answers** are only visible to the person who asked, and never ping anyone.
   Each subcommand has a definition and a handler in
   `server/src/discord/commands.ts`.
+- **Links** tie a Discord user to a Fireside user (`discord_links`, one each
+  way). The user makes a one-time code in the dashboard (`discord_link_codes`:
+  a SHA-256 hash, 10 minutes, one per user) and gives it to `/fireside link`,
+  as an option or in a form. Using a code, checking the user and adding the
+  link happen in one transaction (`server/src/discord/links.ts`). Wrong codes
+  are limited per Discord user: 5, then a growing wait up to 15 minutes. Both
+  tables are only state, not derived from events, and deleting the user
+  removes them. Audit actions: `discord.link`, `discord.unlink`.
 - **Logs** start with "Discord" and hold only a status or error code, never
-  the token, an interaction token, command options or Discord user IDs.
+  the token, an interaction token, command options, link codes or Discord user
+  IDs.
 
 ## Local mode, login mode and remote access
 

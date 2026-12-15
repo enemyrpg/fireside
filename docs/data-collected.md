@@ -286,10 +286,19 @@ service is called.
 
 The optional Discord bot (`DISCORD_ENABLED`, off by default; see
 [discord.md](discord.md)) keeps one connection to Discord, with the admin's own
-bot. Discord sees the server's IP address and the bot's token. Today the bot
-only answers `/fireside status` with the server's version, in a reply only the
-person who asked can see. Fireside stores nothing from Discord, and its log has
-no Discord user IDs, tokens or command content.
+bot. Discord sees the server's IP address and the bot's token. The bot's
+answers are only visible to the person who asked.
+
+- **Links.** A user who links their Discord account (`/fireside link`, see
+  [discord.md](discord.md#link-your-discord-account)) has their Discord user
+  ID stored with their Fireside user, and when it was linked. Nothing else
+  from Discord is stored: no names, roles or messages. The ID is never shown
+  in the dashboard or sent by the API.
+- **Link codes** are stored only as a hash, for 10 minutes, and work once.
+- **The log** has no Discord user IDs, link codes, tokens or command content.
+
+`/fireside unlink` in Discord, **Unlink Discord account** in Settings →
+Profile, or deleting the user removes the link.
 
 ## Deleting data
 
@@ -300,6 +309,7 @@ no Discord user IDs, tokens or command content.
   admin, who can't be deleted.
 - **Raid split nicknames and notes** can be changed or cleared in the raid
   split tracker, and drops you added by hand can be deleted there.
+- **Discord link:** unlink in Discord or in **Settings → Profile → Discord**.
 - **RuneProfile:** turning it off for an account stops the lookups and keeps
   what was already fetched; deleting the user removes it.
 - **Backups:** deleted data stays in older backups until they age out (6

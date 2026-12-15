@@ -17,6 +17,8 @@ import {
   clogObtained,
   clogSnapshots,
   diaryCompletions,
+  discordLinkCodes,
+  discordLinks,
   diarySnapshots,
   diaryStates,
   events,
@@ -188,6 +190,8 @@ export function deleteUser(
       runDelete(tx, userSessions, eq(userSessions.userId, userId));
       runDelete(tx, trustedDevices, eq(trustedDevices.userId, userId));
       runDelete(tx, recoveryCodes, eq(recoveryCodes.userId, userId));
+      runDelete(tx, discordLinks, eq(discordLinks.userId, userId));
+      runDelete(tx, discordLinkCodes, eq(discordLinkCodes.userId, userId));
       runDelete(
         tx,
         invites,

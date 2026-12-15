@@ -225,6 +225,13 @@
       "when": 1797009822086,
       "tag": "0031_bank_optional_carried",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797341845174,
+      "tag": "0032_discord_links",
+      "breakpoints": true
     }
   ]
 }

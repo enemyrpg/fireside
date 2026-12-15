@@ -7,7 +7,7 @@ describe('contract version', () => {
   });
 
   it('is 1.44.0 (current key prefix in every fixture) with event schema version 1', () => {
-    expect(CONTRACT_VERSION).toBe('1.44.0');
+    expect(CONTRACT_VERSION).toBe('1.45.0');
     expect(EVENT_SCHEMA_VERSION).toBe(1);
   });
 });

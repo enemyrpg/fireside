@@ -158,7 +158,13 @@ export function buildApp({
       }
       clogJob = startClogJob({ db: db.db, syncer: clogSyncer, log: app.log });
       // Does nothing unless DISCORD_ENABLED is on. Never stops the server.
-      discordBot = startDiscordBot({ config: config.discord, log: app.log, ...discord });
+      discordBot = startDiscordBot({
+        config: config.discord,
+        db: db.db,
+        publicUrl: config.publicUrl,
+        log: app.log,
+        ...discord,
+      });
       if (dbFile !== undefined) {
         backupJob = startBackupJob({
           dbFile,

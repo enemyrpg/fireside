@@ -14,7 +14,14 @@ import { buildApp } from '../app.js';
 import { storeExternalSnapshot } from '../clog/project.js';
 import { setClogSource } from '../clog/sync.js';
 import { openDatabase, type Database } from '../db/index.js';
-import { apiKeys, externalSnapshots, invites, raidDropChoices } from '../db/schema.js';
+import {
+  apiKeys,
+  discordLinks,
+  externalSnapshots,
+  invites,
+  raidDropChoices,
+} from '../db/schema.js';
+import { createLinkCode } from '../discord/links.js';
 import { storeEvents } from '../ingest/store.js';
 import { PROJECTIONS, projectEvents } from '../projections/index.js';
 import { createManualDrop, setSplitDefault } from '../raids/choices.js';
@@ -246,6 +253,16 @@ async function setUpUser(database: Database, userId: number): Promise<void> {
   // 2FA recovery codes and a known device.
   replaceRecoveryCodes(database.db, createSecretBox(memoryKeyStore()), userId, NOW);
   rememberDevice(database.db, userId, undefined, NOW);
+  // A Discord link and an unused link code.
+  createLinkCode(database.db, userId, () => NOW);
+  database.db
+    .insert(discordLinks)
+    .values({
+      userId,
+      discordUserId: String(900_000_000_000_000_000n + BigInt(userId)),
+      linkedAt: NOW.toISOString(),
+    })
+    .run();
   audit(database.db, {
     actorUserId: userId,
     action: 'auth.login',

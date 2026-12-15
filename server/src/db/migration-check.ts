@@ -96,6 +96,12 @@ export const TABLES_DROPPED_BY_PRICE_HOURS_MIGRATION: readonly string[] = [
   'item_price_history',
 ];
 
+/** Tables the Discord links migration (0032) added. They start empty. */
+export const TABLES_ADDED_BY_DISCORD_LINKS_MIGRATION: readonly string[] = [
+  'discord_links',
+  'discord_link_codes',
+];
+
 /** Tables a migration adds empty. */
 const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_LOGIN_MIGRATION,
@@ -105,6 +111,7 @@ const EMPTY_NEW_TABLES = [
   ...TABLES_ADDED_BY_SESSION_CLOG_MIGRATION,
   ...TABLES_ADDED_BY_PRICE_HISTORY_MIGRATION,
   ...TABLES_ADDED_BY_PRICE_HOURS_MIGRATION,
+  ...TABLES_ADDED_BY_DISCORD_LINKS_MIGRATION,
 ];
 
 /**

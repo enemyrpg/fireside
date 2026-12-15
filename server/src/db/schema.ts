@@ -119,6 +119,37 @@ export const trustedDevices = sqliteTable(
 );
 
 /**
+ * Which Discord user is linked to which Fireside user, one to one
+ * (docs/discord.md). The Discord user ID is personal data: never logged, and
+ * nothing else about the Discord user is stored. Not derived: `rebuild` never
+ * touches it. Deleted on unlink and with the user.
+ */
+export const discordLinks = sqliteTable('discord_links', {
+  userId: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Discord's ID of the user (a snowflake, as text). */
+  discordUserId: text('discord_user_id').notNull().unique(),
+  linkedAt: text('linked_at').notNull(),
+});
+
+/**
+ * The one link code a user has asked for in the dashboard, to type in Discord
+ * with `/fireside link`. Only the SHA-256 of the normalised code is stored. A
+ * new code replaces the old one; a code works once and for 10 minutes. Not
+ * derived. Deleted when used, replaced, and with the user.
+ */
+export const discordLinkCodes = sqliteTable('discord_link_codes', {
+  userId: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** SHA-256 (hex) of the normalised code. */
+  codeHash: text('code_hash').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+});
+
+/**
  * What users and admins did. Never holds
  * secrets: no passwords, tokens, keys or invite links.
  */

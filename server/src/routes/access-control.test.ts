@@ -105,6 +105,12 @@ const CASES: Record<string, Case> = {
   'POST /api/v1/auth/password': { kind: 'self', why: 'changes only the caller’s password' },
   'POST /api/v1/auth/delete-account': { kind: 'self', why: 'deletes only the caller' },
   'GET /api/v1/auth/totp': { kind: 'self', why: 'shows only the caller’s 2FA' },
+  'GET /api/v1/auth/discord': { kind: 'self', why: 'shows only the caller’s Discord link' },
+  'POST /api/v1/auth/discord/link-code': {
+    kind: 'self',
+    why: 'makes a link code for the caller only',
+  },
+  'DELETE /api/v1/auth/discord/link': { kind: 'self', why: 'removes only the caller’s link' },
   'POST /api/v1/auth/totp/setup': { kind: 'self', why: 'sets up 2FA for the caller' },
   'POST /api/v1/auth/totp/enable': { kind: 'self', why: 'turns on the caller’s 2FA' },
   'POST /api/v1/auth/totp/disable': { kind: 'self', why: 'turns off the caller’s 2FA' },
