@@ -1,5 +1,6 @@
 import { BRANDING } from '@fireside/shared';
 import { eq } from 'drizzle-orm';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { createApiKey, ownKey } from '../../auth/api-keys.js';
 import { accountIds, discordOutbox, users } from '../../db/schema.js';
@@ -12,6 +13,7 @@ import {
 } from '../../projections/testing.js';
 import { createUser, FIRST_USER_ID } from '../../users/users.js';
 import type { ChannelPost, DiscordClient } from '../client.js';
+import { BANNER_HEIGHT, BANNER_WIDTH } from './banner.js';
 import { updateDiscordSettings } from '../settings.js';
 import { setAccountPosts } from './consent.js';
 import { dayRange, formatHours, weekChange, weeklySharedPost } from './message.js';
@@ -224,17 +226,19 @@ describe('what the weekly summary looks like', () => {
     const post = weeklySharedPost(payload);
     expect(post.embed.author).toBe('Weekly summary');
     expect(post.embed.title).toBe('Week 49 · 30 Nov – 6 Dec');
-    expect(post.embed.description).toBe('**4** players with posts on, together');
+    expect(post.embed.description).toBe(
+      '**4** players played **62h 10m** together\n▲ 12% play time vs the week before',
+    );
     expect(post.embed.fields).toEqual([
-      { name: 'Played', value: '**62h 10m**\n▲ 12% vs the week before', inline: true },
       { name: 'XP gained', value: '**12.3M**', inline: true },
       { name: 'Levels gained', value: '**18**', inline: true },
+      { name: 'Boss kills', value: '**1,203**', inline: true },
       { name: 'Loot value', value: '**1.2B**', inline: true },
       { name: 'Drops ≥ 1M', value: '**14**', inline: true },
-      { name: 'Boss kills', value: '**1,203**', inline: true },
       { name: 'Pets', value: '**1**', inline: true },
       { name: 'Collection log', value: '**35**', inline: true },
-      { name: 'Quests & diaries', value: '**2**', inline: true },
+      { name: 'Quests', value: '**0**', inline: true },
+      { name: 'Diary tiers', value: '**2**', inline: true },
       { name: 'Top skills', value: 'Mining **5M** · Slayer **4.1M** · Agility **900K**' },
       { name: 'Top bosses', value: 'Vorkath **600** · Zulrah **400** · Chambers of Xeric **12**' },
       { name: 'Best drop of the week', value: 'Twisted bow · **1.35B**' },
@@ -243,6 +247,11 @@ describe('what the weekly summary looks like', () => {
     // thumbnail would squeeze the grid.
     expect(post.embed.timestamp).toBeUndefined();
     expect(post.image).toBeUndefined();
+    // A wide strip in the post colour makes the embed take the full width.
+    const strip = PNG.sync.read(post.banner?.png ?? fail());
+    expect(post.banner?.name).toBe('weekly.png');
+    expect([strip.width, strip.height]).toEqual([BANNER_WIDTH, BANNER_HEIGHT]);
+    expect([...strip.data.subarray(0, 4)]).toEqual([0xf0, 0x80, 0x3c, 255]);
     expect(post.footer).toEqual({ text: `${BRANDING.displayName} · no names, only totals` });
     // Nothing about a player: no names and no numbers per player.
     expect(JSON.stringify(post)).not.toMatch(/accountId|sessionId/);
@@ -252,9 +261,9 @@ describe('what the weekly summary looks like', () => {
     const totals = payload.totals ?? fail();
     const post = weeklySharedPost({
       ...payload,
-      totals: { ...totals, previousPlayedSeconds: null, pets: 0, clogItems: 0, diaryTiers: 0 },
+      totals: { ...totals, previousPlayedSeconds: null, clogItems: 0, diaryTiers: 0 },
     });
-    expect(post.embed.fields?.[0]).toEqual({ name: 'Played', value: '**62h 10m**', inline: true });
+    expect(post.embed.description).toBe('**4** players played **62h 10m** together');
     expect(post.embed.fields?.filter((field) => field.inline)).toHaveLength(6);
     expect(weekChange(90, 100)).toBe('▼ 10%');
     expect(weekChange(100, 0)).toBeNull();

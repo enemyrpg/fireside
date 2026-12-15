@@ -266,9 +266,10 @@ account never posts, and several levels or quests at once make one post.
 
 **The shared weekly summary.** On Mondays at 12:00 in `TZ`, the bot posts
 last week's total for every account whose user turned posts on: the number
-of players, a grid in rows of three (play time, XP and levels gained, loot
-value, items worth 1M or more, boss kills, and a row for pets, new
-collection log items and quests and diary tiers when there are any), the
+of players and their play time together, a grid in rows of three (XP and
+levels gained, boss kills, loot value, items worth 1M or more, pets, and a
+row for new collection log items, quests and diary tiers when there are
+any), the
 three skills with the most XP and the three most killed bosses with their
 totals, and the best drop of the week (the item and its value). Play time is
 compared with the week before only when at least the minimum number of the

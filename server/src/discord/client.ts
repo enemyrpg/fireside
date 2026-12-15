@@ -186,6 +186,11 @@ export interface ChannelPost {
   footer?: { text: string };
   /** A small PNG in front of the footer; only shown with a `footer`. */
   footerImage?: { name: string; png: Buffer };
+  /**
+   * A wide PNG under the embed's fields. Discord sizes an embed by its
+   * content, and a wide image makes it take the full width.
+   */
+  banner?: { name: string; png: Buffer };
 }
 
 /** The parts of a Discord embed the bot uses. */
@@ -467,9 +472,9 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
         .map(({ channel }) => channel)
         .map((channel) => ({ id: channel.id, name: channel.name }));
     },
-    async postMessage(channelId, { embed, image, footer, footerImage }) {
+    async postMessage(channelId, { embed, image, footer, footerImage, banner }) {
       const icon = footer ? footerImage : undefined;
-      const files = [image, icon].flatMap((file) =>
+      const files = [image, icon, banner].flatMap((file) =>
         file ? [{ name: file.name, data: file.png }] : [],
       );
       await client.api.channels.createMessage(channelId, {
@@ -482,6 +487,7 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
             ...(embed.author !== undefined ? { author: { name: embed.author } } : {}),
             ...(embed.fields !== undefined ? { fields: embed.fields } : {}),
             ...(image ? { thumbnail: { url: `attachment://${image.name}` } } : {}),
+            ...(banner ? { image: { url: `attachment://${banner.name}` } } : {}),
             ...(footer
               ? {
                   footer: {

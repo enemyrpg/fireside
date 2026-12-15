@@ -5,6 +5,7 @@ import {
   type DiscordPostNames,
 } from '@fireside/shared';
 import type { ChannelPost } from '../client.js';
+import { banner } from './banner.js';
 import { scaleIcon } from './icon-scale.js';
 import {
   isPurpleFrom,
@@ -428,23 +429,26 @@ export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
   const stat = (name: string, value: string) => {
     fields.push({ name, value, inline: true });
   };
+  const players = plural(payload.players, 'player', 'players');
+  const lines = [
+    totals && totals.playedSeconds > 0
+      ? `${players} played **${formatHours(totals.playedSeconds)}** together`
+      : `${players} with posts on, together`,
+  ];
   if (totals) {
     const change = weekChange(totals.playedSeconds, totals.previousPlayedSeconds);
-    stat(
-      'Played',
-      `**${formatHours(totals.playedSeconds)}**${change === null ? '' : `\n${change} vs the week before`}`,
-    );
+    if (change !== null) lines.push(`${change} play time vs the week before`);
     stat('XP gained', `**${formatGp(totals.xpGained)}**`);
     stat('Levels gained', `**${count(totals.levelsGained)}**`);
+    stat('Boss kills', `**${count(totals.bossKills)}**`);
     stat('Loot value', `**${formatGp(totals.lootValue)}**`);
     stat(`Drops ≥ ${formatGp(DISCORD_WEEKLY_DROP_VALUE)}`, `**${count(totals.bigDrops)}**`);
-    stat('Boss kills', `**${count(totals.bossKills)}**`);
+    stat('Pets', `**${count(totals.pets)}**`);
     // A third row only when there is something in it.
-    const questsAndDiaries = totals.quests + totals.diaryTiers;
-    if (totals.pets + totals.clogItems + questsAndDiaries > 0) {
-      stat('Pets', `**${count(totals.pets)}**`);
+    if (totals.clogItems + totals.quests + totals.diaryTiers > 0) {
       stat('Collection log', `**${count(totals.clogItems)}**`);
-      stat('Quests & diaries', `**${count(questsAndDiaries)}**`);
+      stat('Quests', `**${count(totals.quests)}**`);
+      stat('Diary tiers', `**${count(totals.diaryTiers)}**`);
     }
     if (totals.topSkills.length > 0) {
       fields.push({
@@ -478,11 +482,12 @@ export function weeklySharedPost(payload: WeeklySharedPayload): ChannelPost {
     embed: {
       author: 'Weekly summary',
       title: `Week ${week} · ${dayRange(payload.firstDay, payload.lastDay)}`,
-      description: `${plural(payload.players, 'player', 'players')} with posts on, together`,
+      description: lines.join('\n'),
       color: POST_COLOR,
       ...(fields.length > 0 ? { fields } : {}),
     },
     footer: { text: `${BRANDING.displayName} · no names, only totals` },
+    banner: { name: 'weekly.png', png: banner(POST_COLOR) },
   };
 }
 
