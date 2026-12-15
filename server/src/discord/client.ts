@@ -198,6 +198,8 @@ export interface PostEmbed {
   timestamp?: string;
   /** Plain text above the title (no markdown or mentions). */
   author?: string;
+  /** Labelled values; `inline` ones sit up to three in a row. */
+  fields?: { name: string; value: string; inline?: boolean }[];
 }
 
 /** A Discord server, for the admin's settings. */
@@ -478,6 +480,7 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
             color: embed.color,
             ...(embed.timestamp !== undefined ? { timestamp: embed.timestamp } : {}),
             ...(embed.author !== undefined ? { author: { name: embed.author } } : {}),
+            ...(embed.fields !== undefined ? { fields: embed.fields } : {}),
             ...(image ? { thumbnail: { url: `attachment://${image.name}` } } : {}),
             ...(footer
               ? {

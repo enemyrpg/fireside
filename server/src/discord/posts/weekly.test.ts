@@ -13,7 +13,7 @@ import { createUser, FIRST_USER_ID } from '../../users/users.js';
 import type { ChannelPost, DiscordClient } from '../client.js';
 import { updateDiscordSettings } from '../settings.js';
 import { setAccountPosts } from './consent.js';
-import { dayRange, formatHours, weeklySharedPost } from './message.js';
+import { dayRange, formatHours, weekChange, weeklySharedPost } from './message.js';
 import { createRoute } from './routes.js';
 import { createPostSender } from './sender.js';
 import {
@@ -116,7 +116,13 @@ describe('the shared weekly summary', () => {
       players: 3,
       minPlayers: 3,
     });
-    expect(payload.totals).toMatchObject({ lootValue: 2_000_900, bigDrops: 1 });
+    expect(payload.totals).toMatchObject({
+      lootValue: 2_000_900,
+      bigDrops: 1,
+      bestDrop: { itemId: 995, name: 'Coins', quantity: 2_000_000, geValue: 2_000_000 },
+      // Nobody played the week before.
+      previousPlayedSeconds: null,
+    });
     expect(weeklyStatus(db)).toEqual({
       week: '2026-W50',
       status: 'waiting',
@@ -171,49 +177,87 @@ describe('the shared weekly summary', () => {
     queueWeeklySummaries(db, { now: DUE, timeZone: UTC });
     now = DUE;
     await sender.run();
-    expect(posts.map(({ post }) => post.embed.title)).toEqual(['Week 50: 7–13 Dec']);
-    expect(posts[0]?.post.embed.author).toBeUndefined();
+    expect(posts.map(({ post }) => post.embed.title)).toEqual(['Week 50 · 7–13 Dec']);
+    expect(posts[0]?.post.embed.author).toBe('Weekly summary');
     expect(weeklyStatus(db)?.status).toBe('sent');
   });
 });
 
 describe('what the weekly summary looks like', () => {
-  it('shows totals without names, and leaves out what is zero', () => {
-    const post = weeklySharedPost({
-      kind: 'weekly_shared',
-      week: '2026-W50',
-      start: '2026-11-30T00:00:00.000Z',
-      end: '2026-12-07T00:00:00.000Z',
-      firstDay: '2026-11-30',
-      lastDay: '2026-12-06',
-      players: 4,
-      minPlayers: 3,
-      totals: {
-        playedSeconds: 223_800,
-        xpGained: 12_300_000,
-        levelsGained: 18,
-        topSkills: ['MINING', 'SLAYER', 'AGILITY'],
-        lootValue: 1_200_000_000,
-        bigDrops: 14,
-        bossKills: 1203,
-        topBosses: ['Vorkath', 'Zulrah', 'Chambers of Xeric'],
-        pets: 1,
-        clogItems: 35,
-        quests: 0,
-        diaryTiers: 2,
-      },
-    });
-    expect(post.embed.title).toBe('Week 50: 30 Nov – 6 Dec');
+  const payload: WeeklySharedPayload = {
+    kind: 'weekly_shared',
+    week: '2026-W49',
+    start: '2026-11-29T23:00:00.000Z',
+    end: '2026-12-06T23:00:00.000Z',
+    firstDay: '2026-11-30',
+    lastDay: '2026-12-06',
+    players: 4,
+    minPlayers: 3,
+    totals: {
+      playedSeconds: 223_800,
+      previousPlayedSeconds: 200_000,
+      xpGained: 12_300_000,
+      levelsGained: 18,
+      topSkills: [
+        { skill: 'MINING', xp: 5_000_000 },
+        { skill: 'SLAYER', xp: 4_100_000 },
+        { skill: 'AGILITY', xp: 900_000 },
+      ],
+      lootValue: 1_200_000_000,
+      bigDrops: 14,
+      bestDrop: { itemId: 20997, name: 'Twisted bow', quantity: 1, geValue: 1_350_000_000 },
+      bossKills: 1203,
+      topBosses: [
+        { boss: 'Vorkath', kills: 600 },
+        { boss: 'Zulrah', kills: 400 },
+        { boss: 'Chambers of Xeric', kills: 12 },
+      ],
+      pets: 1,
+      clogItems: 35,
+      quests: 0,
+      diaryTiers: 2,
+    },
+  };
+
+  it('shows totals in a grid without names, and leaves out what is zero', () => {
+    const icon = Buffer.from('not really a png');
+    const post = weeklySharedPost(payload, icon);
+    expect(post.embed.author).toBe('Weekly summary');
+    expect(post.embed.title).toBe('Week 49 · 30 Nov – 6 Dec');
     expect(post.embed.description).toBe(
-      [
-        '**4** players · **62h 10m** played',
-        '**12.3M XP**, **18** levels · Mining, Slayer, Agility',
-        '**1.2B** in loot · **14** drops worth 1M or more',
-        '**1,203** boss kills · Vorkath, Zulrah, Chambers of Xeric',
-        '**1** pet · **35** collection log items · **2** diary tiers',
-      ].join('\n'),
+      '**4** players played **62h 10m** together\n▲ 12% play time vs the week before',
     );
+    expect(post.embed.fields).toEqual([
+      { name: 'XP gained', value: '**12.3M**', inline: true },
+      { name: 'Levels gained', value: '**18**', inline: true },
+      { name: 'Boss kills', value: '**1,203**', inline: true },
+      { name: 'Loot value', value: '**1.2B**', inline: true },
+      { name: 'Drops ≥ 1M', value: '**14**', inline: true },
+      { name: 'Pets', value: '**1**', inline: true },
+      { name: 'Collection log', value: '**35**', inline: true },
+      { name: 'Diary tiers', value: '**2**', inline: true },
+      { name: 'Top skills', value: 'Mining **5M** · Slayer **4.1M** · Agility **900K**' },
+      { name: 'Top bosses', value: 'Vorkath **600** · Zulrah **400** · Chambers of Xeric **12**' },
+      { name: 'Best drop of the week', value: 'Twisted bow · **1.35B**' },
+    ]);
+    // A timestamp would show the week's end as "Yesterday at 00:00".
+    expect(post.embed.timestamp).toBeUndefined();
     expect(post.footer).toEqual({ text: 'Everyone with posts on, together' });
+    expect(post.image?.name).toBe('item-20997.png');
+    // Nothing about a player: no names and no numbers per player.
+    expect(JSON.stringify(post)).not.toMatch(/accountId|sessionId|Zezima/);
+  });
+
+  it('compares with the week before only when enough players played then', () => {
+    const totals = payload.totals ?? fail();
+    const post = weeklySharedPost(
+      { ...payload, totals: { ...totals, previousPlayedSeconds: null } },
+      null,
+    );
+    expect(post.embed.description).toBe('**4** players played **62h 10m** together');
+    expect(post.image).toBeUndefined();
+    expect(weekChange(90, 100)).toBe('▼ 10%');
+    expect(weekChange(100, 0)).toBeNull();
   });
 
   it('formats days and hours', () => {
@@ -221,3 +265,7 @@ describe('what the weekly summary looks like', () => {
     expect(formatHours(45 * 60)).toBe('45m');
   });
 });
+
+function fail(): never {
+  throw new Error('no totals');
+}

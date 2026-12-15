@@ -34,19 +34,26 @@ import { getDiscordSettings } from '../settings.js';
 /** How many skills and bosses the summary names. */
 const TOP = 3;
 
-/** Last week's numbers, summed over every player in it. */
+/** Last week's numbers, summed over every player in it. Never per player. */
 export interface WeeklyTotals {
   playedSeconds: number;
+  /**
+   * The same accounts' play time the week before, or `null` when fewer than
+   * the minimum players played then (a change would say too much about them).
+   */
+  previousPlayedSeconds: number | null;
   xpGained: number;
   levelsGained: number;
   /** The skills with the most XP gained, together. */
-  topSkills: string[];
+  topSkills: { skill: string; xp: number }[];
   lootValue: number;
   /** Items worth at least `DISCORD_WEEKLY_DROP_VALUE` (quantity × GE price). */
   bigDrops: number;
+  /** The most valuable item of the week, without who got it. */
+  bestDrop: { itemId: number; name: string; quantity: number; geValue: number } | null;
   bossKills: number;
   /** The bosses with the most kills, together. */
-  topBosses: string[];
+  topBosses: { boss: string; kills: number }[];
   pets: number;
   clogItems: number;
   quests: number;
@@ -149,10 +156,14 @@ export function weeklyShared(
 ): WeeklySharedPayload {
   const activeIds: number[] = [];
   const players = new Set<number>();
+  // Of those, who played the week before: the change is only shown with enough of them.
+  const playedBefore = new Set<number>();
   for (const { accountId, userId } of consentingAccounts(db)) {
-    if (!active(weeklySummary(db, [accountId], due.week, timeZone, nowMs))) continue;
+    const own = weeklySummary(db, [accountId], due.week, timeZone, nowMs);
+    if (!active(own)) continue;
     activeIds.push(accountId);
     players.add(userId);
+    if ((own.playtime?.previousWeekPlayedSeconds ?? 0) > 0) playedBefore.add(userId);
   }
   const base = {
     kind: 'weekly_shared' as const,
@@ -167,6 +178,8 @@ export function weeklyShared(
   if (players.size < minPlayers) return { ...base, totals: null };
 
   const week = weeklySummary(db, activeIds, due.week, timeZone, nowMs);
+  // Only the item: never the account, session or source, so it names nobody.
+  const best = week.loot?.topDrops[0];
   const bosses = [...(week.kc?.bosses ?? [])].sort(
     (a, b) => b.gained - a.gained || a.boss.localeCompare(b.boss),
   );
@@ -174,13 +187,20 @@ export function weeklyShared(
     ...base,
     totals: {
       playedSeconds: week.playtime?.playedSeconds ?? 0,
+      previousPlayedSeconds:
+        playedBefore.size >= minPlayers ? (week.playtime?.previousWeekPlayedSeconds ?? 0) : null,
       xpGained: week.xp?.xpGained ?? 0,
       levelsGained: week.xp?.levelsGained ?? 0,
-      topSkills: (week.xp?.topSkills ?? []).slice(0, TOP).map((skill) => skill.skill),
+      topSkills: (week.xp?.topSkills ?? [])
+        .slice(0, TOP)
+        .map(({ skill, xpGained }) => ({ skill, xp: xpGained })),
       lootValue: week.loot?.geValue ?? 0,
       bigDrops: bigDrops(db, activeIds, due.start, due.end),
+      bestDrop: best
+        ? { itemId: best.itemId, name: best.name, quantity: best.quantity, geValue: best.geValue }
+        : null,
       bossKills: bosses.reduce((sum, boss) => sum + boss.gained, 0),
-      topBosses: bosses.slice(0, TOP).map((boss) => boss.boss),
+      topBosses: bosses.slice(0, TOP).map(({ boss, gained }) => ({ boss, kills: gained })),
       pets: week.pets?.pets.length ?? 0,
       clogItems: week.collectionLog?.newItems ?? 0,
       quests: week.quests?.quests.length ?? 0,
