@@ -1,6 +1,7 @@
 {
   "enabled": true,
   "linkedAt": "2026-12-15T12:01:00.000Z",
+  "account": null,
   "codeExpiresAt": null,
   "discordUserId": "333333333333333333"
 }

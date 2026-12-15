@@ -263,8 +263,8 @@ describes it on `/about` (linked from the login page and the footer).
 
 The database has no column for IP addresses. Item icons, prices and server
 settings hold no personal data. Users are separate: nobody sees another
-user's game data in the dashboard. An admin sees usernames and API key names,
-and whoever runs the server has the database file and the backups.
+user's game data in the dashboard. An admin sees usernames, API key names and
+the Discord names of linked users, and whoever runs the server has the database file and the backups.
 
 ## External services
 
@@ -289,16 +289,29 @@ The optional Discord bot (`DISCORD_ENABLED`, off by default; see
 bot. Discord sees the server's IP address and the bot's token. The bot's
 answers are only visible to the person who asked.
 
-- **Links.** A user who links their Discord account (`/fireside link`, see
-  [discord.md](discord.md#link-your-discord-account)) has their Discord user
-  ID stored with their Fireside user, and when it was linked. Nothing else
-  from Discord is stored: no names, roles or messages. The ID is never shown
-  in the dashboard or sent by the API.
+- **Links.** A user who links their Discord account (`/fireside link`, or
+  `/fireside join`; see [discord.md](discord.md#link-your-discord-account))
+  has their Discord user ID stored with their Fireside user, when it was
+  linked, and their Discord names: the username (`@handle`) and their name
+  in the server (nickname, else display name). The names are updated each
+  time they use a command, so admins can see who owns which user: **Settings
+  → Users** shows them to admins, and **Settings → Profile** shows the
+  username to the user. Nothing else from Discord is stored: no avatars,
+  roles or messages. The ID is never shown in the dashboard or sent by the
+  API.
 - **Link codes** are stored only as a hash, for 10 minutes, and work once.
-- **The log** has no Discord user IDs, link codes, tokens or command content.
+- **Invites from `/fireside join`** hold the Discord user ID and names of
+  the person who asked while the invite is open, so the new user can be
+  linked to them. They are removed when the invite is used, replaced or
+  revoked, and after it expires (the next time anyone asks for a link, or
+  when the server starts).
+  Roles are checked when the command arrives and never stored.
+- **Settings → Discord** stores the role IDs the admin chose, not their names.
+- **The log** has no Discord user IDs, names, link codes, tokens or command
+  content.
 
 `/fireside unlink` in Discord, **Unlink Discord account** in Settings →
-Profile, or deleting the user removes the link.
+Profile, or deleting the user removes the link and the names.
 
 ## Deleting data
 

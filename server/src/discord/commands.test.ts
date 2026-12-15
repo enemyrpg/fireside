@@ -1,11 +1,11 @@
 import { BRANDING } from '@fireside/shared';
 import { describe, expect, it } from 'vitest';
 import { HardLimiter } from '../auth/login-limiter.js';
-import { users } from '../db/schema.js';
+import { invites, users } from '../db/schema.js';
 import { testDatabase } from '../test-utils.js';
 import { createUser, FIRST_USER_ID } from '../users/users.js';
 import { SERVER_VERSION } from '../version.js';
-import { LINK_RULE } from './bot.js';
+import { JOIN_LINKS_PER_HOUR, LINK_RULE } from './bot.js';
 import type { CommandInteraction, ModalSubmission } from './client.js';
 import {
   answerCommand,
@@ -18,7 +18,9 @@ import {
   type Answer,
   type CommandContext,
 } from './commands.js';
-import { createLinkCode, linkedUser } from './links.js';
+import { createLinkCode, linkedUser, linkStatus } from './links.js';
+import { updateDiscordSettings } from './settings.js';
+import { WindowLimiter } from './window-limiter.js';
 
 const DISCORD_USER = '333333333333333333';
 const OTHER_DISCORD_USER = '444444444444444444';
@@ -37,10 +39,14 @@ function setup(publicUrl: string | null = null) {
     db,
     publicUrl,
     linkLimiter: new HardLimiter(LINK_RULE, { now: clock }),
+    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, 60 * 60 * 1000, clock),
+    maxUsers: null,
     now: clock,
   };
   return { db, context };
 }
+
+const NAMES = { username: 'ola.nordmann', displayName: 'Ola' };
 
 const command = (
   subcommand: string | null,
@@ -50,6 +56,8 @@ const command = (
   token: 't',
   guildId: '123456789012345678',
   userId: DISCORD_USER,
+  memberRoleIds: [],
+  names: NAMES,
   command: COMMAND_NAME,
   subcommand,
   options,
@@ -60,6 +68,8 @@ const form = (code: string, userId = DISCORD_USER): ModalSubmission => ({
   token: 't',
   guildId: '123456789012345678',
   userId,
+  memberRoleIds: [],
+  names: NAMES,
   formId: LINK_FORM_ID,
   fields: { [LINK_FORM_FIELD]: code },
 });
@@ -79,7 +89,12 @@ describe('command definitions', () => {
       expect(description.length).toBeGreaterThan(0);
       expect(description.length).toBeLessThanOrEqual(100);
     }
-    expect((root.options ?? []).map(({ name }) => name)).toEqual(['status', 'link', 'unlink']);
+    expect((root.options ?? []).map(({ name }) => name)).toEqual([
+      'status',
+      'link',
+      'join',
+      'unlink',
+    ]);
   });
 });
 
@@ -129,6 +144,30 @@ describe('link', () => {
     expect(linkedUser(db, OTHER_DISCORD_USER)?.username).toBe('ola');
   });
 
+  it('keeps the Discord names with the link, and updates them with every command', () => {
+    const { context, db } = setup();
+    const code = createLinkCode(db, FIRST_USER_ID, clock).code;
+    answerCommand(command('link', { code }), context);
+    expect(linkStatus(db, FIRST_USER_ID, clock).account).toEqual(NAMES);
+
+    const renamed = { username: 'ola.nordmann', displayName: 'Ola N' };
+    answerCommand({ ...command('status'), names: renamed }, context);
+    expect(linkStatus(db, FIRST_USER_ID, clock).account).toEqual(renamed);
+    // Without names (Discord didn't send them), the old ones stay.
+    answerCommand({ ...command('status'), names: null }, context);
+    expect(linkStatus(db, FIRST_USER_ID, clock).account).toEqual(renamed);
+    // Another Discord user's command changes nothing here.
+    answerCommand(
+      {
+        ...command('status'),
+        userId: OTHER_DISCORD_USER,
+        names: { username: 'x', displayName: null },
+      },
+      context,
+    );
+    expect(linkStatus(db, FIRST_USER_ID, clock).account).toEqual(renamed);
+  });
+
   it('explains a wrong code and where to find the right one', () => {
     const { context } = setup();
     expect(text(answerForm(form('ABCD-EFGH'), context))).toBe(
@@ -160,6 +199,94 @@ describe('link', () => {
     answerForm(form(createLinkCode(db, FIRST_USER_ID, clock).code), context);
     expect(text(answerForm(form(createLinkCode(db, second, clock).code), context))).toBe(
       `Your Discord account is already linked to the user \`admin\`. Use \`/${COMMAND_NAME} unlink\` first.`,
+    );
+  });
+});
+
+describe('join', () => {
+  const ROLE = '10000000000000001';
+  const PUBLIC = 'https://dashboard.example.com';
+
+  /** Login mode (a password set), a public address, and `ROLE` chosen. */
+  function joinable() {
+    const setUp = setup(PUBLIC);
+    setUp.db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    updateDiscordSettings(setUp.db, { joinRoleIds: [ROLE] }, { actorUserId: 1, now: NOW });
+    return setUp;
+  }
+  const join = (memberRoleIds: string[] = [ROLE]) => ({ ...command('join'), memberRoleIds });
+
+  it('is off without a public address or in local mode', () => {
+    const local = setup(PUBLIC);
+    expect(text(answerCommand(join(), local.context))).toMatch(
+      /^Joining through Discord isn't turned on/,
+    );
+    const { context, db } = setup(null);
+    db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    expect(text(answerCommand(join(), context))).toMatch(
+      /^Joining through Discord isn't turned on/,
+    );
+  });
+
+  it('needs a chosen role, unless everyone may join', () => {
+    const { context, db } = setup(PUBLIC);
+    db.update(users).set({ passwordHash: '$argon2id$x' }).run();
+    expect(text(answerCommand(join(), context))).toMatch(/hasn't chosen who can join/);
+    updateDiscordSettings(db, { joinRoleIds: [ROLE] }, { actorUserId: 1, now: NOW });
+    expect(text(answerCommand(join(['20000000000000002']), context))).toBe(
+      "You don't have a role that can join. Ask the admin.",
+    );
+    updateDiscordSettings(db, { joinMode: 'everyone' }, { actorUserId: 1, now: NOW });
+    expect(text(answerCommand(join([]), context))).toMatch(/^Here's your invite link/);
+  });
+
+  it('gives a link for the asker only, a member invite made through Discord', () => {
+    const { context, db } = joinable();
+    const answer = text(answerCommand(join(), context)) ?? '';
+    expect(answer).toMatch(/^Here's your invite link\./);
+    expect(answer).toMatch(/\nhttps:\/\/dashboard\.example\.com\/invite#[\w-]{20,}\n/);
+    // Discord shows the time in each reader's own time zone.
+    expect(answer).toContain(`<t:${String(NOW.getTime() / 1000 + 86_400)}:f>`);
+    const [row] = db.select().from(invites).all();
+    expect(row).toMatchObject({
+      via: 'discord',
+      discordUserId: DISCORD_USER,
+      discordUsername: NAMES.username,
+      discordDisplayName: NAMES.displayName,
+      role: 'member',
+      createdBy: null,
+      label: null,
+      canCreateApiKeys: true,
+    });
+  });
+
+  it('replaces the earlier link, and stops after 3 links an hour', () => {
+    const { context, db } = joinable();
+    answerCommand(join(), context);
+    expect(text(answerCommand(join(), context))).toMatch(
+      /The link you got before no longer works\.$/,
+    );
+    answerCommand(join(), context);
+    expect(text(answerCommand(join(), context))).toBe(
+      "You've asked for several links in the last hour. Try again in 60 minutes.",
+    );
+    const rows = db.select().from(invites).all();
+    expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(1);
+    expect(rows.filter((row) => row.discordUserId !== null)).toHaveLength(1);
+  });
+
+  it('sends a linked Discord user to their own user', () => {
+    const { context, db } = joinable();
+    answerForm(form(createLinkCode(db, FIRST_USER_ID, clock).code), context);
+    expect(text(answerCommand(join(), context))).toBe(
+      `You already have a user: \`admin\`. Log in at ${PUBLIC}. Forgot your password? Ask the admin.`,
+    );
+  });
+
+  it('says when the server is full', () => {
+    const { context } = joinable();
+    expect(text(answerCommand(join(), { ...context, maxUsers: 1 }))).toBe(
+      'This server has no room for more users. Ask the admin.',
     );
   });
 });

@@ -69,7 +69,8 @@ type Case =
   /** Takes an ID the caller must own (`:accountId`, `:sessionId`, `:dropId`, `:id`). */
   | { kind: 'owned'; body?: object; all?: boolean }
   /** Admin only: `403` for a member, also with a valid body and the admin's IDs. */
-  | { kind: 'admin'; body?: object }
+  /** `okStatus`: what an admin gets when it isn't 200 (e.g. the Discord bot is off in tests). */
+  | { kind: 'admin'; body?: object; okStatus?: number }
   /** Acts only on the caller; no ID to point elsewhere. Tested by name below. */
   | { kind: 'self'; why: string }
   /** The instance's shared data (icons): any logged-in user. */
@@ -95,6 +96,9 @@ const CASES: Record<string, Case> = {
   'DELETE /api/v1/admin/keys/:id': { kind: 'admin' },
   'POST /api/v1/users/:id/keys': { kind: 'admin', body: { name: 'For me' } },
   'GET /api/v1/admin/settings': { kind: 'admin' },
+  'GET /api/v1/admin/discord': { kind: 'admin' },
+  'PATCH /api/v1/admin/discord': { kind: 'admin', body: { joinMode: 'everyone' } },
+  'GET /api/v1/admin/discord/roles': { kind: 'admin', okStatus: 409 },
   'PATCH /api/v1/admin/settings': {
     kind: 'admin',
     body: { defaultInviteCanCreateApiKeys: false },
@@ -450,7 +454,9 @@ describe('access control on every dashboard route', () => {
 
   it.each(ADMIN.filter((key) => methodOf(key) === 'GET'))('%s: 200 for an admin', async (key) => {
     const response = await send(fullApp, B, 'GET', urlOf(key));
-    expect(response.statusCode, response.body).toBe(200);
+    const routeCase = CASES[key];
+    const ok = routeCase?.kind === 'admin' ? (routeCase.okStatus ?? 200) : 200;
+    expect(response.statusCode, response.body).toBe(ok);
   });
 
   it.each(Object.keys(CASES).filter((key) => CASES[key]?.kind === 'shared'))(

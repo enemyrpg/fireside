@@ -73,6 +73,7 @@ vi.mock('@/pages/settings/KeysTab', (load) => modules.held('KeysTab', load));
 vi.mock('@/pages/settings/AccountsTab', (load) => modules.held('AccountsTab', load));
 vi.mock('@/pages/settings/UsersTab', (load) => modules.held('UsersTab', load));
 vi.mock('@/pages/settings/ServerTab', (load) => modules.held('ServerTab', load));
+vi.mock('@/pages/settings/DiscordTab', (load) => modules.held('DiscordTab', load));
 vi.mock('@/pages/settings/RevokedKeysPage', (load) => modules.held('RevokedKeysPage', load));
 vi.mock('@/pages/settings/PastInvitesPage', (load) => modules.held('PastInvitesPage', load));
 
@@ -94,6 +95,7 @@ const LAZY: [PageId, string, string][] = [
   ['settings-accounts', 'AccountsTab', 'AccountsTab'],
   ['settings-users', 'UsersTab', 'UsersTab'],
   ['settings-server', 'ServerTab', 'ServerTab'],
+  ['settings-discord', 'DiscordTab', 'DiscordTab'],
   ['settings-keys-revoked', 'RevokedKeysPage', 'RevokedKeysPage'],
   ['settings-invites-past', 'PastInvitesPage', 'PastInvitesPage'],
   // Last: its module is RevokedKeysPage's, which has loaded by now.

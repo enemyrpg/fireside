@@ -9,7 +9,9 @@ export const LOCAL_ONLY_WARNING =
 /** What the link is for, as a title. */
 export function inviteTitle(invite: Invite): string {
   if (invite.type === 'password_reset') return `Password reset for ${invite.targetUser.username}`;
-  return invite.label ?? `Invite ${invite.id}`;
+  if (invite.label !== null) return invite.label;
+  // Someone asked for it with `/fireside join`: it has no label.
+  return invite.via === 'discord' ? 'Invite from Discord' : `Invite ${invite.id}`;
 }
 
 /** Where an invite or reset page goes once the user is logged in. An object, so tests can stub it. */

@@ -120,8 +120,8 @@ export const trustedDevices = sqliteTable(
 
 /**
  * Which Discord user is linked to which Fireside user, one to one
- * (docs/discord.md). The Discord user ID is personal data: never logged, and
- * nothing else about the Discord user is stored. Not derived: `rebuild` never
+ * (docs/discord.md). The Discord user ID and names are personal data: never
+ * logged, and only shown to admins. Not derived: `rebuild` never
  * touches it. Deleted on unlink and with the user.
  */
 export const discordLinks = sqliteTable('discord_links', {
@@ -131,6 +131,14 @@ export const discordLinks = sqliteTable('discord_links', {
   /** Discord's ID of the user (a snowflake, as text). */
   discordUserId: text('discord_user_id').notNull().unique(),
   linkedAt: text('linked_at').notNull(),
+  /**
+   * The Discord user's username (`@handle`), so the admin can see who owns a
+   * user. Updated whenever they use a command. `null` until the first command
+   * for links made before it was stored.
+   */
+  discordUsername: text('discord_username'),
+  /** Their name in the server (nickname, else display name), or `null`. */
+  discordDisplayName: text('discord_display_name'),
 });
 
 /**
@@ -200,6 +208,21 @@ export const invites = sqliteTable(
     usedBy: integer('used_by').references(() => users.id, { onDelete: 'set null' }),
     revokedAt: text('revoked_at'),
     revokedBy: integer('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+    /** Where it was made: by an admin, or by `/fireside join` (docs/discord.md). */
+    via: text('via', { enum: ['dashboard', 'discord'] })
+      .notNull()
+      .default('dashboard'),
+    /**
+     * Discord invites only: the Discord user who asked, linked to the new user
+     * when it is used. Kept only while the invite is active: cleared when it is
+     * used, revoked or replaced, and on expired ones when a new one is made
+     * and at startup. The two names below go with it.
+     */
+    discordUserId: text('discord_user_id'),
+    /** That Discord user's username (`@handle`), copied to the link. */
+    discordUsername: text('discord_username'),
+    /** Their name in the server (nickname, else display name), or `null`. */
+    discordDisplayName: text('discord_display_name'),
   },
   (table) => [
     index('invites_type_target_idx').on(table.type, table.targetUserId),

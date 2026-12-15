@@ -136,10 +136,11 @@ export function buildApp({
   let backupJob: BackupJob | undefined;
   // Started on listen. Reads of bank data before that (or without `jobs`) fetch nothing.
   let pricesJob: PricesJob | undefined;
+  // Started on listen; Settings → Discord shows its state.
+  let discordBot: DiscordBot | undefined;
   if (jobs) {
     let running: RunningJob | undefined;
     let clogJob: ClogJob | undefined;
-    let discordBot: DiscordBot | undefined;
     app.addHook('onListen', () => {
       running = startBackgroundJobs({ db: db.db, log: app.log });
       // Does nothing unless PRICES_ENABLED and USER_AGENT_CONTACT are set.
@@ -162,6 +163,7 @@ export function buildApp({
         config: config.discord,
         db: db.db,
         publicUrl: config.publicUrl,
+        maxUsers: config.maxUsers,
         log: app.log,
         ...discord,
       });
@@ -232,6 +234,7 @@ export function buildApp({
     config,
     clogSyncer,
     onPricesRead: () => pricesJob?.requested(),
+    discordBot: () => discordBot,
     timeZone: config.timeZone,
     prefix: '/api/v1',
   });

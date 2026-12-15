@@ -21,6 +21,8 @@ const ADMIN_ROUTES = {
   '/api/v1/admin/backups': FORBIDDEN,
   '/api/v1/admin/external-sources': FORBIDDEN,
   '/api/v1/admin/icons': FORBIDDEN,
+  '/api/v1/admin/discord': FORBIDDEN,
+  '/api/v1/admin/discord/roles': FORBIDDEN,
   'POST /api/v1/admin/rebuild': FORBIDDEN,
   '/api/v1/users': FORBIDDEN,
   '/api/v1/invites': FORBIDDEN,
@@ -88,7 +90,7 @@ describe('every page as a member', () => {
         .getAllByRole('link')
         .map((link) => link.textContent),
     ).toEqual(['Profile', 'API keys', 'OSRS accounts']);
-    expect(screen.queryByText('Users and Server are for admins only.')).toBeNull();
+    expect(screen.queryByText('Users, Server and Discord are for admins only.')).toBeNull();
   });
 
   it('has no Users or Server in the Settings dropdown on mobile', async () => {

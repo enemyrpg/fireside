@@ -546,10 +546,24 @@ module, because it keeps a connection open instead of making requests.
   link happen in one transaction (`server/src/discord/links.ts`). Wrong codes
   are limited per Discord user: 5, then a growing wait up to 15 minutes. Both
   tables are only state, not derived from events, and deleting the user
-  removes them. Audit actions: `discord.link`, `discord.unlink`.
+  removes them. Audit actions: `discord.link`, `discord.unlink`. A link also
+  keeps the Discord username and server name, which Discord sends with every
+  interaction; they are stored at linking and refreshed with every command or
+  form from that Discord user (`refreshDiscordNames`), and shown to admins in
+  Settings → Users.
+- **Joining** with `/fireside join` makes an ordinary invite
+  (`via = 'discord'`, no creator, the Discord user ID and names on the invite)
+  in one transaction that checks the admin's settings, the member's roles
+  (sent by Discord with each command), an existing link, `MAX_USERS` and the
+  open invite limit, and revokes the asker's previous one
+  (`server/src/discord/join.ts`). Accepting it creates the user and the link
+  in the same transaction, and clears the ID. The settings live in
+  `server_settings` (`server/src/discord/settings.ts`). Links are limited to 3
+  an hour per Discord user, in memory. Audit actions: `invite.create` and
+  `invite.revoke` with no actor.
 - **Logs** start with "Discord" and hold only a status or error code, never
-  the token, an interaction token, command options, link codes or Discord user
-  IDs.
+  the token, an interaction token, command options, link codes, Discord user
+  IDs or names.
 
 ## Local mode, login mode and remote access
 

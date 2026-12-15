@@ -2,7 +2,8 @@ import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { testConfig, testDatabase } from '../test-utils.js';
-import type { DiscordClient } from './client.js';
+import { adminDiscordResponseSchema, discordRolesResponseSchema } from '@fireside/shared';
+import type { DiscordClient, DiscordClientEvents } from './client.js';
 
 // The bot inside the server: started on listen, stopped on close, and never
 // in the way of the rest of the server.
@@ -18,6 +19,7 @@ function fakeClient(overrides: Partial<DiscordClient> = {}): DiscordClient {
     showForm: () => Promise.resolve(),
     replyPrivately: () => Promise.resolve(),
     leaveGuild: () => Promise.resolve(),
+    fetchServer: () => Promise.resolve({ name: 'Clan chat', roles: [] }),
     destroy: vi.fn(() => Promise.resolve()),
     ...overrides,
   };
@@ -31,7 +33,11 @@ function start(env: Record<string, string>, client: DiscordClient) {
       done();
     },
   });
-  const createClient = vi.fn(() => client);
+  const captured: { events?: DiscordClientEvents } = {};
+  const createClient = vi.fn((_token: string, events: DiscordClientEvents) => {
+    captured.events = events;
+    return client;
+  });
   const app = buildApp({
     config: testConfig({ LOG_LEVEL: 'info', BACKUP_ENABLED: 'false', ...env }),
     db: testDatabase(),
@@ -39,7 +45,7 @@ function start(env: Record<string, string>, client: DiscordClient) {
     logStream,
     discord: { createClient, readToken: () => ({ ok: true, token: TOKEN }) },
   });
-  return { app, createClient, logs: () => logs };
+  return { app, createClient, logs: () => logs, captured };
 }
 
 describe('the Discord bot in the server', () => {
@@ -87,5 +93,41 @@ describe('the Discord bot in the server', () => {
     // Not held up by the 30 s wait before the next attempt.
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(logs()).not.toContain(TOKEN);
+  });
+
+  it('shows its state to the admin, and the roles once connected', async () => {
+    const client = fakeClient({
+      fetchServer: () =>
+        Promise.resolve({
+          name: 'Clan chat',
+          roles: [
+            { id: GUILD, name: '@everyone', position: 0, managed: false },
+            { id: '10000000000000001', name: 'Members', position: 1, managed: false },
+            { id: '10000000000000002', name: 'Officers', position: 5, managed: false },
+            { id: '10000000000000003', name: 'Some bot', position: 9, managed: true },
+          ],
+        }),
+    });
+    const { app, captured } = start({ DISCORD_ENABLED: 'true', DISCORD_GUILD_ID: GUILD }, client);
+    close = () => app.close();
+    const get = (url: string) =>
+      app.inject({ method: 'GET', url, headers: { host: 'localhost:3100' } });
+    await app.listen({ host: '127.0.0.1', port: 0 });
+
+    // Not connected yet: no roles.
+    expect((await get('/api/v1/admin/discord/roles')).statusCode).toBe(409);
+    captured.events?.ready([GUILD]);
+    const state = adminDiscordResponseSchema.parse((await get('/api/v1/admin/discord')).json());
+    expect(state).toMatchObject({ enabled: true, connection: 'connected', lastError: null });
+    const roles = discordRolesResponseSchema.parse(
+      (await get('/api/v1/admin/discord/roles')).json(),
+    );
+    expect(roles).toEqual({
+      serverName: 'Clan chat',
+      roles: [
+        { id: '10000000000000002', name: 'Officers' },
+        { id: '10000000000000001', name: 'Members' },
+      ],
+    });
   });
 });

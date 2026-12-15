@@ -1,4 +1,4 @@
-import type { Clock } from '../auth/api-keys.js';
+import { systemClock, type Clock } from '../auth/api-keys.js';
 import { HardLimiter, type LimitRule } from '../auth/login-limiter.js';
 import type { DiscordConfig } from '../config.js';
 import type { Db } from '../db/index.js';
@@ -7,6 +7,7 @@ import {
   createDiscordClient,
   describeFailure,
   type DiscordClient,
+  type DiscordServer,
   type Interaction,
   type DiscordClientEvents,
 } from './client.js';
@@ -18,6 +19,7 @@ import {
   type CommandContext,
 } from './commands.js';
 import { readTokenFile, type TokenResult } from './token.js';
+import { WindowLimiter } from './window-limiter.js';
 
 // The Discord bot (docs/discord.md). Started once the server listens, and only
 // when DISCORD_ENABLED is on. It never stops the server: a missing token file,
@@ -41,12 +43,16 @@ export const FAILED_ANSWER = 'Something went wrong on the server. Try again late
 
 /** Wrong link codes per Discord user: 5 free, then waits that double up to 15 minutes. */
 export const LINK_RULE: LimitRule = { free: 5, maxDelayMs: 15 * 60 * 1000 };
+/** Join links per Discord user and hour. */
+export const JOIN_LINKS_PER_HOUR = 3;
 
 export interface DiscordBotOptions {
   config: DiscordConfig;
   db: Db;
   /** `PUBLIC_URL`, for links to the dashboard in answers. */
   publicUrl: string | null;
+  /** `MAX_USERS`, or `null`. */
+  maxUsers: number | null;
   log: JobLogger;
   now?: Clock;
   /** Tests pass a fake. Nothing else may. */
@@ -55,9 +61,20 @@ export interface DiscordBotOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** The connection as the bot last saw it, for Settings → Discord. Never holds a secret. */
+export interface DiscordBotStatus {
+  connection: 'off' | 'starting' | 'connected' | 'failed';
+  /** The last problem: a status or error code, as logged. */
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
 export interface DiscordBot {
   /** Resolves once the first start attempt is over (tests). */
   readonly started: Promise<void>;
+  status(): DiscordBotStatus;
+  /** The server's name and roles, or `null` when the bot isn't connected. */
+  fetchServer(): Promise<DiscordServer | null>;
   /** Closes the connection. Safe to call more than once. */
   stop(): Promise<void>;
 }
@@ -68,12 +85,23 @@ const defaultSleep = (ms: number) =>
     setTimeout(resolve, ms).unref();
   });
 
-const NOTHING: DiscordBot = { started: Promise.resolve(), stop: () => Promise.resolve() };
+/** A bot that never started: off, or failed before connecting. */
+function notStarted(status: DiscordBotStatus): DiscordBot {
+  return {
+    started: Promise.resolve(),
+    status: () => status,
+    fetchServer: () => Promise.resolve(null),
+    stop: () => Promise.resolve(),
+  };
+}
+
+const OFF: DiscordBotStatus = { connection: 'off', lastError: null, lastErrorAt: null };
 
 export function startDiscordBot({
   config,
   db,
   publicUrl,
+  maxUsers,
   log,
   now,
   createClient = createDiscordClient,
@@ -81,13 +109,23 @@ export function startDiscordBot({
   sleep = defaultSleep,
 }: DiscordBotOptions): DiscordBot {
   const guildId = config.guildId;
-  if (!config.enabled || guildId === null) return NOTHING;
+  if (!config.enabled || guildId === null) return notStarted(OFF);
+  const clock = now ?? systemClock;
 
   const token = readToken(config.tokenFile);
   if (!token.ok) {
     log.warn({}, `Discord bot not started: ${token.problem}. See docs/discord.md`);
-    return NOTHING;
+    return notStarted({
+      connection: 'failed',
+      lastError: `Token file: ${token.problem}`,
+      lastErrorAt: clock().toISOString(),
+    });
   }
+
+  let state: DiscordBotStatus = { connection: 'starting', lastError: null, lastErrorAt: null };
+  const failed = (message: string, connection: DiscordBotStatus['connection']) => {
+    state = { connection, lastError: message, lastErrorAt: clock().toISOString() };
+  };
 
   let stopped = false;
   // A function, so TypeScript doesn't assume it is still false after an `await`.
@@ -107,7 +145,9 @@ export function startDiscordBot({
   const context: CommandContext = {
     db,
     publicUrl,
+    maxUsers,
     linkLimiter: new HardLimiter(LINK_RULE, now ? { now } : {}),
+    joinLimiter: new WindowLimiter(JOIN_LINKS_PER_HOUR, 60 * 60 * 1000, now),
     ...(now ? { now } : {}),
   };
 
@@ -142,6 +182,7 @@ export function startDiscordBot({
 
   const events: DiscordClientEvents = {
     ready(guildIds) {
+      state = { ...state, connection: 'connected' };
       log.info({ servers: guildIds.length }, 'Discord bot connected');
       if (!guildIds.includes(guildId)) {
         log.warn(
@@ -174,6 +215,7 @@ export function startDiscordBot({
       reply(submission, answer.kind === 'message' ? answer.content : UNKNOWN_COMMAND_ANSWER);
     },
     connectionError(failure) {
+      failed(failure.message, failure.fatal ? 'failed' : state.connection);
       if (failure.unauthorized) {
         log.error(
           { ...failure },
@@ -198,6 +240,7 @@ export function startDiscordBot({
         return;
       } catch (error) {
         const failure = describeFailure(error);
+        failed(failure.message, failure.unauthorized ? 'failed' : 'starting');
         if (failure.unauthorized) {
           log.error(
             { ...failure },
@@ -220,6 +263,11 @@ export function startDiscordBot({
 
   return {
     started,
+    status: () => state,
+    async fetchServer() {
+      if (state.connection !== 'connected') return null;
+      return client.fetchServer(guildId);
+    },
     async stop() {
       if (stopped) return;
       stopped = true;

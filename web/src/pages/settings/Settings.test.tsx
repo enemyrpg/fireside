@@ -68,6 +68,7 @@ const SECTIONS = [
   ['/settings/accounts', 'OSRS accounts'],
   ['/settings/users', 'Users'],
   ['/settings/server', 'Server'],
+  ['/settings/discord', 'Discord'],
   // History screens keep their tab marked.
   ['/settings/keys/revoked', 'API keys'],
   ['/settings/users/invites', 'Users'],
@@ -90,6 +91,7 @@ describe('settings menu on PC', () => {
       'OSRS accounts',
       'Users',
       'Server',
+      'Discord',
     ]);
     // Regression: a circular import once left a tab without a path, marked with Profile.
     expect(
@@ -97,7 +99,7 @@ describe('settings menu on PC', () => {
         .filter((link) => link.getAttribute('aria-current') === 'page')
         .map((l) => l.textContent),
     ).toEqual([tab]);
-    expect(screen.getByText('Users and Server are for admins only.')).toBeTruthy();
+    expect(screen.getByText('Users, Server and Discord are for admins only.')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Choose account/ })).toBeNull();
     // The profile icon stays marked on every screen.
@@ -141,6 +143,7 @@ describe('settings menu on mobile', () => {
       'OSRS accounts',
       'Users',
       'Server',
+      'Discord',
     ]);
     expect(items[1]?.getAttribute('aria-current')).toBe('page');
     await userEvent.click(screen.getByRole('menuitem', { name: 'Server' }));

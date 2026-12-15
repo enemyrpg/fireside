@@ -14,7 +14,7 @@ import { REST } from '@discordjs/rest';
 import { WebSocketManager, WebSocketShardEvents } from '@discordjs/ws';
 export { ApplicationCommandOptionType, ComponentType, TextInputStyle } from '@discordjs/core';
 /* eslint-enable no-restricted-imports -- only the imports above are exempt */
-import { BRANDING } from '@fireside/shared';
+import { BRANDING, MAX_DISCORD_NAME_LENGTH } from '@fireside/shared';
 import { SERVER_VERSION } from '../version.js';
 
 // The only module in the server that talks to Discord (ESLint bans the
@@ -38,6 +38,18 @@ export interface Interaction {
   guildId: string | null;
   /** The Discord user who did it. Personal data: never logged. */
   userId: string | null;
+  /** That user's roles in the server, as Discord sent them. Empty in a DM. */
+  memberRoleIds: string[];
+  /** That user's names, as Discord sent them. Personal data: never logged. */
+  names: DiscordNames | null;
+}
+
+/** A Discord user's names, cut to `MAX_DISCORD_NAME_LENGTH`. */
+export interface DiscordNames {
+  /** The unique username (`@handle`). */
+  username: string;
+  /** Their nickname in the server, else their display name, or `null`. */
+  displayName: string | null;
 }
 
 /** A slash command someone used. */
@@ -85,8 +97,23 @@ export interface DiscordClient {
   /** Answers a command or form with a message only the person who used it sees. */
   replyPrivately(interaction: Interaction, content: string): Promise<void>;
   leaveGuild(guildId: string): Promise<void>;
+  /** The server's name and roles, as Discord has them now. */
+  fetchServer(guildId: string): Promise<DiscordServer>;
   /** Closes the connection. Safe to call more than once. */
   destroy(): Promise<void>;
+}
+
+/** A Discord server, for the admin's settings. */
+export interface DiscordServer {
+  name: string;
+  roles: {
+    id: string;
+    name: string;
+    /** Higher is shown first in Discord. */
+    position: number;
+    /** Belongs to a bot or an integration: nobody can be given it. */
+    managed: boolean;
+  }[];
 }
 
 /**
@@ -150,12 +177,29 @@ export function describeFailure(error: unknown): DiscordFailure {
   return { message: 'Unknown error', status: null, unauthorized: false, fatal: false };
 }
 
+/** A name as stored: trimmed, cut to length, `null` when empty. */
+function cleanName(name: string | null | undefined): string | null {
+  const trimmed = name?.trim().slice(0, MAX_DISCORD_NAME_LENGTH).trim();
+  // An empty name (only spaces) counts as none.
+  if (trimmed === undefined || trimmed === '') return null;
+  return trimmed;
+}
+
+function interactionNames(data: APIInteraction): DiscordNames | null {
+  const user = data.member?.user ?? data.user;
+  const username = cleanName(user?.username);
+  if (username === null) return null;
+  return { username, displayName: cleanName(data.member?.nick) ?? cleanName(user?.global_name) };
+}
+
 function interactionBase(data: APIInteraction): Interaction {
   return {
     id: data.id,
     token: data.token,
     guildId: data.guild_id ?? null,
     userId: data.member?.user.id ?? data.user?.id ?? null,
+    memberRoleIds: data.member?.roles ?? [],
+    names: interactionNames(data),
   };
 }
 
@@ -253,6 +297,18 @@ export function createDiscordClient(token: string, events: DiscordClientEvents):
     },
     async leaveGuild(guildId) {
       await client.api.users.leaveGuild(guildId);
+    },
+    async fetchServer(guildId) {
+      const guild = await client.api.guilds.get(guildId);
+      return {
+        name: guild.name,
+        roles: guild.roles.map((role) => ({
+          id: role.id,
+          name: role.name,
+          position: role.position,
+          managed: role.managed,
+        })),
+      };
     },
     async destroy() {
       if (destroyed) return;

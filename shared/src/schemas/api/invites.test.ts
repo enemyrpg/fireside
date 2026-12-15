@@ -22,6 +22,7 @@ const invite = {
   usedAt: null,
   usedBy: null,
   revokedAt: null,
+  via: 'dashboard',
 };
 const reset = {
   id: 'AH5F2C3X',
@@ -45,6 +46,13 @@ describe('invite (list row)', () => {
       row.accepts({ ...reset, status });
     }
     row.accepts({ ...invite, createdBy: null, label: null, usedBy: { id: 3, username: 'kari' } });
+    row.accepts({ ...invite, createdBy: null, label: null, via: 'discord' });
+  });
+
+  it('says where an invite was made, and only for invites', () => {
+    row.rejects(without(invite, 'via'));
+    row.rejects({ ...invite, via: 'slack' });
+    row.rejects({ ...reset, via: 'dashboard' });
   });
 
   it('never accepts the token, its hash or the link', () => {

@@ -13,6 +13,7 @@ const user = {
   isSelf: false,
   activeApiKeys: 2,
   twoFactorEnabled: false,
+  discord: null,
 };
 
 describe('user (Settings → Users row)', () => {
@@ -29,6 +30,16 @@ describe('user (Settings → Users row)', () => {
     row.rejects({ ...user, activeApiKeys: 1.5 });
   });
 
+  it('has the linked Discord account’s names, never its ID', () => {
+    row.accepts({ ...user, discord: { username: 'ola.nordmann', displayName: 'Ola' } });
+    row.accepts({ ...user, discord: { username: 'ola.nordmann', displayName: null } });
+    // Linked before names were kept, until the next command.
+    row.accepts({ ...user, discord: { username: null, displayName: null } });
+    row.rejects({ ...user, discord: { username: '', displayName: null } });
+    row.rejects({ ...user, discord: { username: 'x'.repeat(101), displayName: null } });
+    row.rejects({ ...user, discord: { username: 'ola', displayName: null, id: '1'.repeat(17) } });
+  });
+
   it('never accepts secrets', () => {
     row.rejects({ ...user, passwordHash: '$argon2id$x' });
     row.rejects({ ...user, totpSecret: 'ABC' });
@@ -41,6 +52,7 @@ describe('user (Settings → Users row)', () => {
     'isSelf',
     'activeApiKeys',
     'twoFactorEnabled',
+    'discord',
   ] as const)('requires %s', (field) => {
     row.rejects(without(user, field));
   });

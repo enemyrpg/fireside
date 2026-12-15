@@ -13,6 +13,7 @@ import iconsEmpty from '../../../shared/fixtures/api/icons-status-response/valid
 import adminKeysMixed from '../../../shared/fixtures/api/admin-keys-response/valid/mixed.json';
 import invitesEmpty from '../../../shared/fixtures/api/invites-response/valid/empty.json';
 import settingsDefault from '../../../shared/fixtures/api/server-settings-response/valid/default.json';
+import adminDiscordOff from '../../../shared/fixtures/api/admin-discord-response/valid/off.json';
 import discordOff from '../../../shared/fixtures/api/discord-link-status-response/valid/off.json';
 import usersTwo from '../../../shared/fixtures/api/users-response/valid/two-users.json';
 import healthFixture from '../../../shared/fixtures/api/health-response/valid/health.json';
@@ -79,6 +80,8 @@ export function mockApi(answers: Record<string, MockAnswer> = {}) {
     '/api/v1/admin/settings': { body: settingsDefault },
     // Settings → Profile: the Discord bot is off, so no Discord card.
     '/api/v1/auth/discord': { body: discordOff },
+    // Settings → Discord: off, default settings.
+    '/api/v1/admin/discord': { body: adminDiscordOff },
     ...answers,
   };
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

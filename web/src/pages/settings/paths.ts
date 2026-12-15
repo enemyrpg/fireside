@@ -8,6 +8,9 @@ export const SETTINGS_USERS_PATH = '/settings/users';
 /** Settings → Server, the admin-only tab. */
 export const SETTINGS_SERVER_PATH = '/settings/server';
 
+/** Settings → Discord, the admin-only tab for the Discord bot. */
+export const SETTINGS_DISCORD_PATH = '/settings/discord';
+
 /** The public pages an invite link and a password reset link open. */
 export const INVITE_PATH = '/invite';
 export const RESET_PASSWORD_PATH = '/reset-password';

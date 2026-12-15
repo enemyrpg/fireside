@@ -49,6 +49,7 @@ accounts). The Zod file has the request and response schemas of each group.
 | Your API keys               | `GET /keys`, `POST /keys`, `DELETE /keys/:id`                                                                                                                                   | user          | [`keys.ts`](../shared/src/schemas/api/keys.ts)                                                                                                               |
 | Users and invites           | `GET /users`, `PATCH`/`DELETE /users/:id`, `POST /users/:id/password-reset`, `POST /users/:id/totp-reset`, `POST /users/:id/keys`, `GET`/`POST /invites`, `DELETE /invites/:id` | admin         | [`users.ts`](../shared/src/schemas/api/users.ts), [`invites.ts`](../shared/src/schemas/api/invites.ts), [`keys.ts`](../shared/src/schemas/api/keys.ts)       |
 | Administration              | `POST /admin/rebuild`, `GET /admin/backups`, `GET /admin/external-sources`, `GET /admin/icons`, `GET /admin/keys`, `DELETE /admin/keys/:id`, `GET`/`PATCH /admin/settings`      | admin         | [`admin.ts`](../shared/src/schemas/api/admin.ts), [`settings.ts`](../shared/src/schemas/api/settings.ts), [`keys.ts`](../shared/src/schemas/api/keys.ts)     |
+| Discord bot                 | `GET`/`PATCH /admin/discord`, `GET /admin/discord/roles`                                                                                                                        | admin         | [`discord.ts`](../shared/src/schemas/api/discord.ts)                                                                                                         |
 
 Each account in `GET /accounts` and `GET /accounts/:accountId` has
 `latestSession`: the `endedAt` and `endReason` of its newest session by start
@@ -81,14 +82,33 @@ dates, days or weeks.
 
 Discord link (since 1.45.0), for the optional Discord bot
 ([discord.md](discord.md#link-your-discord-account)). `GET /auth/discord` has
-`enabled` (the bot is on), `linkedAt` (when the caller was linked, or `null`)
-and `codeExpiresAt` (when the caller's unused code stops working, or `null`).
-The Discord user ID is never sent. `POST /auth/discord/link-code` makes a new
+`enabled` (the bot is on), `linkedAt` (when the caller was linked, or `null`),
+`account` (the linked Discord account's `username` and `displayName`, each
+`null` until the next command for links made before names were kept; `null`
+when not linked) and `codeExpiresAt` (when the caller's unused code stops
+working, or `null`). The Discord user ID is never sent. Users in
+`GET /users` and `PATCH /users/:id` have the same `discord` object, or `null`. `POST /auth/discord/link-code` makes a new
 one-time code (`ABCD-EFGH`, valid 10 minutes) and answers `200` with `code`
 and `expiresAt`; the caller's previous code stops working. It is `409` while
 the caller is linked or the bot is off. `DELETE /auth/discord/link` removes
 the caller's link and answers `204`, also when there was none and when the
 bot is off. All three work in local mode too and only touch the caller.
+
+Discord bot settings (since 1.45.0), admin only
+([discord.md](discord.md#join-through-discord)). `GET /admin/discord` has
+`enabled`, `connection` (`off`, `starting`, `connected` or `failed`),
+`lastError` and `lastErrorAt` (the bot's last problem, or `null`),
+`joinAvailable` (login mode and `PUBLIC_URL` are set) and `settings`:
+`joinMode` (`roles` or `everyone`), `joinRoleIds` (Discord role IDs, at most
+25), `joinDays` (1–7) and `joinCanCreateApiKeys`. `PATCH /admin/discord`
+takes any of the settings, answers with the same body as `GET`, and is `400`
+when none is given. The settings can be changed while the bot is off.
+`GET /admin/discord/roles` lists the Discord server's `serverName` and
+`roles` (`id`, `name`, highest first, without `@everyone` and roles managed
+by an integration). It is `409` while the bot isn't connected or Discord
+doesn't answer. Invites in `GET /invites` have `via` (`dashboard`, or
+`discord` for those made with `/fireside join`, which have no `createdBy`
+and no label).
 
 Sessions without heartbeats (since 1.44.0): a new event `session.summary`
 (`startedAt`, `endedAt`, `activeSeconds`, `afkSeconds`, `recovered`) is sent

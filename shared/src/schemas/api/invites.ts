@@ -35,6 +35,9 @@ export const INVITE_DURATIONS_DAYS = [1, 7, 30] as const;
 export const DEFAULT_INVITE_DURATION_DAYS = 7;
 export const inviteDurationSchema = z.union([z.literal(1), z.literal(7), z.literal(30)]);
 
+/** Where an invite was made (since 1.45.0). */
+export const inviteViaSchema = z.enum(['dashboard', 'discord']);
+
 const inviteCommon = {
   id: inviteIdSchema,
   /** `null` when the admin who made it has been deleted. */
@@ -56,6 +59,11 @@ export const inviteSchema = z.discriminatedUnion('type', [
     canCreateApiKeys: z.boolean(),
     /** The user the invite became. `null` while unused, or when that user was deleted. */
     usedBy: userRefSchema.nullable(),
+    /**
+     * Made by an admin, or by someone with `/fireside join` in Discord (since
+     * 1.45.0, docs/discord.md). A Discord invite has no `createdBy`.
+     */
+    via: inviteViaSchema,
   }),
   z.strictObject({
     ...inviteCommon,
@@ -145,6 +153,7 @@ export type InviteType = z.infer<typeof inviteTypeSchema>;
 export type InviteStatus = z.infer<typeof inviteStatusSchema>;
 export type InviteDuration = z.infer<typeof inviteDurationSchema>;
 export type Invite = z.infer<typeof inviteSchema>;
+export type InviteVia = z.infer<typeof inviteViaSchema>;
 export type InvitesResponse = z.infer<typeof invitesResponseSchema>;
 export type CreateInviteRequest = z.infer<typeof createInviteRequestSchema>;
 export type CreatedInviteResponse = z.infer<typeof createdInviteResponseSchema>;

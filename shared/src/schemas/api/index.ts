@@ -20,6 +20,11 @@ import {
   collectionLogSyncResponseSchema,
 } from './collection-log.js';
 import { errorResponseSchema } from './common.js';
+import {
+  adminDiscordResponseSchema,
+  discordRolesResponseSchema,
+  updateDiscordSettingsRequestSchema,
+} from './discord.js';
 import { healthResponseSchema } from './health.js';
 import {
   iconsUploadRequestSchema,
@@ -119,6 +124,7 @@ export * from './raid-splits.js';
 export * from './screentime.js';
 export * from './sessions.js';
 export * from './settings.js';
+export * from './discord.js';
 export * from './users.js';
 export * from './weekly.js';
 export * from './xp.js';
@@ -184,6 +190,9 @@ export const API_SCHEMAS = {
   'admin-keys-response': adminKeysResponseSchema,
   'create-user-key-response': createUserKeyResponseSchema,
   'server-settings-response': serverSettingsSchema,
+  'admin-discord-response': adminDiscordResponseSchema,
+  'update-discord-settings-request': updateDiscordSettingsRequestSchema,
+  'discord-roles-response': discordRolesResponseSchema,
   'update-server-settings-request': updateServerSettingsRequestSchema,
   'auth-me-response': authMeResponseSchema,
   'update-profile-request': updateProfileRequestSchema,

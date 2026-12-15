@@ -2,7 +2,7 @@ import { managedUserSchema, usersResponseSchema, type ErrorResponse } from '@fir
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../db/index.js';
-import { auditLog, users, userSessions } from '../db/schema.js';
+import { auditLog, discordLinks, users, userSessions } from '../db/schema.js';
 import { testDatabase } from '../test-utils.js';
 import { loginApp, PASSWORD, START, type LoginApp } from '../users/testing.js';
 import { FIRST_USER_ID, findUserById } from '../users/users.js';
@@ -37,11 +37,22 @@ describe('/api/v1/users', () => {
   const sessionsOf = (userId: number) =>
     database.db.select().from(userSessions).where(eq(userSessions.userId, userId)).all();
 
-  it('lists users with role, key permission, times and who is asking', async () => {
+  it('lists users with role, key permission, times, Discord names and who is asking', async () => {
     database.db
       .update(users)
       .set({ lastLoginAt: '2026-11-18T11:00:00.000Z' })
       .where(eq(users.id, FIRST_USER_ID))
+      .run();
+    const discordUserId = '3'.repeat(18);
+    database.db
+      .insert(discordLinks)
+      .values({
+        userId: member.id,
+        discordUserId,
+        linkedAt: new Date(START).toISOString(),
+        discordUsername: 'ola.nordmann',
+        discordDisplayName: 'Ola',
+      })
       .run();
     const response = await t.send('GET', '/api/v1/users', { token: t.adminToken });
     expect(response.statusCode).toBe(200);
@@ -58,6 +69,7 @@ describe('/api/v1/users', () => {
         isSelf: true,
         activeApiKeys: 0,
         twoFactorEnabled: false,
+        discord: null,
       },
       {
         id: member.id,
@@ -70,9 +82,11 @@ describe('/api/v1/users', () => {
         isSelf: false,
         activeApiKeys: 0,
         twoFactorEnabled: false,
+        discord: { username: 'ola.nordmann', displayName: 'Ola' },
       },
     ]);
     expect(response.body).not.toMatch(/argon2|password/i);
+    expect(response.body).not.toContain(discordUserId);
   });
 
   it('changes role, key permission and name, with one audit row each', async () => {
