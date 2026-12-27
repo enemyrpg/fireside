@@ -107,8 +107,7 @@ export function isOnline(
   const { latestSession, lastIngestAt } = account;
   if (sharedIsOnline(latestSession, lastIngestAt, now)) return true;
   return (
-    latestSession !== null &&
-    latestSession.endReason === 'hop' &&
+    latestSession?.endReason === 'hop' &&
     lastIngestAt !== undefined &&
     now - Date.parse(lastIngestAt) < ONLINE_LIMIT_MS &&
     isSessionLive(latestSession, now)

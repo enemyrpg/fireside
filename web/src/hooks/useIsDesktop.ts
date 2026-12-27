@@ -60,7 +60,7 @@ export function useCarryShellFocus(desktop: boolean): void {
       const target = event.target instanceof Element ? event.target : null;
       // Hidden, not left: no new focus, and the control has no box any more.
       hiddenWhileFocused =
-        event.relatedTarget === null && target !== null && target.getClientRects().length === 0
+        event.relatedTarget === null && target?.getClientRects().length === 0
           ? shellLabel(target)
           : null;
     };
