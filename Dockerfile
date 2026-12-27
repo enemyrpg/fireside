@@ -19,7 +19,7 @@
 # run in CI). Dependabot opens one PR that updates all three.
 
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS pnpm
+FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS pnpm
 WORKDIR /app
 COPY package.json ./
 # Node 26 ships without corepack: install the pnpm version from "packageManager".
@@ -41,7 +41,7 @@ COPY web/ web/
 RUN pnpm build
 
 # ---------------------------------------------------------------------------
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS deps
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS deps
 ARG TARGETPLATFORM
 # better-sqlite3 ships N-API prebuilds for linux-x64 and linux-arm64 (glibc
 # and musl) inside the package, so no compiler is needed. This stage still runs
@@ -60,7 +60,7 @@ RUN --mount=type=cache,id=pnpm-store-$TARGETPLATFORM,target=/root/.local/share/p
     pnpm install --prod --frozen-lockfile --filter '@fireside/server...'
 
 # ---------------------------------------------------------------------------
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS runtime
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 
 # Also set by the release workflow (.github/workflows/release-image.yml), which
 # adds the version, revision and creation time.
