@@ -2,7 +2,7 @@
 # Installs the server as a systemd user service (running without Docker).
 # Renders deploy/systemd/server.service.in into
 # ~/.config/systemd/user/<name>.service with absolute paths, then enables and
-# starts it. See README "Autostart".
+# starts it. See docs/self-hosting.md, "Autostart".
 #
 # Usage: scripts/systemd/install.sh [options]
 #   --node <path>   Run this node binary instead of finding one (see below).

@@ -1,7 +1,7 @@
 # systemd user service for running the server without Docker.
 # Template: scripts/systemd/install.sh fills in the @...@ placeholders with
 # absolute paths and writes ~/.config/systemd/user/@SHORT_NAME@.service.
-# See README "Autostart".
+# See docs/self-hosting.md, "Autostart".
 
 [Unit]
 Description=@DISPLAY_NAME@ server

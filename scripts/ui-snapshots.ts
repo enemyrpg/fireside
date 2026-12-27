@@ -998,7 +998,9 @@ async function clickFirstVisible(page: Page, selector: string): Promise<boolean>
  * The README screenshots: Ember, seed data only, placeholder icons (the seed
  * database has no icons). PC pages show their first 1000 px; Home is whole when
  * it is at most 1400 px tall, and otherwise ends just below the activity
- * calendar. Home on mobile is the whole page at 2×.
+ * calendar. Home on mobile is the first phone screen (390 × 844), centred on a
+ * canvas as large as the PC pages, so that the images in the README's tables have
+ * the same shape.
  */
 async function readmeShots(
   browser: Browser,
@@ -1030,7 +1032,7 @@ async function readmeShots(
         file: 'home-mobile.png',
         path: '/all',
         viewport: { name: '390', width: 390, height: 844, mobile: true },
-        scale: 2,
+        scale: 1,
         home: true,
       },
     ];
@@ -1042,7 +1044,8 @@ async function readmeShots(
     const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     let height = Math.min(pageHeight, 1000);
     if (shot.viewport.mobile) {
-      height = pageHeight;
+      // One phone screen, as it opens, with the tab bar at the bottom.
+      height = shot.viewport.height;
     } else if (shot.home && pageHeight > 1400) {
       // Just below the activity calendar's card.
       const calendar = await page.evaluate(() => {
@@ -1058,7 +1061,20 @@ async function readmeShots(
     await page.setViewportSize({ width: shot.viewport.width, height });
     await page.waitForTimeout(500);
     const file = join(README_OUT, shot.file);
-    await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
+    const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    if (shot.viewport.mobile) {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto('about:blank');
+      await page.setContent(
+        '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#2a211b">' +
+          `<img src="data:image/png;base64,${png.toString('base64')}" width="${String(shot.viewport.width)}" ` +
+          'style="border-radius:28px;outline:6px solid #0b0806">',
+      );
+      await page.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+      await page.screenshot({ path: file });
+    } else {
+      writeFileSync(file, png);
+    }
     written.push(file);
     log(`  docs/screenshots/${shot.file} (${String(shot.viewport.width)} × ${String(height)})`);
     await context.close();
