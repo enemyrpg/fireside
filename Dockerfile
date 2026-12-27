@@ -2,7 +2,7 @@
 #
 # Fireside server + dashboard. Multi-platform: linux/amd64 and linux/arm64.
 #
-#   docker compose up -d --build     (see docker-compose.yml and README "Docker")
+#   docker compose up -d --build     (see docs/self-hosting.md)
 #
 # Stages:
 #   build   – compiles shared/, server/ and web/. Runs on the build machine's

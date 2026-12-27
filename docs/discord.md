@@ -116,7 +116,8 @@ the token file isn't `secrets/discord-token`, set
 
 ### Check it
 
-Restart Fireside (`docker compose up -d` with Docker). The server log shows
+Restart Fireside: `docker compose up -d` with Docker, or
+`systemctl --user restart fireside` without. The server log shows
 `Discord bot connected`. In Discord, type `/fireside status`: the answer is
 only visible to you.
 
@@ -426,7 +427,8 @@ If the token may have leaked, or as routine:
 1. In the Developer Portal: **Bot** → **Reset Token**. The old token stops
    working at once.
 2. Save the new one over the old file, as in [section 2](#2-save-the-token).
-3. Restart Fireside.
+3. Restart Fireside: `docker compose restart fireside` with Docker, or
+   `systemctl --user restart fireside` without.
 
 ## One bot per instance
 

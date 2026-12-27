@@ -75,25 +75,25 @@ boss icons only ever come from your own game client, into your own database.
 
 ## Quick start (Docker)
 
-On Linux with Docker Engine and the Compose plugin:
+You need Linux with Git, Docker Engine and the Compose plugin. **New to this?**
+The [installation guide](docs/self-hosting.md#install-with-docker) goes through
+every step, with the packages to install on Debian, Ubuntu, Fedora, Arch and
+openSUSE. It also covers running
+[without Docker](docs/self-hosting.md#install-without-docker).
 
-```fish
+```sh
 git clone https://github.com/enemyrpg/fireside.git
 cd fireside
-cp .env.example .env          # optional: every setting has a default
-mkdir -p data
-docker compose up -d          # pulls the release image from GHCR and starts it
+mkdir -p data                 # must exist before the first start
+cp .env.example .env          # then set TZ in .env to your own time zone
+docker compose up -d          # downloads the image and starts it
 docker compose ps             # "healthy" after a few seconds
 ```
 
-The image is `ghcr.io/enemyrpg/fireside` (linux/amd64 and linux/arm64), pinned
-in `docker-compose.yml` to the release your checkout is on. To build it from
-source instead, see
-[Building the image yourself](docs/self-hosting.md#building-the-image-yourself).
-
-To use another port than 3100, set `FIRESIDE_PORT` in `.env`. It is the only
-port variable Compose reads: `PORT` (like `HOST` and `DATA_DIR`) is ignored
-in Docker. See [Changing the port](docs/self-hosting.md#changing-the-port).
+If `id -u` doesn't say `1000`, also set `FIRESIDE_UID` and `FIRESIDE_GID` in
+`.env`. The image is `ghcr.io/enemyrpg/fireside` (linux/amd64 and
+linux/arm64), pinned in `docker-compose.yml` to the release your checkout is
+on.
 
 Open `http://127.0.0.1:3100`. Fireside starts in local mode: no login, and
 it only answers on this machine. Create an API key for the plugin under
@@ -101,8 +101,8 @@ it only answers on this machine. Create an API key for the plugin under
 `docker compose exec fireside fireside keys create "Gaming PC"`.
 
 Next: [turn on login](docs/self-hosting.md#local-mode-and-login-mode) before
-you invite anyone or reach the dashboard from outside. Running without
-Docker, every setting, backups and upgrades are in
+you invite anyone or reach the dashboard from outside. Another port,
+every setting, backups and upgrades are in
 [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Plugin setup
