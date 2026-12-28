@@ -44,6 +44,7 @@ import {
   postPeople,
   PURPLE_COLOR,
 } from './message.js';
+import { MILESTONE_QUIET_MS, type PostContent } from './milestones.js';
 import { queueDiscordPosts, type DropPostPayload, type PostPayload } from './queue.js';
 import { createRoute, deleteRoute, outboxStatus, updateRoute } from './routes.js';
 import { KEEP_FINISHED_MS } from '../cleanup.js';
@@ -905,7 +906,7 @@ describe('more kinds of posts', () => {
   it('sends skill and boss icons without waiting, and puts the boss icon next to a drop source', async () => {
     const { run, db, f } = consenting();
     route(db, 'level_up');
-    route(db, 'personal_best');
+    route(db, 'personal_best', OTHER_CHANNEL);
     route(db, 'valuable_drop');
     namedIcon(db, 'SKILL', 'MINING');
     namedIcon(db, 'BOSS', 'Vorkath');
@@ -924,9 +925,10 @@ describe('more kinds of posts', () => {
       ],
       START,
     );
-    const { sender, posts } = senderFor(run);
+    const { sender, posts, setNow } = senderFor(run);
+    setNow(at(MILESTONE_QUIET_MS));
     await sender.run();
-    // The drop waits for its item icon; the others go at once.
+    // The drop still waits for its item icon.
     expect(posts.map(({ post }) => post.embed.title)).toEqual(['Level 99 Mining', 'Vorkath']);
     expect(posts[0]?.post.image?.name).toBe('skill.png');
     expect(posts[1]?.post.embed.description).toBe(
@@ -940,13 +942,14 @@ describe('more kinds of posts', () => {
     route(db, 'personal_best');
     const kc = f.kc(START.toISOString(), { killCount: 413, timeSeconds: 62.4, teamSize: 2 });
     receive(run, [{ ...kc, payload: { ...kc.payload, personalBest: true } }], START);
-    const asked: PostPayload[] = [];
-    const { sender, posts } = senderFor(run, {
+    const asked: PostContent[] = [];
+    const { sender, posts, setNow } = senderFor(run, {
       forPost(payload) {
         asked.push(payload);
         return Promise.resolve(new Map([['BOSS:Vorkath', '<:v:1>']]));
       },
     });
+    setNow(at(MILESTONE_QUIET_MS));
     await sender.run();
     expect(asked.map((payload) => payload.kind)).toEqual(['personal_best']);
     expect(posts[0]?.post.embed.description).toBe(

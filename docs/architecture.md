@@ -600,6 +600,12 @@ module, because it keeps a connection open instead of making requests.
   current name, and posts it through `client.ts` with the icon attached,
   scaled up 2–3× with nearest neighbour (`posts/icon-scale.ts`, with
   `pngjs`) because Discord shows small thumbnails at their own size.
+  Milestones (levels, kill counts, personal bests, quests and diaries) keep
+  one row per event and route, but the sender combines the waiting ones of
+  the same account and channel into one post when it sends them
+  (`posts/milestones.ts`): 30 seconds after the newest arrived, or 2 minutes
+  after the oldest, with only the best time, kill count and level. The rows
+  are checked one by one before that, and are sent or retried together.
   400, 401, 403 and 404 fail at once; network errors and every other answer
   are retried after 30 s, 2, 10 and 30 minutes. Finished rows are deleted
   after 30 days, and rows never sent 30 days after they were made, by the

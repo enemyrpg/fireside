@@ -9,7 +9,7 @@ import { getDiscordSettings } from '../settings.js';
 import { emojiKey, type EmojiIcon, type PostEmojis } from './emoji-keys.js';
 import { scaleIcon } from './icon-scale.js';
 import { sortedLevels } from './message.js';
-import type { PostPayload } from './queue.js';
+import type { PostContent } from './milestones.js';
 
 // Skill, boss and raid icons from the plugin as emojis in posts, plus one coin
 // icon next to a drop's value (docs/discord.md,
@@ -34,7 +34,7 @@ export const EMOJI_DELETES_PER_RUN = 5;
 export const COIN_ICON_ITEM_IDS: readonly number[] = [995];
 
 /** The icons a post shows as emojis. */
-export function emojiIconsFor(payload: PostPayload): EmojiIcon[] {
+export function emojiIconsFor(payload: PostContent): EmojiIcon[] {
   switch (payload.kind) {
     case 'valuable_drop':
     case 'raid_purple':
@@ -50,6 +50,14 @@ export function emojiIconsFor(payload: PostPayload): EmojiIcon[] {
     case 'kc_milestone':
     case 'personal_best':
       return [{ kind: 'BOSS', name: payload.boss }];
+    case 'milestones':
+      return [
+        ...[...payload.personalBests, ...payload.killCounts].map(({ boss }) => ({
+          kind: 'BOSS' as const,
+          name: boss,
+        })),
+        ...sortedLevels(payload).map(({ skill }) => ({ kind: 'SKILL' as const, name: skill })),
+      ];
     case 'weekly_shared':
     case 'weekly_account':
       return payload.totals
@@ -109,7 +117,7 @@ export interface EmojiMaker {
    * `MAX_NEW_EMOJIS_PER_POST`). Never throws: an icon without an emoji is
    * left out, and the post shows plain text there.
    */
-  forPost(payload: PostPayload): Promise<PostEmojis>;
+  forPost(payload: PostContent): Promise<PostEmojis>;
   /**
    * Deletes emojis nothing uses any more: all of them when the admin turned
    * emojis off, else those of icons that changed. Forgets those of another
@@ -149,7 +157,7 @@ export function createEmojiMaker({
       .where(eq(discordEmojis.applicationId, appId))
       .get()?.n ?? 0;
 
-  const forPost = async (payload: PostPayload): Promise<PostEmojis> => {
+  const forPost = async (payload: PostContent): Promise<PostEmojis> => {
     const emojis = new Map<string, string>();
     const appId = applicationId();
     if (appId === null || !getDiscordSettings(db).emojis) return emojis;
