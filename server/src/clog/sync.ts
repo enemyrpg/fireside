@@ -141,10 +141,10 @@ export function createClogSyncer({
       .run();
   }
 
-  function latestHash(tx: Queryable, accountId: number): string | null {
+  function latestBody(tx: Queryable, accountId: number): string | null {
     return (
       tx
-        .select({ contentHash: externalSnapshots.contentHash })
+        .select({ body: externalSnapshots.body })
         .from(externalSnapshots)
         .where(
           and(
@@ -155,7 +155,7 @@ export function createClogSyncer({
         )
         .orderBy(desc(externalSnapshots.id))
         .limit(1)
-        .get()?.contentHash ?? null
+        .get()?.body ?? null
     );
   }
 
@@ -222,7 +222,7 @@ export function createClogSyncer({
     const result = await provider.fetch({
       name,
       guardSince,
-      knownHash: latestHash(db, accountId),
+      knownBody: latestBody(db, accountId),
       feedDue,
       feedFrom:
         feedSyncedMs === null ? null : new Date(feedSyncedMs - FEED_OVERLAP_MS).toISOString(),

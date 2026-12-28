@@ -500,7 +500,10 @@ The sources today:
 
 - **RuneProfile** (`RUNEPROFILE_ENABLED`): the collection log, per account,
   only for accounts the owner turned it on for. Responses are stored exactly as
-  received in `external_snapshots`, only when the content changed. The
+  received in `external_snapshots`, only when the tabs, pages or items changed.
+  Fields Fireside does not know are ignored, so a new kill count alone is not a
+  change; a known field that is missing or has another type fails the sync and
+  keeps the last good collection log. The
   `clog_*` tables are derived from them and rebuilt by `rebuild`. `clog_reads`
   records when each read succeeded, so new items can be placed in the session
   before the read.

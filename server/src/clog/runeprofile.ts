@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
   ExternalDisabledError,
@@ -22,7 +23,8 @@ import type {
 // has turned RuneProfile on for.
 //
 // The formats are from RuneProfile's source (apps/api/src/public/v1, read on
-// 16 November 2026). They are not yet confirmed against the live API.
+// 16 November 2026). RuneProfile adds fields without a new API version, so
+// fields we do not know are ignored. The fields we do know are checked.
 
 const API = '/v1/accounts';
 
@@ -57,25 +59,25 @@ const count = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /**
  * `GET /accounts/{name}/collection-log`: every tab, page and item of the
  * game's collection log, with `quantity` 0 for items the account does not
- * have. Strict on purpose, like the price reader: if the API changes shape
- * the sync fails with `INVALID_RESPONSE` and the last good collection log
+ * have. New fields are ignored, but if a field below is missing or has another
+ * type, the sync fails with `INVALID_RESPONSE` and the last good collection log
  * stays, rather than being read wrongly.
  */
-export const runeProfileCollectionLogSchema = z.strictObject({
+export const runeProfileCollectionLogSchema = z.object({
   obtained: count,
   total: count,
   tabs: z.array(
-    z.strictObject({
+    z.object({
       name: z.string().min(1),
       obtained: count,
       total: count,
       pages: z.array(
-        z.strictObject({
+        z.object({
           name: z.string().min(1),
           obtained: count,
           total: count,
           items: z.array(
-            z.strictObject({
+            z.object({
               id: z.int().positive().max(Number.MAX_SAFE_INTEGER),
               name: z.string().min(1),
               quantity: count,
@@ -91,11 +93,11 @@ export const runeProfileCollectionLogSchema = z.strictObject({
  * `GET /accounts/{name}/activities?activityTypes=new_item_obtained`. Entries
  * of another type are a format error: the request asks for one type only.
  */
-export const runeProfileActivitiesSchema = z.strictObject({
+export const runeProfileActivitiesSchema = z.object({
   activities: z.array(
-    z.strictObject({
+    z.object({
       type: z.literal('new_item_obtained'),
-      data: z.strictObject({ itemId: z.int().positive().max(Number.MAX_SAFE_INTEGER) }),
+      data: z.object({ itemId: z.int().positive().max(Number.MAX_SAFE_INTEGER) }),
       enriched: z.record(z.string(), z.string()).optional(),
       createdAt: z.string(),
     }),
@@ -179,7 +181,7 @@ function formatProblem(
   );
 }
 
-/** A Zod error's issues with Zod's own codes (`invalid_type`, `unrecognized_keys`, …). */
+/** A Zod error's issues with Zod's own codes (`invalid_type`, `too_small`, …). */
 const zodProblem = (endpoint: ClogEndpoint, error: z.ZodError) =>
   formatProblem(
     endpoint,
@@ -223,6 +225,22 @@ export function parseCollectionLog(json: unknown): ClogTabEntry[] {
       })),
     })),
   }));
+}
+
+/**
+ * Whether a collection log differs from the latest stored body in what we read
+ * from it: the tabs, pages and items. Other fields, such as kill counts, change
+ * far more often and would each time store a new copy and read the feed.
+ */
+function collectionLogChanged(tabs: ClogTabEntry[], body: string, knownBody: string | null) {
+  if (knownBody === null) return true;
+  if (knownBody === body) return false;
+  try {
+    return !isDeepStrictEqual(tabs, parseCollectionLog(JSON.parse(knownBody)));
+  } catch {
+    // The stored body cannot be read, so the new one replaces it.
+    return true;
+  }
 }
 
 export interface ParsedActivities {
@@ -344,7 +362,7 @@ export function createRuneProfileProvider({
     async fetch({
       name,
       guardSince,
-      knownHash,
+      knownBody,
       feedDue,
       feedFrom,
       cancelled,
@@ -355,6 +373,7 @@ export function createRuneProfileProvider({
       };
       let guardPassed = false;
       let collectionLog: RawBody;
+      let tabs: ClogTabEntry[];
       try {
         if (guardSince !== null) {
           check();
@@ -366,13 +385,13 @@ export function createRuneProfileProvider({
         }
         check();
         const body = await client.getText('RUNEPROFILE', `${base}/collection-log`);
-        parseCollectionLog(body.json);
+        tabs = parseCollectionLog(body.json);
         collectionLog = raw(body);
       } catch (error) {
         return { ok: false, ...failed(error), guardPassed };
       }
 
-      const changed = collectionLog.contentHash !== knownHash;
+      const changed = collectionLogChanged(tabs, collectionLog.body, knownBody);
       if (!changed && !feedDue) {
         return { ok: true, collectionLog: null, feedPages: [], feedRead: true, feedFailure: null };
       }
