@@ -64,8 +64,8 @@ export interface ClogFetchRequest {
    * current name period. A profile last updated before it is refused.
    */
   guardSince: string | null;
-  /** Hash of the account's latest stored collection log, to see whether it changed. */
-  knownHash: string | null;
+  /** The account's latest stored collection log body, to see whether it changed. */
+  knownBody: string | null;
   /** Read the activity feed even if the collection log is unchanged. */
   feedDue: boolean;
   /** Read the feed from this time (UTC ISO). `null` reads its history. */
@@ -77,7 +77,7 @@ export interface ClogFetchRequest {
 export type ClogFetchResult =
   | {
       ok: true;
-      /** The collection log, or `null` when it is the same as `knownHash`. */
+      /** The collection log, or `null` when its tabs, pages and items are the same as in `knownBody`. */
       collectionLog: RawBody | null;
       /** Activity feed pages, newest first. Empty when the feed was not read. */
       feedPages: RawBody[];

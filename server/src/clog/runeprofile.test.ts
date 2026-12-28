@@ -40,14 +40,33 @@ describe('parseCollectionLog', () => {
     ['an array', []],
     ['null', null],
     ['an error object', { error: 'Account not found', code: 'NOT_FOUND' }],
-    ['a new top-level field', { ...body(), updatedAt: 'x' }],
-    ['a new field on an item', withItem({ id: 5, name: 'Five', quantity: 1, obtainedAt: 'x' })],
     ['a quantity with decimals', withItem({ id: 5, name: 'Five', quantity: 1.5 })],
     ['a negative quantity', withItem({ id: 5, name: 'Five', quantity: -1 })],
     ['an item ID as text', withItem({ id: '5', name: 'Five', quantity: 1 })],
     ['an item without a name', withItem({ id: 5, quantity: 1 })],
   ])('rejects %s', (_name, value) => {
     expect(() => parseCollectionLog(value)).toThrow(RuneProfileFormatError);
+  });
+
+  it('ignores fields it does not know, at every level', () => {
+    const log = json(clogBody({ 13262: 1, 4151: 3 }, { killCount: 120 })) as {
+      tabs: { pages: { items: object[] }[] }[];
+    };
+    const extended = {
+      ...log,
+      updatedAt: 'x',
+      tabs: log.tabs.map((tab) => ({
+        ...tab,
+        icon: 'x',
+        pages: tab.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) => ({ ...item, obtainedAt: 'x' })),
+        })),
+      })),
+    };
+    expect(parseCollectionLog(extended)).toEqual(
+      parseCollectionLog(json(clogBody({ 13262: 1, 4151: 3 }))),
+    );
   });
 
   it('never puts values from the response in the error', () => {
@@ -75,14 +94,14 @@ describe('what a format error says', () => {
     };
     log.tabs[0]!.name = 7; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- built above
     log.tabs[0]!.pages[1]!.items[0]!.id = SECRET; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- built above
-    log.tabs[1]!.pages[0]!.items[1]![SECRET] = SECRET; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- built above
+    log.tabs[1]!.pages[0]!.items[1]!.quantity = SECRET; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- built above
     const error = problemOf(() => parseCollectionLog(log));
     expect(error.problem).toEqual({
       endpoint: 'COLLECTION_LOG',
       issues: [
         'tabs.0.name: invalid_type',
         'tabs.0.pages.1.items.0.id: invalid_type',
-        'tabs.1.pages.0.items.1: unrecognized_keys',
+        'tabs.1.pages.0.items.1.quantity: invalid_type',
       ],
     });
     expect(error.message).toBe(
@@ -136,6 +155,22 @@ describe('parseActivities', () => {
       nextCursor: 'next',
     });
     expect(parseActivities(json(feedBody([]))).nextCursor).toBeNull();
+  });
+
+  it('ignores fields it does not know', () => {
+    const page = json(feedBody([[13262, '2026-03-01T10:15:30.000Z']])) as {
+      activities: { data: object }[];
+    };
+    const extended = {
+      ...page,
+      totalCount: 1,
+      activities: page.activities.map((activity) => ({
+        ...activity,
+        id: 'x',
+        data: { ...activity.data, count: 1 },
+      })),
+    };
+    expect(parseActivities(extended)).toEqual(parseActivities(page));
   });
 
   it.each([

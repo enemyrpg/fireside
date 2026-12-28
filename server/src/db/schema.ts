@@ -1419,7 +1419,8 @@ export const raidManualDrops = sqliteTable(
 
 /**
  * Raw data from external sources, stored unchanged: one row per response
- * whose content differs from the account's latest row of the same kind. This
+ * whose content differs from the account's latest row of the same kind (for a
+ * collection log: its tabs, pages or items, not fields we do not read). This
  * is to external data what `events` is to plugin data: nothing here is
  * derived, `rebuild` never changes it, and the `clog_*` tables can always be
  * built again from it, in `id` order. The name that was looked up is not
@@ -1449,7 +1450,7 @@ export const externalSnapshots = sqliteTable(
 
 /**
  * Raw: one row per successful collection log read of an account, also when
- * the body was unchanged (and so not stored in `external_snapshots`). Written
+ * the content was unchanged (and so not stored in `external_snapshots`). Written
  * by the sync, never by `rebuild`, and deleted with the user, like
  * `external_snapshots`. Gives the time before which an item first seen by a
  * later read cannot have dropped, so it is tied to a session only when no

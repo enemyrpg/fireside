@@ -298,6 +298,47 @@ describe('later syncs', () => {
     });
   });
 
+  it('reads a response with new fields, stores it unchanged and only counts items as a change', async () => {
+    const t = setup();
+    await t.sync();
+    t.requests.length = 0;
+
+    // New fields and higher kill counts, but the same items: not a change.
+    for (const killCount of [120, 121]) {
+      t.clock.advance(HOUR);
+      t.replies.collectionLog = clogBody({ 13262: 1, 4151: 3 }, { killCount });
+      await t.sync();
+      expect(t.row()).toMatchObject({ status: 'OK', lastChangedAt: START });
+    }
+    expect(t.paths()).toEqual([`${BASE}/collection-log`, `${BASE}/collection-log`]);
+    expect(t.raw()).toHaveLength(1);
+
+    // A new item is, and the whole body is stored as received.
+    t.clock.advance(HOUR);
+    const body = clogBody({ 13262: 1, 4151: 3, 21992: 1 }, { killCount: 122 });
+    t.replies.collectionLog = body;
+    await t.sync();
+    expect(t.raw()).toHaveLength(2);
+    expect(t.raw()[1]).toMatchObject({ body, contentHash: contentHash(body) });
+    expect(t.firstSeen()).toHaveProperty('21992');
+
+    // Compared with that body, a kill count alone is again not a change.
+    t.clock.advance(HOUR);
+    t.replies.collectionLog = clogBody({ 13262: 1, 4151: 3, 21992: 1 }, { killCount: 123 });
+    await t.sync();
+    expect(t.raw()).toHaveLength(2);
+  });
+
+  it('stores the collection log when the latest stored one cannot be read', async () => {
+    const t = setup();
+    await t.sync();
+    t.db.update(externalSnapshots).set({ body: '{"tabs":"?"}', contentHash: 'sha256:x' }).run();
+    t.clock.advance(HOUR);
+    await t.sync();
+    expect(t.row()?.status).toBe('OK');
+    expect(t.raw()).toHaveLength(2);
+  });
+
   it('records every successful read, also an unchanged one', async () => {
     const t = setup();
     await t.sync();
@@ -485,11 +526,8 @@ describe('failures', () => {
     ['a body that is not JSON', '<html>maintenance</html>', 'INVALID_RESPONSE', 1, true],
     ['another JSON shape', JSON.stringify({ tabs: [] }), 'INVALID_RESPONSE', 1, true],
     [
-      'a new field on an item',
-      clogBody(
-        {},
-        { extraItems: [{ id: 5, name: 'Five', quantity: 1, obtainedAt: 'x' } as never] },
-      ),
+      'an item with a quantity that is not a whole number',
+      clogBody({}, { extraItems: [{ id: 5, name: 'Five', quantity: 1.5 }] }),
       'INVALID_RESPONSE',
       1,
       true,
@@ -540,6 +578,7 @@ describe('what is logged for a response in another format', () => {
     page.name = { nested: SECRET };
     page.items[0].id = SECRET;
     page.items[0].name = SECRET;
+    page.items[0].quantity = SECRET;
     page.items[0][SECRET] = SECRET;
     t.replies.collectionLog = JSON.stringify(log);
     await t.sync();
@@ -556,7 +595,7 @@ describe('what is logged for a response in another format', () => {
           issues: [
             'tabs.0.pages.1.name: invalid_type',
             'tabs.0.pages.1.items.0.id: invalid_type',
-            'tabs.0.pages.1.items.0: unrecognized_keys',
+            'tabs.0.pages.1.items.0.quantity: invalid_type',
           ],
         },
       },

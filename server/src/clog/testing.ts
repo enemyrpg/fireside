@@ -36,6 +36,8 @@ const LAYOUT = [
 export interface ClogBodyOptions {
   /** Extra items appended to the Vorkath page, e.g. one the server has never heard of. */
   extraItems?: { id: number; name: string; quantity: number }[];
+  /** The kill count every page's `counters` gives. Unset: pages without `counters`. */
+  killCount?: number;
 }
 
 /**
@@ -44,7 +46,7 @@ export interface ClogBodyOptions {
  */
 export function clogBody(
   quantities: Record<number, number>,
-  { extraItems = [] }: ClogBodyOptions = {},
+  { extraItems = [], killCount }: ClogBodyOptions = {},
 ): string {
   const unique = new Map<number, number>();
   const tabs = LAYOUT.map((tab) => {
@@ -62,6 +64,14 @@ export function clogBody(
         name: page.name,
         obtained: items.filter((item) => item.quantity > 0).length,
         total: items.length,
+        ...(killCount === undefined
+          ? {}
+          : {
+              counters: [
+                { label: `${page.name} kills`, type: 'kc', value: killCount },
+                { label: 'Fastest kill', type: 'pb', value: null },
+              ],
+            }),
         items,
       };
     });
