@@ -274,7 +274,18 @@ never add up to a valuable drop. For example `#drops` from 1M and
 `#big-drops` from 50M. A purple that is also a valuable drop is posted once
 per channel, as a purple. Levels, quests and diaries are compared with the
 account's previous snapshot from the plugin, so the first snapshot of an
-account never posts, and several levels or quests at once make one post.
+account never posts.
+
+**Milestones are posted together.** The plugin sends up to an hour of play at
+once, so level and kill count milestones, personal bests, quests and diaries
+from the same sync go in one post per account and channel, with a heading for
+each kind. Only the best of what is waiting is shown: the fastest time per
+boss and team size, the highest kill count per boss and the highest level per
+skill. The bot sends it once no new milestone has arrived for 30 seconds, and
+at most 2 minutes after the first. With only one thing to say, the post looks
+as described below. Routes to different channels get their own post. Valuable
+drops, raid purples and pets always get a post each, and never wait for the
+milestones.
 
 **The shared weekly summary.** On Mondays at 12:00 in `TZ`, the bot posts
 last week's total for every account whose user turned posts on: the number
@@ -352,7 +363,9 @@ top, the mention below the title). A mention never pings anyone, and
 without a link the OSRS name is shown. The other posts look the same, in
 orange: "Vorki" and "New pet from Vorkath", "Level 99 Mining",
 "1,000 Vorkath kills", "Vorkath" and "New personal best: **1:02.40** · KC
-413", a quest's name and "Quest complete", "Varrock Hard Diary".
+413", a quest's name and "Quest complete", "Varrock Hard Diary". Several kinds of
+milestones together have the number as the title ("6 new milestones") and no
+thumbnail.
 
 **Icons.** The item's, pet's, skill's or boss's icon is attached when the
 server has it (icons come from your users' RuneLite, see
@@ -392,7 +405,8 @@ connected; with skipping on, a post still waiting 6 hours after the event is
 dropped.
 
 **When a post fails.** The bot tries again after 30 seconds, 2, 10 and 30
-minutes, then gives up. When Discord refuses (no access to the channel, or
+minutes, then gives up. Milestones posted together are also tried again
+together. When Discord refuses (no access to the channel, or
 the channel is gone), it gives up at once. **Settings → Discord** shows how
 many posts are waiting and why the last one failed. Finished posts are
 deleted after 30 days, and posts never sent (the bot was off) 30 days after

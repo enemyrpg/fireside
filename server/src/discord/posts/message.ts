@@ -8,6 +8,7 @@ import type { ChannelPost } from '../client.js';
 import { banner } from './banner.js';
 import { emojiBefore, type PostEmojis } from './emoji-keys.js';
 import { scaleIcon } from './icon-scale.js';
+import type { MilestonesPayload, PostContent } from './milestones.js';
 import {
   isPurpleFrom,
   type DiaryPostPayload,
@@ -16,7 +17,6 @@ import {
   type LevelPostPayload,
   type PbPostPayload,
   type PetPostPayload,
-  type PostPayload,
   type QuestPostPayload,
 } from './queue.js';
 import type { WeeklyAccountPayload, WeeklySharedPayload, WeeklyTotals } from './weekly.js';
@@ -32,6 +32,9 @@ export const PURPLE_COLOR = 0xa24ce0;
 
 /** At most this many items are listed in one post. */
 const MAX_ITEMS = 10;
+
+/** Discord refuses a longer description. */
+const MAX_DESCRIPTION = 4096;
 
 /** Keeps a name from being read as Discord markdown or a mention. */
 export function escapeMarkdown(text: string): string {
@@ -259,7 +262,9 @@ export function petPost(
 }
 
 /** The level milestones of one snapshot, the highest first. */
-export function sortedLevels(payload: LevelPostPayload): LevelPostPayload['levels'] {
+export function sortedLevels(
+  payload: Pick<LevelPostPayload, 'levels'>,
+): LevelPostPayload['levels'] {
   return [...payload.levels].sort((a, b) => b.level - a.level || a.skill.localeCompare(b.skill));
 }
 
@@ -316,6 +321,12 @@ export function kcPost(
   };
 }
 
+/** "**1:02.40** · team of 2 · KC 413". */
+function pbLabel({ seconds, teamSize, killCount }: PbPostPayload): string {
+  const team = teamSize === null || teamSize === 1 ? '' : ` · team of ${String(teamSize)}`;
+  return `**${formatDuration(seconds)}**${team} · KC ${count(killCount)}`;
+}
+
 /** The boss as the title, then "New personal best: **1:02.40**". */
 export function pbPost(
   payload: PbPostPayload,
@@ -324,12 +335,8 @@ export function pbPost(
   { icon, emojis }: PostImages,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
-  const team =
-    payload.teamSize === null || payload.teamSize === 1
-      ? ''
-      : ` · team of ${String(payload.teamSize)}`;
   lines.push(
-    `${emojiBefore(emojis, { kind: 'BOSS', name: payload.boss })}New personal best: **${formatDuration(payload.seconds)}**${team} · KC ${count(payload.killCount)}`,
+    `${emojiBefore(emojis, { kind: 'BOSS', name: payload.boss })}New personal best: ${pbLabel(payload)}`,
   );
   return {
     embed: {
@@ -363,6 +370,10 @@ export function questPost(
   };
 }
 
+function diaryLabel({ region, tier }: DiaryPostPayload['diaries'][number]): string {
+  return `${escapeMarkdown(diaryRegionName(region))} ${skillLabel(tier)} Diary`;
+}
+
 /** "Varrock Hard Diary", or a list when several tiers were completed at once. */
 export function diaryPost(
   payload: DiaryPostPayload,
@@ -370,15 +381,70 @@ export function diaryPost(
   names: DiscordPostNames,
 ): ChannelPost {
   const { author: authorLine, lines } = start(author, names);
-  const diaries = payload.diaries.map(
-    ({ region, tier }) => `${escapeMarkdown(diaryRegionName(region))} ${skillLabel(tier)} Diary`,
-  );
+  const diaries = payload.diaries.map(diaryLabel);
   lines.push(...(diaries.length > 1 ? listLines(diaries) : ['Achievement diary complete']));
   return {
     embed: {
       ...authorLine,
       title: titleOf(diaries, 'Achievement diary complete'),
       description: lines.join('\n'),
+      color: POST_COLOR,
+      timestamp: payload.occurredAt,
+    },
+  };
+}
+
+/** Whole lines, as many as Discord accepts in a description. */
+function fitDescription(lines: readonly string[]): string {
+  const end = '\n…';
+  const text = lines.join('\n');
+  if (text.length <= MAX_DESCRIPTION) return text;
+  const cut = text.lastIndexOf('\n', MAX_DESCRIPTION - end.length);
+  return `${text.slice(0, Math.max(cut, 0))}${end}`;
+}
+
+/**
+ * Several kinds of milestones from one sync: how many as the title, then a
+ * heading per kind with a line for each. No thumbnail, since no one icon
+ * stands for all of them.
+ */
+export function milestonesPost(
+  payload: MilestonesPayload,
+  author: PostAuthor,
+  names: DiscordPostNames,
+  { emojis }: PostImages,
+): ChannelPost {
+  const { author: authorLine, lines } = start(author, names);
+  const boss = (name: string) =>
+    `${emojiBefore(emojis, { kind: 'BOSS', name })}${escapeMarkdown(name)}`;
+  const sections: [string, string[]][] = [
+    ['Personal bests', payload.personalBests.map((pb) => `${boss(pb.boss)} ${pbLabel(pb)}`)],
+    [
+      'Kill counts',
+      payload.killCounts.map((kc) => `${boss(kc.boss)} **${count(kc.killCount)}** kills`),
+    ],
+    [
+      'Levels',
+      sortedLevels(payload).map(
+        ({ skill, level }) =>
+          `${emojiBefore(emojis, { kind: 'SKILL', name: skill })}${escapeMarkdown(skillLabel(skill))} **${String(level)}**`,
+      ),
+    ],
+    ['Quests', payload.quests.map(escapeMarkdown)],
+    ['Achievement diaries', payload.diaries.map(diaryLabel)],
+  ];
+  let total = 0;
+  for (const [heading, labels] of sections) {
+    if (labels.length === 0) continue;
+    total += labels.length;
+    if (lines.length > 0) lines.push('');
+    lines.push(`**${heading}**`, ...listLines(labels));
+  }
+  return {
+    embed: {
+      ...authorLine,
+      title: `${count(total)} new milestones`,
+      description: fitDescription(lines),
       color: POST_COLOR,
       timestamp: payload.occurredAt,
     },
@@ -561,9 +627,9 @@ export function weeklyAccountPost(
   };
 }
 
-/** The post for any payload in the outbox. */
+/** The post for a payload in the outbox, or for several milestones together. */
 export function buildPost(
-  payload: PostPayload,
+  payload: PostContent,
   author: PostAuthor,
   names: DiscordPostNames,
   images: PostImages,
@@ -584,6 +650,8 @@ export function buildPost(
       return questPost(payload, author, names);
     case 'diary':
       return diaryPost(payload, author, names);
+    case 'milestones':
+      return milestonesPost(payload, author, names, images);
     case 'weekly_shared':
       return weeklySharedPost(payload, images.emojis);
     case 'weekly_account':
