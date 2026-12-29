@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.1](https://github.com/enemyrpg/fireside/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+
+### Bug fixes
+
+* group Discord milestones from the same sync ([#110](https://github.com/enemyrpg/fireside/issues/110)) ([714a5cf](https://github.com/enemyrpg/fireside/commit/714a5cf76ca970833503262849c4eb9e4a589525))
+* keep syncing the collection log when RuneProfile adds fields ([#109](https://github.com/enemyrpg/fireside/issues/109)) ([614ef5d](https://github.com/enemyrpg/fireside/commit/614ef5df2d1eae4ecc200af88821259bcec70777))
+
+
+### Documentation
+
+* rework the README and the self-hosting guide ([#107](https://github.com/enemyrpg/fireside/issues/107)) ([59f0083](https://github.com/enemyrpg/fireside/commit/59f00836d500d692da27e4591a6d2f989ed1277f))
+
 ## [0.5.0](https://github.com/enemyrpg/fireside/compare/v0.4.0...v0.5.0) (2026-12-15)
 
 
